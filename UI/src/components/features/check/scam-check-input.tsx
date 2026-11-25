@@ -1,210 +1,792 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { AnimatePresence, motion } from "motion/react"
 import {
+  ArrowCounterClockwise,
+  ArrowUp,
+  Bank,
+  CaretDown,
   ChatText,
+  Check,
+  CircleNotch,
+  ClipboardText,
+  Info,
   Link as LinkIcon,
   Phone,
-  Scan,
-  ImageSquare,
-  UploadSimple,
-  ClipboardText,
+  Sparkle,
   Trash,
-  Notebook,
-  Lightning,
-  CircleNotch,
+  WarningCircle,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
-import { CheckType } from "@/features/check/types/check.types"
+import type { CheckType } from "@/features/check/types/check.types"
+import {
+  CHECK_TAB_META,
+  CHECK_TAB_ORDER,
+  QUICK_SCENARIOS,
+  countMessageEntities,
+  getInlineFormatError,
+  inferCheckTypeFromContent,
+  type QuickScenario,
+} from "./scam-input-helpers"
+import { ScamQuotaBadge, type QuotaSnapshot } from "./scam-quota-strip"
 
-interface ScamCheckInputProps {
+export interface ScamCheckInputProps {
+  /** Effective check type (auto-detected by default, or manually pinned). */
+  activeTab: CheckType
+  onTabChange: (type: CheckType) => void
+  /** Per-tab drafts preserved by parent hook. */
+  drafts: Record<CheckType, string>
+  onDraftChange: (type: CheckType, value: string) => void
   onAnalyze: (content: string, type: CheckType) => void
   isLoading?: boolean
+  /** Blocks submitting and explains why when the daily quota is used up. */
+  quotaExhausted?: boolean
+  /** Increment to smoothly scroll to and focus the composer input. */
+  focusSignal?: number
+  /** Compact inline quota indicator inside the composer footer. */
+  quota?: QuotaSnapshot | null
+  quotaLoading?: boolean
+  quotaError?: string | null
+  onRefreshQuota?: () => void
+  /** Shows subtle 1-click starter chips beneath the composer when idle. */
+  showStarterChips?: boolean
 }
 
-const SAMPLE_TEXT =
-  "Bo Cong An thong bao: So CCCD 00129xxxxxxx cua ong/ba lien quan den du an rua tien xuyen quoc gia chuyen an 892/HS-DT. Yeu cau truy cap https://congan-dichvucong-vneid.cc/xacminh hoac lien he ngay can bo dieu tra qua Zalo 082.491.xxxx de hoan tat thu tuc tam giu tai san."
+const TAB_ICONS: Record<CheckType, typeof ChatText> = {
+  TEXT: ChatText,
+  URL: LinkIcon,
+  PHONE: Phone,
+  BANK_ACCOUNT: Bank,
+}
 
-export function ScamCheckInput({ onAnalyze, isLoading }: ScamCheckInputProps) {
-  const [activeTab, setActiveTab] = useState<CheckType>("TEXT")
-  const [content, setContent] = useState(SAMPLE_TEXT)
+const MODE_DESCRIPTIONS: Record<CheckType, string> = {
+  TEXT: "Phân tích ngữ cảnh SMS, Zalo, email bằng AI",
+  URL: "Kiểm tra tên miền giả mạo & liên kết độc hại",
+  PHONE: "Tra cứu số di động & tổng đài trong danh bạ",
+  BANK_ACCOUNT: "Đối chiếu số tài khoản trong danh sách cảnh báo",
+}
 
-  const tabs: { type: CheckType; label: string; icon: typeof ChatText }[] = [
-    {
-      type: "TEXT",
-      label: "Tin nhắn / Nội dung văn bản (SMS, Zalo, Telegram)",
-      icon: ChatText,
-    },
-    {
-      type: "URL",
-      label: "Đường dẫn (URL / Domain)",
-      icon: LinkIcon,
-    },
-    {
-      type: "PHONE",
-      label: "Số điện thoại / Đầu số tổng đài",
-      icon: Phone,
-    },
-    {
-      type: "OCR",
-      label: "Tải ảnh chụp màn hình (OCR tự động)",
-      icon: Scan,
-    },
-  ]
+const UNDO_TIMEOUT_MS = 7000
+
+export function ScamCheckInput({
+  activeTab,
+  onTabChange,
+  drafts,
+  onDraftChange,
+  onAnalyze,
+  isLoading = false,
+  quotaExhausted = false,
+  focusSignal = 0,
+  quota = null,
+  quotaLoading = false,
+  quotaError = null,
+  onRefreshQuota,
+  showStarterChips = true,
+}: ScamCheckInputProps) {
+  const fieldId = useId()
+  const errorId = useId()
+  const noteId = useId()
+  const menuId = useId()
+
+  const formRef = useRef<HTMLFormElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const modeButtonRef = useRef<HTMLButtonElement>(null)
+  const menuContainerRef = useRef<HTMLDivElement>(null)
+
+  // Auto-detect mode is active by default so users can paste anything freely.
+  const [manualModePinned, setManualModePinned] = useState(false)
+  const [modeMenuOpen, setModeMenuOpen] = useState(false)
+  const [clipboardError, setClipboardError] = useState<string | null>(null)
+  const [showInlineValidation, setShowInlineValidation] = useState(false)
+  const [undoSnapshot, setUndoSnapshot] = useState<{
+    tab: CheckType
+    value: string
+  } | null>(null)
+
+  const content = drafts[activeTab] ?? ""
+  const trimmedContent = content.trim()
+  const tabMeta = CHECK_TAB_META[activeTab]
+  const ActiveIcon = TAB_ICONS[activeTab]
+
+  // Auto-resize textarea cleanly like Claude Web (min 72px, max 220px)
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = "auto"
+    const nextHeight = Math.min(220, Math.max(72, el.scrollHeight))
+    el.style.height = `${nextHeight}px`
+  }, [content, activeTab])
+
+  // Auto-expire Undo bar
+  useEffect(() => {
+    if (!undoSnapshot) return
+    const timer = window.setTimeout(() => setUndoSnapshot(null), UNDO_TIMEOUT_MS)
+    return () => window.clearTimeout(timer)
+  }, [undoSnapshot])
+
+  // Close mode selector on outside click or Escape
+  useEffect(() => {
+    if (!modeMenuOpen) return
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(event.target as Node)
+      ) {
+        setModeMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setModeMenuOpen(false)
+        modeButtonRef.current?.focus()
+      }
+    }
+    document.addEventListener("mousedown", handlePointerDown)
+    document.addEventListener("keydown", handleKeyDown)
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown)
+      document.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [modeMenuOpen])
+
+  // Scroll & focus when parent triggers "Kiểm tra nội dung khác"
+  useEffect(() => {
+    if (focusSignal <= 0) return
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+    textareaRef.current?.focus()
+  }, [focusSignal])
+
+  const entities = useMemo(
+    () => (activeTab === "TEXT" ? countMessageEntities(content) : null),
+    [activeTab, content]
+  )
+
+  const inlineFormatError = useMemo(
+    () => getInlineFormatError(content, activeTab),
+    [activeTab, content]
+  )
+
+  const visibleInlineError = showInlineValidation ? inlineFormatError : null
+  const canSubmit =
+    Boolean(trimmedContent) &&
+    !isLoading &&
+    !quotaExhausted &&
+    !(showInlineValidation && inlineFormatError)
+
+  const applyInputChange = (nextValue: string) => {
+    setClipboardError(null)
+    if (nextValue.length > 0 && undoSnapshot) {
+      setUndoSnapshot(null)
+    }
+
+    let targetTab = activeTab
+    if (!manualModePinned) {
+      targetTab = nextValue.trim() ? inferCheckTypeFromContent(nextValue) : "TEXT"
+    }
+
+    if (targetTab !== activeTab) {
+      onDraftChange(targetTab, nextValue)
+      onDraftChange(activeTab, "")
+      onTabChange(targetTab)
+    } else {
+      onDraftChange(activeTab, nextValue)
+    }
+
+    if (showInlineValidation && !getInlineFormatError(nextValue, targetTab)) {
+      setShowInlineValidation(false)
+    }
+  }
+
+  const handleSelectMode = (nextMode: CheckType | "AUTO") => {
+    setModeMenuOpen(false)
+    setClipboardError(null)
+    setShowInlineValidation(false)
+
+    if (nextMode === "AUTO") {
+      setManualModePinned(false)
+      const inferred = trimmedContent
+        ? inferCheckTypeFromContent(trimmedContent)
+        : "TEXT"
+      if (inferred !== activeTab) {
+        onDraftChange(inferred, content)
+        onDraftChange(activeTab, "")
+        onTabChange(inferred)
+      }
+      textareaRef.current?.focus()
+      return
+    }
+
+    setManualModePinned(true)
+    if (nextMode !== activeTab) {
+      // Carry current text along seamlessly if user switches mode manually
+      if (content && !(drafts[nextMode] ?? "").trim()) {
+        onDraftChange(nextMode, content)
+        onDraftChange(activeTab, "")
+      }
+      onTabChange(nextMode)
+    }
+    textareaRef.current?.focus()
+  }
 
   const handlePaste = async () => {
+    setClipboardError(null)
     try {
       const text = await navigator.clipboard.readText()
-      if (text) setContent(text)
+      if (text) {
+        applyInputChange(text)
+        textareaRef.current?.focus()
+      }
     } catch {
-      // Ignore clipboard read error
+      setClipboardError(
+        "Trình duyệt chưa cấp quyền đọc bộ nhớ tạm. Hãy bấm vào ô nhập và dán bằng Ctrl+V."
+      )
     }
   }
 
   const handleClear = () => {
-    setContent("")
+    if (!content) return
+    setUndoSnapshot({ tab: activeTab, value: content })
+    onDraftChange(activeTab, "")
+    if (!manualModePinned && activeTab !== "TEXT") {
+      onTabChange("TEXT")
+    }
+    setClipboardError(null)
+    setShowInlineValidation(false)
+    textareaRef.current?.focus()
   }
 
-  const handleLoadSample = () => {
-    setContent(SAMPLE_TEXT)
+  const handleUndoClear = () => {
+    if (!undoSnapshot) return
+    onDraftChange(undoSnapshot.tab, undoSnapshot.value)
+    if (undoSnapshot.tab !== activeTab) {
+      onTabChange(undoSnapshot.tab)
+    }
+    setUndoSnapshot(null)
+    window.requestAnimationFrame(() => textareaRef.current?.focus())
   }
 
-  // Count chars and detect links / phone numbers in text
-  const charCount = content.length
-  const linksCount = (content.match(/https?:\/\/[^\s]+/g) || []).length
-  const phoneCount = (content.match(/(0\d{9,10}|\+84\d{9,10})/g) || []).length
+  const handleSelectScenario = (scenario: QuickScenario) => {
+    setManualModePinned(false)
+    setClipboardError(null)
+    setShowInlineValidation(false)
+    setUndoSnapshot(null)
+    if (scenario.type !== activeTab) {
+      onDraftChange(activeTab, "")
+      onTabChange(scenario.type)
+    }
+    onDraftChange(scenario.type, scenario.sample)
+    window.requestAnimationFrame(() => textareaRef.current?.focus())
+  }
+
+  const triggerSubmit = () => {
+    if (!trimmedContent || isLoading || quotaExhausted) return
+    if (inlineFormatError) {
+      setShowInlineValidation(true)
+      return
+    }
+    onAnalyze(trimmedContent, activeTab)
+  }
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    triggerSubmit()
+  }
+
+  const handleFieldKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Ctrl+Z on an empty box restores recently cleared text
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      e.key.toLowerCase() === "z" &&
+      !content &&
+      undoSnapshot
+    ) {
+      e.preventDefault()
+      handleUndoClear()
+      return
+    }
+
+    // Enter submits immediately for single-value modes (URL / PHONE / BANK_ACCOUNT)
+    if (
+      !tabMeta.isMultiline &&
+      e.key === "Enter" &&
+      !e.shiftKey &&
+      !e.nativeEvent.isComposing
+    ) {
+      e.preventDefault()
+      triggerSubmit()
+      return
+    }
+
+    // Ctrl+Enter / Cmd+Enter submits from any mode (including multiline TEXT)
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault()
+      triggerSubmit()
+    }
+  }
+
+  const autoDetectedActive = !manualModePinned && Boolean(trimmedContent)
+  const isMonoMode = activeTab === "PHONE" || activeTab === "BANK_ACCOUNT"
+  const describedBy = [
+    visibleInlineError ? errorId : null,
+    tabMeta.scopeNote ? noteId : null,
+  ]
+    .filter(Boolean)
+    .join(" ")
 
   return (
     <div className="space-y-4">
-      {/* 4 Type Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#C6C6CE]/30 pb-3 dark:border-border">
-        {tabs.map((tab) => {
-          const Icon = tab.icon
-          const isActive = activeTab === tab.type
-          return (
-            <button
-              key={tab.type}
-              type="button"
-              onClick={() => setActiveTab(tab.type)}
+      <form
+        ref={formRef}
+        onSubmit={handleSubmit}
+        aria-busy={isLoading}
+        noValidate
+        className={cn(
+          "scroll-mt-24 rounded-xl border bg-card text-card-foreground transition-[border-color,box-shadow] duration-180 ease-[cubic-bezier(0.16,1,0.3,1)]",
+          "border-black/10 shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)]",
+          "focus-within:border-ring/60 focus-within:shadow-[0_12px_36px_rgb(14,165,233,0.10),0_0_0_3px_color-mix(in_oklch,var(--ring)_14%,transparent)]",
+          "dark:border-white/12 dark:bg-card/95 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]",
+          "dark:focus-within:border-sky-400/50 dark:focus-within:shadow-[0_16px_48px_rgb(0,0,0,0.55),0_0_0_3px_rgba(56,189,248,0.16),inset_0_1px_0_rgb(255,255,255,0.12)]",
+          visibleInlineError &&
+            "border-rose-500/50 focus-within:border-rose-500/70 focus-within:shadow-[0_0_0_3px_rgba(244,63,94,0.14)]"
+        )}
+      >
+        <fieldset disabled={isLoading} className="min-w-0">
+          <legend className="sr-only">Nhập nội dung cần kiểm tra lừa đảo</legend>
+
+          {/* Main Seamless Prompt Area (Claude Web Style) */}
+          <div className="px-4 pt-4 pb-2 sm:px-5 sm:pt-5">
+            <label htmlFor={fieldId} className="sr-only">
+              {tabMeta.label}
+            </label>
+
+            <textarea
+              ref={textareaRef}
+              id={fieldId}
+              rows={2}
+              value={content}
+              inputMode={tabMeta.inputMode}
+              spellCheck={!isMonoMode && activeTab !== "URL"}
+              onChange={(e) => applyInputChange(e.target.value)}
+              onBlur={() => {
+                if (trimmedContent && inlineFormatError) {
+                  setShowInlineValidation(true)
+                }
+              }}
+              onKeyDown={handleFieldKeyDown}
+              aria-invalid={Boolean(visibleInlineError)}
+              aria-describedby={describedBy || undefined}
+              placeholder={
+                manualModePinned
+                  ? tabMeta.placeholder
+                  : CHECK_TAB_META.TEXT.placeholder
+              }
               className={cn(
-                "inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all",
-                isActive
-                  ? "border border-[#C6C6CE]/50 bg-white text-[#131B2E] shadow-xs dark:border-border dark:bg-card dark:text-foreground"
-                  : "text-[#45464D] hover:bg-[#F2F3FF] hover:text-[#131B2E] dark:text-muted-foreground dark:hover:bg-muted"
+                "w-full resize-none bg-transparent text-sm leading-relaxed text-foreground caret-primary selection:bg-primary/15 placeholder:text-muted-foreground/75 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-[15px]",
+                isMonoMode && trimmedContent && "font-mono tracking-tight"
               )}
-            >
-              <Icon
-                size={16}
-                weight={isActive ? "fill" : "regular"}
-                className={isActive ? "text-[#008CC7] dark:text-primary" : ""}
-              />
-              <span>{tab.label}</span>
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Main Input Box */}
-      <div className="rounded-2xl border border-[#C6C6CE]/40 bg-white p-5 shadow-xs dark:border-border dark:bg-card">
-        {/* Header / Stats */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-          <div className="flex items-center gap-2">
-            <ChatText
-              size={16}
-              weight="bold"
-              className="text-[#131B2E] dark:text-foreground"
             />
-            <span className="text-xs font-bold text-[#131B2E] dark:text-foreground">
-              Nội dung khả nghi cần phân tích
-            </span>
+
+            {/* Inline Status / Validation / Undo / Scope Messages */}
+            <AnimatePresence initial={false}>
+              {visibleInlineError && (
+                <motion.p
+                  key="inline-error"
+                  id={errorId}
+                  role="alert"
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+                  className="mt-2 flex items-start gap-2 text-xs font-medium text-rose-700 dark:text-rose-400"
+                >
+                  <WarningCircle
+                    aria-hidden="true"
+                    size={15}
+                    weight="fill"
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span>{visibleInlineError}</span>
+                </motion.p>
+              )}
+
+              {undoSnapshot && !content && (
+                <motion.div
+                  key="undo-bar"
+                  role="status"
+                  aria-live="polite"
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+                  className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/60 px-3 py-2 text-xs text-foreground dark:border-white/10"
+                >
+                  <span>Đã xóa nội dung vừa nhập.</span>
+                  <button
+                    type="button"
+                    onClick={handleUndoClear}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-background px-2.5 py-1 text-xs font-semibold text-foreground ring-1 ring-border transition-colors duration-120 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:ring-white/15"
+                  >
+                    <ArrowCounterClockwise
+                      aria-hidden="true"
+                      size={13}
+                      weight="bold"
+                    />
+                    <span>Hoàn tác</span>
+                  </button>
+                </motion.div>
+              )}
+
+              {clipboardError && (
+                <motion.p
+                  key="clipboard-error"
+                  role="alert"
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15 }}
+                  className="mt-2 flex items-start gap-2 text-xs font-medium text-rose-700 dark:text-rose-400"
+                >
+                  <WarningCircle
+                    aria-hidden="true"
+                    size={15}
+                    weight="fill"
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span>{clipboardError}</span>
+                </motion.p>
+              )}
+
+              {tabMeta.scopeNote && (
+                <motion.p
+                  key="scope-note"
+                  id={noteId}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                  className="mt-2 flex items-start gap-2 text-xs text-muted-foreground"
+                >
+                  <Info
+                    aria-hidden="true"
+                    size={14}
+                    weight="bold"
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span>{tabMeta.scopeNote}</span>
+                </motion.p>
+              )}
+            </AnimatePresence>
           </div>
-          <span className="text-[11px] font-medium text-[#45464D] dark:text-muted-foreground">
-            {charCount} ký tự • Đã phát hiện {linksCount} liên kết, {phoneCount}{" "}
-            số điện thoại
-          </span>
-        </div>
 
-        {/* Textarea */}
-        <textarea
-          rows={4}
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          placeholder="Nhập hoặc dán nội dung tin nhắn, đường link hoặc số điện thoại đáng ngờ..."
-          className="w-full resize-none rounded-xl bg-[#FAF8FF] p-4 text-xs leading-relaxed text-[#131B2E] placeholder:text-muted-foreground/60 focus:ring-1 focus:ring-[#008CC7] focus:outline-hidden dark:bg-muted/40 dark:text-foreground"
-        />
+          {/* Sleek Bottom Control Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-2 pb-3 sm:px-4 sm:pb-4">
+            {/* Left Controls: Auto-Detected Mode Pill + Paste / Clear + Entity Pills */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div ref={menuContainerRef} className="relative">
+                <button
+                  ref={modeButtonRef}
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={modeMenuOpen}
+                  aria-controls={menuId}
+                  onClick={() => setModeMenuOpen((prev) => !prev)}
+                  className={cn(
+                    "inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-[background-color,border-color,color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50",
+                    autoDetectedActive && activeTab !== "TEXT"
+                      ? "border-sky-500/30 bg-sky-500/10 text-sky-900 hover:bg-sky-500/15 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-200"
+                      : "border-border bg-muted/50 text-foreground hover:bg-muted dark:border-white/10"
+                  )}
+                >
+                  <ActiveIcon
+                    aria-hidden="true"
+                    size={15}
+                    weight="fill"
+                    className={cn(
+                      "shrink-0",
+                      autoDetectedActive && activeTab !== "TEXT"
+                        ? "text-sky-600 dark:text-sky-300"
+                        : "text-primary"
+                    )}
+                  />
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={`${activeTab}-${manualModePinned}`}
+                      initial={{ opacity: 0, y: 3 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -3 }}
+                      transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                      className="whitespace-nowrap"
+                    >
+                      {autoDetectedActive && activeTab !== "TEXT"
+                        ? `Tự nhận diện: ${tabMeta.shortLabel}`
+                        : tabMeta.shortLabel}
+                    </motion.span>
+                  </AnimatePresence>
+                  <CaretDown
+                    aria-hidden="true"
+                    size={12}
+                    weight="bold"
+                    className={cn(
+                      "text-muted-foreground transition-transform duration-150",
+                      modeMenuOpen && "rotate-180"
+                    )}
+                  />
+                </button>
 
-        {/* OCR Dropzone */}
-        <div className="mt-4 flex flex-col items-center justify-between gap-4 rounded-xl border border-dashed border-[#C6C6CE] bg-[#FAF8FF]/60 p-4 transition-colors hover:border-[#008CC7]/50 sm:flex-row dark:border-border dark:bg-muted/20">
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#E2E7FF] text-[#008CC7] dark:bg-primary/20 dark:text-primary">
-              <ImageSquare size={22} weight="fill" />
+                {/* Spring Mode Selector Popover (drops downward cleanly) */}
+                <AnimatePresence>
+                  {modeMenuOpen && (
+                    <motion.div
+                      id={menuId}
+                      role="listbox"
+                      aria-label="Chọn loại nội dung kiểm tra"
+                      initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                      transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                      className="absolute top-full left-0 z-40 mt-2 w-72 overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg dark:border-white/12"
+                    >
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={!manualModePinned}
+                        onClick={() => handleSelectMode("AUTO")}
+                        className={cn(
+                          "flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors duration-120 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+                          !manualModePinned && "bg-muted/70"
+                        )}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Sparkle
+                            aria-hidden="true"
+                            size={15}
+                            weight="fill"
+                            className="text-sky-600 dark:text-sky-400"
+                          />
+                          <div>
+                            <p className="font-semibold text-foreground">
+                              Tự động nhận diện
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              Tự phân loại khi bạn dán nội dung
+                            </p>
+                          </div>
+                        </div>
+                        {!manualModePinned && (
+                          <Check
+                            aria-hidden="true"
+                            size={14}
+                            weight="bold"
+                            className="shrink-0 text-primary"
+                          />
+                        )}
+                      </button>
+
+                      <div className="my-1 h-px bg-border/80 dark:bg-white/10" />
+
+                      {CHECK_TAB_ORDER.map((type) => {
+                        const Icon = TAB_ICONS[type]
+                        const meta = CHECK_TAB_META[type]
+                        const selected = manualModePinned && activeTab === type
+                        return (
+                          <button
+                            key={type}
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            onClick={() => handleSelectMode(type)}
+                            className={cn(
+                              "flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors duration-120 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+                              selected && "bg-muted/70"
+                            )}
+                          >
+                            <div className="flex items-center gap-2">
+                              <Icon
+                                aria-hidden="true"
+                                size={15}
+                                weight={selected ? "fill" : "regular"}
+                                className="shrink-0 text-muted-foreground"
+                              />
+                              <div>
+                                <p className="font-semibold text-foreground">
+                                  {meta.label}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                  {MODE_DESCRIPTIONS[type]}
+                                </p>
+                              </div>
+                            </div>
+                            {selected && (
+                              <Check
+                                aria-hidden="true"
+                                size={14}
+                                weight="bold"
+                                className="shrink-0 text-primary"
+                              />
+                            )}
+                          </button>
+                        )
+                      })}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handlePaste()}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-[color,background-color] duration-120 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ClipboardText aria-hidden="true" size={15} weight="bold" />
+                <span>Dán</span>
+              </button>
+
+              <AnimatePresence initial={false}>
+                {content.length > 0 && (
+                  <motion.button
+                    key="clear-btn"
+                    type="button"
+                    initial={{ opacity: 0, scale: 0.94 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.94 }}
+                    transition={{ duration: 0.12 }}
+                    onClick={handleClear}
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-[color,background-color] duration-120 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <Trash aria-hidden="true" size={15} weight="bold" />
+                    <span className="hidden sm:inline">Xóa</span>
+                  </motion.button>
+                )}
+              </AnimatePresence>
+
+              {/* Live Detected Entity Chips (only when detected in message text) */}
+              {activeTab === "TEXT" &&
+                entities &&
+                (entities.urls > 0 || entities.phones > 0) && (
+                  <div
+                    role="status"
+                    aria-atomic="true"
+                    className="hidden items-center gap-1.5 text-xs tabular-nums sm:flex"
+                  >
+                    {entities.urls > 0 && (
+                      <span className="rounded-md bg-sky-500/10 px-2 py-0.5 font-medium whitespace-nowrap text-sky-800 dark:bg-sky-500/15 dark:text-sky-300">
+                        {entities.urls} liên kết
+                      </span>
+                    )}
+                    {entities.phones > 0 && (
+                      <span className="rounded-md bg-amber-500/10 px-2 py-0.5 font-medium whitespace-nowrap text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                        {entities.phones} SĐT
+                      </span>
+                    )}
+                  </div>
+                )}
             </div>
-            <div>
-              <p className="text-xs font-bold text-[#131B2E] dark:text-foreground">
-                Kéo thả ảnh chụp màn hình tin nhắn hoặc biên lai chuyển khoản
-              </p>
-              <p className="text-[11px] text-[#45464D] dark:text-muted-foreground">
-                Hệ thống tự động bóc tách chữ qua OCR quang học (PNG, JPG, HEIC
-                tối đa 15MB)
-              </p>
+
+            {/* Right Controls: Inline Quota Badge + Tactile Send Button */}
+            <div className="ml-auto flex items-center gap-2">
+              {onRefreshQuota && (
+                <ScamQuotaBadge
+                  quota={quota}
+                  isLoading={quotaLoading}
+                  isBusy={isLoading}
+                  error={quotaError}
+                  onRefresh={onRefreshQuota}
+                />
+              )}
+
+              <motion.button
+                type="submit"
+                disabled={!canSubmit}
+                whileHover={canSubmit ? { scale: 1.02 } : undefined}
+                whileTap={canSubmit ? { scale: 0.96 } : undefined}
+                transition={{ type: "spring", stiffness: 450, damping: 28 }}
+                title={
+                  quotaExhausted
+                    ? "Bạn đã dùng hết lượt kiểm tra hôm nay"
+                    : !trimmedContent
+                      ? "Dán hoặc nhập nội dung để kiểm tra"
+                      : `${tabMeta.submitLabel} (${tabMeta.isMultiline ? "Ctrl+Enter" : "Enter"})`
+                }
+                aria-label={
+                  isLoading
+                    ? tabMeta.loadingLabel
+                    : quotaExhausted
+                      ? "Hết lượt hôm nay"
+                      : tabMeta.submitLabel
+                }
+                className={cn(
+                  "inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-[background-color,color,opacity,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed",
+                  canSubmit
+                    ? "bg-primary text-primary-foreground shadow-sm hover:opacity-95"
+                    : "bg-muted text-muted-foreground opacity-70"
+                )}
+              >
+                {isLoading ? (
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex motion-safe:animate-spin"
+                  >
+                    <CircleNotch size={16} weight="bold" />
+                  </span>
+                ) : (
+                  <ArrowUp aria-hidden="true" size={16} weight="bold" />
+                )}
+                <span>
+                  {isLoading
+                    ? tabMeta.loadingLabel
+                    : quotaExhausted
+                      ? "Hết lượt"
+                      : tabMeta.submitLabel}
+                </span>
+              </motion.button>
             </div>
           </div>
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#C6C6CE]/70 bg-white px-3.5 py-2 text-xs font-bold text-[#131B2E] shadow-2xs hover:bg-[#F2F3FF] dark:border-border dark:bg-muted dark:text-foreground dark:hover:bg-muted/80">
-            <UploadSimple size={15} weight="bold" />
-            <span>Chọn tệp tin</span>
-            <input type="file" accept="image/*" className="hidden" />
-          </label>
-        </div>
+        </fieldset>
+      </form>
 
-        {/* Action Toolbar & CTA */}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#C6C6CE]/30 pt-4 dark:border-border">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handlePaste}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#C6C6CE]/60 bg-white px-3 py-1.5 text-xs font-semibold text-[#45464D] hover:bg-[#F2F3FF] hover:text-[#131B2E] dark:border-border dark:bg-card dark:text-muted-foreground dark:hover:bg-muted"
-            >
-              <ClipboardText size={15} weight="bold" />
-              <span>Dán nhanh từ Clipboard</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleClear}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#C6C6CE]/60 bg-white px-3 py-1.5 text-xs font-semibold text-[#45464D] hover:bg-rose-50 hover:text-rose-600 dark:border-border dark:bg-card dark:text-muted-foreground dark:hover:bg-rose-950/20"
-            >
-              <Trash size={15} weight="bold" />
-              <span>Xóa nội dung</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleLoadSample}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#C6C6CE]/60 bg-white px-3 py-1.5 text-xs font-semibold text-[#45464D] hover:bg-[#F2F3FF] hover:text-[#131B2E] dark:border-border dark:bg-card dark:text-muted-foreground dark:hover:bg-muted"
-            >
-              <Notebook size={15} weight="bold" />
-              <span>Xem các mẫu kịch bản lừa đảo mới nhất</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            disabled={!content.trim() || isLoading}
-            onClick={() => onAnalyze(content, activeTab)}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#0B132B] px-6 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#131B2E] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90"
+      {/* Tactile 1-Click Starter Scenario Chips (Claude Web Feel, Idle Only) */}
+      <AnimatePresence initial={false}>
+        {showStarterChips && !trimmedContent && !isLoading && (
+          <motion.div
+            key="starter-chips"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="flex flex-wrap items-center justify-center gap-2"
           >
-            {isLoading ? (
-              <>
-                <CircleNotch size={16} className="animate-spin" />
-                <span>Đang giám định...</span>
-              </>
-            ) : (
-              <>
-                <Lightning size={16} weight="fill" />
-                <span>Phân tích</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
+            <span className="text-xs text-muted-foreground">Thử nhanh:</span>
+            {QUICK_SCENARIOS.map((scenario, idx) => {
+              const Icon = TAB_ICONS[scenario.type]
+              return (
+                <motion.button
+                  key={scenario.id}
+                  type="button"
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.16,
+                    delay: idx * 0.03,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => handleSelectScenario(scenario)}
+                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border/80 bg-card/75 px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-2xs transition-[border-color,color,background-color] duration-120 hover:border-foreground/20 hover:bg-card hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10 dark:hover:border-white/20"
+                >
+                  <Icon
+                    aria-hidden="true"
+                    size={14}
+                    className="shrink-0 text-primary/80"
+                  />
+                  <span className="whitespace-nowrap">{scenario.label}</span>
+                </motion.button>
+              )
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
