@@ -37,19 +37,25 @@ export function DisputeVerdictForm({
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-      <div className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+      <div className="text-xs font-bold tracking-wider text-slate-700 uppercase dark:text-slate-300">
         PHÁN QUYẾT KHÁNG NGHỊ
       </div>
 
       {/* Info Callout Banner */}
       <div className="mt-3.5 flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 text-xs leading-relaxed text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
-        <Info size={17} weight="bold" className="mt-0.5 shrink-0 text-blue-600 dark:text-blue-400" />
+        <Info
+          size={17}
+          weight="bold"
+          className="mt-0.5 shrink-0 text-blue-600 dark:text-blue-400"
+        />
         <div>
           <p>
-            <strong>Thu hồi (Retract):</strong> Xóa chỉ số lừa đảo khỏi blacklist nếu bằng chứng phản bác đủ thuyết phục.
+            <strong>Thu hồi (Retract):</strong> Xóa chỉ số lừa đảo khỏi
+            blacklist nếu bằng chứng phản bác đủ thuyết phục.
           </p>
           <p className="mt-0.5">
-            <strong>Duy trì (Uphold):</strong> Giữ nguyên quyết định gốc, từ chối kháng nghị.
+            <strong>Duy trì (Uphold):</strong> Giữ nguyên quyết định gốc, từ
+            chối kháng nghị.
           </p>
         </div>
       </div>
@@ -95,7 +101,9 @@ export function DisputeVerdictForm({
             </label>
             <span
               className={`font-semibold ${
-                isReasonValid ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"
+                isReasonValid
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-slate-400"
               }`}
             >
               {reason.trim().length}/{minLength} ký tự
@@ -116,13 +124,15 @@ export function DisputeVerdictForm({
         <button
           type="submit"
           disabled={!canSubmit}
-          className={`w-full rounded-xl py-3 text-xs font-bold transition-all shadow-xs ${
+          className={`w-full rounded-xl py-3 text-xs font-bold shadow-xs transition-all ${
             canSubmit
-              ? "bg-slate-950 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100 cursor-pointer"
-              : "bg-slate-200 text-slate-400 dark:bg-slate-800 dark:text-slate-600 cursor-not-allowed"
+              ? "cursor-pointer bg-slate-950 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
+              : "cursor-not-allowed bg-slate-200 text-slate-400 dark:bg-slate-800 dark:text-slate-600"
           }`}
         >
-          {isSubmitting ? "Đang xử lý phán quyết..." : "Xác nhận phán quyết kháng nghị"}
+          {isSubmitting
+            ? "Đang xử lý phán quyết..."
+            : "Xác nhận phán quyết kháng nghị"}
         </button>
       </form>
     </div>

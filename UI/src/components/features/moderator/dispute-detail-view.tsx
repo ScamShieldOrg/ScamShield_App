@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { ArrowLeft, CheckCircle, ShieldCheck } from "@phosphor-icons/react"
+import { ArrowLeft, ShieldCheck } from "@phosphor-icons/react"
 import {
   ModeratorDisputeItem,
   DisputeVerdictPayload,
@@ -78,7 +78,12 @@ export function DisputeDetailView({
             {item.category}
           </span>
           <span>•</span>
-          <span>Kháng nghị bởi <strong className="text-slate-700 dark:text-slate-300">{item.disputedBy}</strong></span>
+          <span>
+            Kháng nghị bởi{" "}
+            <strong className="text-slate-700 dark:text-slate-300">
+              {item.disputedBy}
+            </strong>
+          </span>
           <span>•</span>
           <span>{item.disputedAt}</span>
         </div>
@@ -88,7 +93,7 @@ export function DisputeDetailView({
       <div className="flex-1 space-y-5 overflow-y-auto p-6">
         {/* Card: Lý do kháng nghị */}
         <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+          <div className="text-xs font-bold tracking-wider text-slate-700 uppercase dark:text-slate-300">
             LÝ DO KHÁNG NGHỊ
           </div>
           <p className="mt-3 text-xs leading-relaxed font-medium text-slate-800 dark:text-slate-200">
@@ -97,14 +102,35 @@ export function DisputeDetailView({
         </div>
 
         {/* Card: Bằng chứng phản bác */}
-        <DisputeEvidencePreview key={item.id} disputeId={item.id} evidences={item.evidences} />
+        <DisputeEvidencePreview
+          key={item.id}
+          disputeId={item.id}
+          evidences={item.evidences}
+        />
 
         {/* Card: Phán quyết kháng nghị Form */}
-        <DisputeVerdictForm
-          disputeId={item.id}
-          onSubmit={handleFormSubmit}
-          isSubmitting={isSubmitting}
-        />
+        {item.statusCode === "APPROVED" || item.statusCode === "REJECTED" ? (
+          <section className="space-y-2 rounded-lg border border-border bg-card p-4">
+            <h2 className="font-bold">Kết quả xử lý</h2>
+            <p className="text-sm">
+              {item.resolutionAction === "CORRECT_PARTNER"
+                ? "Đã sửa liên kết thương hiệu; chỉ báo vẫn còn hiệu lực."
+                : item.resolutionAction === "RETRACT"
+                  ? "Đã rút lại xác nhận chỉ báo."
+                  : "Đã hoàn tất xét duyệt."}
+            </p>
+            <p className="text-sm whitespace-pre-wrap">
+              {item.resolutionReason}
+            </p>
+          </section>
+        ) : (
+          <DisputeVerdictForm
+            key={item.id}
+            disputeId={item.id}
+            onSubmit={handleFormSubmit}
+            isSubmitting={isSubmitting}
+          />
+        )}
       </div>
     </div>
   )

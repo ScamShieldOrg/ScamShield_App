@@ -27,6 +27,7 @@ import com.be.scamshield.repository.DisputeEvidenceRepository;
 import com.be.scamshield.repository.DisputeRepository;
 import com.be.scamshield.repository.UserRepository;
 import com.be.scamshield.service.IDisputeSubmissionService;
+import com.be.scamshield.service.IPartnerIncidentService;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
@@ -73,6 +74,7 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     private final SupabaseStorageService storage;
     private final Validator validator;
     private final Clock clock;
+    private final IPartnerIncidentService partnerIncidents;
 
     @Override
     public DisputeFormResponse submit(Long userId, SubmitDisputeRequest request, List<MultipartFile> files) {
@@ -82,6 +84,7 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         List<ValidatedFile> validated = validateFiles(files);
         requireFileCount(validated.size(), true);
         ConfirmedIndicator confirmed = requireActiveIndicator(request.getIndicatorType(), request.getIndicatorValue());
+        validateIncidentContext(userId, request, confirmed);
         requireNoOpenDispute(userId, confirmed.getId());
         LocalDateTime now = now();
         Dispute dispute = newDispute(owner, now);
@@ -163,6 +166,7 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         List<DisputeEvidence> removed = selectRemoved(evidence, request.getRemovedEvidenceIds());
         requireFileCount(evidence.size() - removed.size() + validated.size(), true);
         ConfirmedIndicator confirmed = requireActiveIndicator(request.getIndicatorType(), request.getIndicatorValue());
+        validateIncidentContext(userId, request, confirmed);
         requireNoOpenDispute(userId, confirmed.getId());
         LocalDateTime now = now();
         applySubmission(draft, request, confirmed, now);
@@ -171,6 +175,15 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         persistFiles(draft, evidence, validated, removed, now);
         disputeRepository.flush();
         return toResponse(draft, evidence);
+    }
+
+    private void validateIncidentContext(Long userId, SubmitDisputeRequest request, ConfirmedIndicator confirmed) {
+        if (request.getConfirmedIndicatorId() == null) return;
+        if (!request.getConfirmedIndicatorId().equals(confirmed.getId())) {
+            throw new BadRequestException("Vụ việc không khớp chỉ báo cần phản bác");
+        }
+        // This context belongs to the partner dashboard, not to generic user claims.
+        partnerIncidents.detail(userId, confirmed.getId());
     }
 
     private Dispute newDispute(User owner, LocalDateTime now) {

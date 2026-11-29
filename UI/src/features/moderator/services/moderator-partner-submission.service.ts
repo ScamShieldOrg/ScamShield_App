@@ -9,6 +9,9 @@ export interface ModeratorPartnerQueueCounts {
 }
 
 export interface ReviewSubmissionPayload {
+  impersonatedPartnerId?: number
+  publicReason?: string
+  publicEvidenceSummary?: string
   decision: "VERIFY" | "REJECT"
   reason: string
 }
@@ -32,7 +35,9 @@ export async function getModeratorPartnerQueue(params: {
       search: params.search,
     },
   })
-  return res.data?.data || { data: [], currentPage: 0, totalItems: 0, totalPages: 1 }
+  return (
+    res.data?.data || { data: [], currentPage: 0, totalItems: 0, totalPages: 1 }
+  )
 }
 
 export async function getModeratorPartnerCounts(): Promise<ModeratorPartnerQueueCounts> {
@@ -71,4 +76,3 @@ export async function downloadModeratorEvidence(id: number): Promise<Blob> {
   )
   return res.data
 }
-

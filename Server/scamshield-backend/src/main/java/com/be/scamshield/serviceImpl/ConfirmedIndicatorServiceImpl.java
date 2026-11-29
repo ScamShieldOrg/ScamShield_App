@@ -1,0 +1,144 @@
+package com.be.scamshield.serviceImpl;
+
+import com.be.scamshield.constant.*;
+import com.be.scamshield.dto.partner.PartnerSuggestionResponse;
+import com.be.scamshield.dto.request.PartnerSuggestionRequest;
+import com.be.scamshield.dto.partner.PartnerIncidentResponse;
+import com.be.scamshield.entity.*;
+import com.be.scamshield.exception.*;
+import com.be.scamshield.repository.*;
+import com.be.scamshield.service.IConfirmedIndicatorService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Objects;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class ConfirmedIndicatorServiceImpl implements IConfirmedIndicatorService {
+    private final ConfirmedIndicatorRepository indicators;
+    private final PartnerProfileRepository partners;
+    private final UserRepository users;
+    private final AuditLogRepository audits;
+    private final Clock clock;
+    private final ReportRepository reports;
+    private final ReportEvidenceRepository evidence;
+    private final PartnerOfficialAlertRepository submissions;
+    private final DisputeRepository disputes;
+
+    private PartnerProfile verified(Long id) {
+        var partner = partners.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đối tác"));
+        if (partner.getVerificationStatus() != PartnerVerificationStatus.VERIFIED) {
+            throw new BadRequestException("Chỉ được liên kết với đối tác đã xác minh");
+        }
+        return partner;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PartnerIncidentResponse detail(Long id) {
+        return PartnerIncidentMapping.response(indicators.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chỉ báo đã xác nhận")));
+    }
+
+    @Override
+    public void confirmAssociation(ConfirmedIndicator indicator, Long partnerId, String reason, String summary, Long moderatorId) {
+        if (partnerId == null) return;
+        if (indicator.getStatus() != ConfirmedIndicatorStatus.ACTIVE) {
+            throw new DisputeConflictException("Không thể khôi phục chỉ báo đã rút lại xác nhận");
+        }
+        var current = indicator.getImpersonatedPartner();
+        if (current != null && !partnerId.equals(current.getId())) {
+            throw new DisputeConflictException("Chỉ báo đã có liên kết thương hiệu; không thể thay đổi sau khi phê duyệt");
+        }
+        if (indicator.getPartnerReviewedAt() != null) return;
+        apply(indicator, partnerId, reason, summary, moderatorId, "Xác nhận thương hiệu bị mạo danh và nội dung công khai");
+        indicators.save(indicator);
+    }
+
+    private void apply(ConfirmedIndicator indicator, Long partnerId, String reason, String summary, Long moderatorId, String auditReason) {
+        if (reason == null || reason.isBlank() || reason.length() > 255
+                || summary == null || summary.isBlank() || summary.length() > 4000) {
+            throw new BadRequestException("Cần lý do công khai và tóm tắt bằng chứng an toàn, đúng giới hạn");
+        }
+        var before = indicator.getImpersonatedPartner();
+        var next = partnerId == null ? null : verified(partnerId);
+        var moderator = users.findById(moderatorId).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người xét duyệt"));
+        boolean firstReview = indicator.getPartnerReviewedAt() == null;
+        boolean reassigned = !Objects.equals(before == null ? null : before.getId(), partnerId);
+        indicator.setImpersonatedPartner(next);
+        indicator.setPublicReason(reason.strip());
+        indicator.setPublicEvidenceSummary(summary.strip());
+        indicator.setPartnerReviewedAt(LocalDateTime.now(clock));
+        indicator.setPartnerReviewedBy(moderator);
+        audits.save(AuditLog.builder().actorUser(moderator).entityType("CONFIRMED_INDICATOR")
+                .entityId(indicator.getId()).action(firstReview ? "CONFIRM_IMPERSONATED_PARTNER" : reassigned ? "UPDATE_IMPERSONATED_PARTNER" : "UPDATE_PUBLIC_INCIDENT_EVIDENCE")
+                .previousValue(before == null ? null : before.getId().toString())
+                .newValue(partnerId == null ? null : partnerId.toString()).reason(auditReason)
+                .createdAt(indicator.getPartnerReviewedAt()).build());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PartnerSuggestionResponse> suggestPartners(PartnerSuggestionRequest request) {
+        if (!request.isSingleSource()) throw new BadRequestException("Cần đúng một nguồn hồ sơ");
+        String text = suggestionContent(request);
+        record Ranked(PartnerProfile partner, PartnerSuggestionMatcher.Match match) { }
+        return partners.findByVerificationStatus(PartnerVerificationStatus.VERIFIED).stream()
+                .map(partner -> new Ranked(partner, PartnerSuggestionMatcher.match(text, partner)))
+                .filter(candidate -> candidate.match().score() > 0)
+                .sorted(Comparator.comparingInt((Ranked candidate) -> candidate.match().score()).reversed()
+                        .thenComparing(candidate -> PartnerSuggestionMatcher.normalize(candidate.partner().getBrandName()))
+                        .thenComparing(candidate -> candidate.partner().getId()))
+                .map(candidate -> new PartnerSuggestionResponse(candidate.partner().getId(),
+                        candidate.partner().getBrandName(), candidate.match().reasons()))
+                .toList();
+    }
+
+    private String suggestionContent(PartnerSuggestionRequest request) {
+        List<String> content = new ArrayList<>();
+        if (request.getReportId() != null) {
+            appendReport(content, reports.findById(request.getReportId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo")));
+        } else if (request.getPartnerSubmissionId() != null) {
+            var submission = submissions.findById(request.getPartnerSubmissionId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hồ sơ đối tác"));
+            append(content, submission.getTitle(), submission.getDescription());
+        } else if (request.getDisputeId() != null) {
+            var dispute = disputes.findById(request.getDisputeId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hồ sơ phản bác"));
+            if (dispute.getStatus() == DisputeStatus.DRAFT) {
+                throw new ResourceNotFoundException("Không tìm thấy hồ sơ phản bác đã nộp");
+            }
+            append(content, dispute.getReason());
+            if (dispute.getConfirmedIndicator() != null) appendIndicator(content, dispute.getConfirmedIndicator());
+        } else {
+            appendIndicator(content, indicators.findById(request.getConfirmedIndicatorId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chỉ báo")));
+        }
+        return String.join("\n", content);
+    }
+
+    private void appendIndicator(List<String> content, ConfirmedIndicator indicator) {
+        append(content, indicator.getPublicReason(), indicator.getPublicEvidenceSummary());
+        if (indicator.getIndicator() != null) append(content, indicator.getIndicator().getNormalizedValue(), indicator.getIndicator().getDisplayValue());
+        if (indicator.getSourceReport() != null) appendReport(content, indicator.getSourceReport());
+        // Do not match against the current partner name: the association itself is not evidence.
+    }
+
+    private void appendReport(List<String> content, Report report) {
+        append(content, report.getDescription(), report.getReportedMessage());
+        if (report.getIndicator() != null) append(content, report.getIndicator().getNormalizedValue(), report.getIndicator().getDisplayValue());
+        evidence.findByReportId(report.getId()).forEach(item -> append(content, item.getOcrText()));
+    }
+
+    private void append(List<String> content, String... values) {
+        for (String value : values) if (value != null && !value.isBlank()) content.add(value);
+    }
+}

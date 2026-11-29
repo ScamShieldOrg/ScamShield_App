@@ -5,7 +5,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "confirmed_indicators")
+@Table(name = "confirmed_indicators", indexes = @Index(name = "idx_partner_incidents", columnList = "impersonated_partner_id,status,confirmed_at"))
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -52,5 +52,20 @@ public class ConfirmedIndicator {
 
     @Column(name = "public_reason")
     private String publicReason;
+
+    @Column(name = "public_evidence_summary", columnDefinition = "text")
+    private String publicEvidenceSummary;
+
+    @Column(name = "partner_reviewed_at")
+    private java.time.LocalDateTime partnerReviewedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "partner_reviewed_by")
+    private User partnerReviewedBy;
+
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private long version;
+
 
 }

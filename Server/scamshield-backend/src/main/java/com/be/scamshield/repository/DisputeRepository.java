@@ -18,6 +18,12 @@ import java.util.List;
 import java.util.Optional;
 
 public interface DisputeRepository extends JpaRepository<Dispute, Long>, JpaSpecificationExecutor<Dispute> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT d FROM Dispute d WHERE d.id = :id")
+    Optional<Dispute> findLockedById(Long id);
+
+    long countBySubmittedByUserIdAndResolutionAction(Long userId, String action);
+
     long countByResolvedByUserIdAndStatus(Long userId, DisputeStatus status);
 
     @Override

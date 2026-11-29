@@ -79,4 +79,6 @@ public class ModeratorDisputeResponse {
 
     @Schema(description = "Lý do phán quyết của kiểm duyệt viên", example = "Bằng chứng giấy phép kinh doanh hợp lệ...")
     private String resolutionReason;
+    private String resolutionAction;
+    private Long confirmedIndicatorId;
 }

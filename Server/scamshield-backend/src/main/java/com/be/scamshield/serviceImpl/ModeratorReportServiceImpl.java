@@ -33,6 +33,7 @@ import com.be.scamshield.serviceImpl.EvidenceComparisonService.MatchRow;
 import com.be.scamshield.constant.EvidenceAnalysisStatus;
 import com.be.scamshield.security.UserPrincipal;
 import com.be.scamshield.service.IModeratorReportService;
+import com.be.scamshield.service.IConfirmedIndicatorService;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -76,6 +77,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
     private final ModerationActionRepository moderationActionRepository;
     private final AuditLogRepository auditLogRepository;
     private final ConfirmedIndicatorRepository confirmedIndicatorRepository;
+    private final IConfirmedIndicatorService confirmedIndicatorService;
     private final NotificationRepository notificationRepository;
     private final ScamCategorieRepository scamCategorieRepository;
     private final ReputationTransactionRepository reputationTransactionRepository;
@@ -388,6 +390,12 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
             confirmedIndicatorRepository.save(newConfirmed);
         }
 
+        if (newReportStatus == ReportStatus.APPROVED && request.getImpersonatedPartnerId() != null) {
+            var incident = confirmedIndicatorRepository.findByIndicatorId(report.getIndicator().getId()).orElseThrow();
+            incident = confirmedIndicatorRepository.findLockedById(incident.getId()).orElseThrow();
+            confirmedIndicatorService.confirmAssociation(incident, request.getImpersonatedPartnerId(),
+                    request.getPublicReason(), request.getPublicEvidenceSummary(), moderatorUser.getId());
+        }
         for (var publication : publicationImages.entrySet()) {
             ReportEvidence evidenceToPublish = publication.getKey();
             String objectKey = evidenceStorage.storeReportPublicationImage(publication.getValue());
@@ -701,6 +709,8 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
         return ModeratorReportResponse.builder()
                 .id(formattedCode)
                 .rawId(report.getId())
+                .confirmedIndicatorId(report.getIndicator() == null ? null : confirmedIndicatorRepository
+                        .findByIndicatorId(report.getIndicator().getId()).map(ConfirmedIndicator::getId).orElse(null))
                 .targetIdentifier(targetIdentifier)
                 .targetType(targetType)
                 .description(report.getDescription())

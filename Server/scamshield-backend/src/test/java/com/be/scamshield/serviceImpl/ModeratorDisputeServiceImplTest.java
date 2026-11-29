@@ -63,6 +63,7 @@ class ModeratorDisputeServiceImplTest {
     @Mock
     private SupabaseStorageService storageService;
 
+
     @InjectMocks
     private ModeratorDisputeServiceImpl service;
 
@@ -375,8 +376,9 @@ class ModeratorDisputeServiceImplTest {
     @Test
     @DisplayName("makeDecision with RETRACT verdict approves dispute and retracts confirmed indicator")
     void makeDecision_Retract_Success() {
-        when(disputeRepository.findById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
         when(userRepository.findByEmailOrPhoneNumber("moderator@scamshield.vn")).thenReturn(Optional.of(moderator));
+        when(confirmedIndicatorRepository.findLockedById(confirmedIndicator.getId())).thenReturn(Optional.of(confirmedIndicator));
         when(disputeRepository.save(any(Dispute.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
@@ -401,7 +403,7 @@ class ModeratorDisputeServiceImplTest {
     @Test
     @DisplayName("makeDecision with UPHOLD verdict rejects dispute and preserves confirmed indicator")
     void makeDecision_Uphold_Success() {
-        when(disputeRepository.findById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
         when(userRepository.findByEmailOrPhoneNumber("moderator@scamshield.vn")).thenReturn(Optional.of(moderator));
         when(disputeRepository.save(any(Dispute.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -425,7 +427,7 @@ class ModeratorDisputeServiceImplTest {
     @Test
     @DisplayName("makeDecision throws BadRequestException for unsupported verdict value")
     void makeDecision_InvalidVerdict_ThrowsBadRequestException() {
-        when(disputeRepository.findById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("MAYBE_PENDING")
@@ -441,7 +443,7 @@ class ModeratorDisputeServiceImplTest {
     @DisplayName("makeDecision throws BadRequestException when dispute is already APPROVED")
     void makeDecision_DisputeAlreadyApproved_ThrowsBadRequestException() {
         sampleDispute.setStatus(DisputeStatus.APPROVED);
-        when(disputeRepository.findById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("RETRACT")
@@ -460,7 +462,7 @@ class ModeratorDisputeServiceImplTest {
     @DisplayName("makeDecision throws BadRequestException when dispute is already REJECTED")
     void makeDecision_DisputeAlreadyRejected_ThrowsBadRequestException() {
         sampleDispute.setStatus(DisputeStatus.REJECTED);
-        when(disputeRepository.findById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("UPHOLD")
@@ -479,7 +481,7 @@ class ModeratorDisputeServiceImplTest {
     @DisplayName("makeDecision throws BadRequestException when dispute is in DRAFT status")
     void makeDecision_DisputeDraft_ThrowsBadRequestException() {
         sampleDispute.setStatus(DisputeStatus.DRAFT);
-        when(disputeRepository.findById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("RETRACT")
@@ -497,7 +499,7 @@ class ModeratorDisputeServiceImplTest {
     @Test
     @DisplayName("makeDecision throws ResourceNotFoundException when specified moderator user is not found")
     void makeDecision_ModeratorNotFound_ThrowsResourceNotFoundException() {
-        when(disputeRepository.findById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
         when(userRepository.findByEmailOrPhoneNumber("nonexistent@scamshield.vn")).thenReturn(Optional.empty());
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
@@ -516,7 +518,7 @@ class ModeratorDisputeServiceImplTest {
     @Test
     @DisplayName("makeDecision preserves existing behavior when moderator username is blank")
     void makeDecision_BlankModeratorUsername_PreservesExistingBehavior() {
-        when(disputeRepository.findById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
         when(disputeRepository.save(any(Dispute.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
@@ -536,8 +538,9 @@ class ModeratorDisputeServiceImplTest {
     @Test
     @DisplayName("makeDecision accepts alias verdict APPROVED as RETRACT")
     void makeDecision_AliasApproved_TreatedAsRetract() {
-        when(disputeRepository.findById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
         when(userRepository.findByEmailOrPhoneNumber("moderator@scamshield.vn")).thenReturn(Optional.of(moderator));
+        when(confirmedIndicatorRepository.findLockedById(confirmedIndicator.getId())).thenReturn(Optional.of(confirmedIndicator));
         when(disputeRepository.save(any(Dispute.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
@@ -556,7 +559,7 @@ class ModeratorDisputeServiceImplTest {
     @Test
     @DisplayName("makeDecision accepts alias verdict REJECTED as UPHOLD")
     void makeDecision_AliasRejected_TreatedAsUphold() {
-        when(disputeRepository.findById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
         when(userRepository.findByEmailOrPhoneNumber("moderator@scamshield.vn")).thenReturn(Optional.of(moderator));
         when(disputeRepository.save(any(Dispute.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -576,7 +579,7 @@ class ModeratorDisputeServiceImplTest {
     @Test
     @DisplayName("makeDecision throws ResourceNotFoundException when dispute is not found")
     void makeDecision_DisputeNotFound_ThrowsResourceNotFoundException() {
-        when(disputeRepository.findById(999L)).thenReturn(Optional.empty());
+        when(disputeRepository.findLockedById(999L)).thenReturn(Optional.empty());
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("RETRACT")
@@ -586,5 +589,17 @@ class ModeratorDisputeServiceImplTest {
         assertThatThrownBy(() -> service.makeDecision("999", request, "moderator@scamshield.vn"))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("999");
+    }
+    @Test
+    void makeDecision_CorrectPartner_IsRejectedWithoutChanges() {
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
+        var request = DisputeVerdictRequest.builder().verdict("CORRECT_PARTNER")
+                .reason("Brand correction is unavailable in dispute review").build();
+        assertThatThrownBy(() -> service.makeDecision("41", request, "moderator@scamshield.vn"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("Phán quyết không hợp lệ");
+        assertThat(confirmedIndicator.getStatus()).isEqualTo(ConfirmedIndicatorStatus.ACTIVE);
+        verify(disputeRepository, never()).save(any());
+        verify(confirmedIndicatorRepository, never()).save(any());
+        verifyNoInteractions(auditLogRepository);
     }
 }

@@ -6,6 +6,8 @@ import type { ModerationDecisionPayload } from "@/features/moderator/types/moder
 
 import { getReportCategories } from "@/features/report/services/report.service"
 import type { ScamCategoryItem } from "@/features/report/types/report.types"
+import { IncidentPublicationFields } from "./incident-publication-fields"
+import type { IncidentPublication } from "@/features/partner/types/partner-incident.types"
 import { cn } from "@/lib/utils"
 
 interface ReportDecisionFormProps {
@@ -35,6 +37,10 @@ export function ReportDecisionForm({
   isSubmitting = false,
   approvalBlocked = false,
 }: ReportDecisionFormProps) {
+  const [publication, setPublication] = useState<IncidentPublication>({
+    publicReason: "",
+    publicEvidenceSummary: "",
+  })
   const [decision, setDecision] = useState<DecisionType | null>(null)
   const [reason, setReason] = useState<string>("")
   const [categories, setCategories] = useState<ScamCategoryItem[] | null>(null)
@@ -67,6 +73,7 @@ export function ReportDecisionForm({
     if (!canSubmit || !decision) return
 
     await onSubmit({
+      ...(decision === "APPROVE" ? publication : {}),
       reportId,
       decision,
       reason: reason.trim(),
@@ -89,8 +96,32 @@ export function ReportDecisionForm({
 
       <form ref={formRef} onSubmit={handleSubmit} className="mt-4">
         <fieldset disabled={isSubmitting} className="space-y-4">
+          {decision !== "REJECT" && (
+            <IncidentPublicationFields
+              suggestionContext={{
+                reportId: Number(String(reportId).split("-").at(-1)),
+              }}
+              value={publication}
+              onChange={(next) => {
+                setPublication(next)
+                onDirtyChange?.(
+                  Boolean(
+                    next.impersonatedPartnerId ||
+                    next.publicReason ||
+                    next.publicEvidenceSummary ||
+                    decision ||
+                    reason ||
+                    categoryId
+                  )
+                )
+              }}
+            />
+          )}
           <div className="space-y-1.5">
-            <label htmlFor="moderation-category" className="block text-xs font-bold">
+            <label
+              htmlFor="moderation-category"
+              className="block text-xs font-bold"
+            >
               Xác nhận lại loại lừa đảo
             </label>
             <select
@@ -104,8 +135,13 @@ export function ReportDecisionForm({
                 setCategoryId(nextCategoryId)
                 onDirtyChange?.(
                   nextCategoryId !== undefined ||
-                  decision !== null ||
-                  reason.length > 0
+                    decision !== null ||
+                    reason.length > 0 ||
+                    Boolean(
+                      publication.impersonatedPartnerId ||
+                      publication.publicReason ||
+                      publication.publicEvidenceSummary
+                    )
                 )
               }}
               className="min-h-10 w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
@@ -141,8 +177,8 @@ export function ReportDecisionForm({
                 />
                 <span>
                   <strong>Khớp đối tượng:</strong> Đối chiếu số điện thoại, tên
-                  miền hoặc tài khoản trong minh chứng. Nếu nghi mạo danh,
-                  kiểm tra kênh chính thức của tổ chức.
+                  miền hoặc tài khoản trong minh chứng. Nếu nghi mạo danh, kiểm
+                  tra kênh chính thức của tổ chức.
                 </span>
               </label>
               <a
@@ -181,8 +217,8 @@ export function ReportDecisionForm({
               />
               <span>
                 <strong>Ghi căn cứ quyết định:</strong> Nêu tệp nào thể hiện
-                hành vi gì và liên quan thế nào đến đối tượng. Nếu thiếu căn
-                cứ, ghi rõ thông tin cần bổ sung.
+                hành vi gì và liên quan thế nào đến đối tượng. Nếu thiếu căn cứ,
+                ghi rõ thông tin cần bổ sung.
               </span>
             </label>
           </fieldset>
@@ -198,7 +234,7 @@ export function ReportDecisionForm({
               }}
               aria-pressed={decision === "APPROVE"}
               className={cn(
-                "flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold transition-[background-color,border-color,transform] duration-120 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                "flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold transition-[background-color,border-color,transform] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98]",
                 approvalBlocked
                   ? "cursor-not-allowed border-border bg-muted text-muted-foreground"
                   : decision === "APPROVE"
@@ -227,7 +263,7 @@ export function ReportDecisionForm({
               }}
               aria-pressed={decision === "REJECT"}
               className={cn(
-                "flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold transition-[background-color,border-color,transform] duration-120 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                "flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold transition-[background-color,border-color,transform] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98]",
                 decision === "REJECT"
                   ? "border-rose-500/50 bg-rose-500/15 text-rose-900 ring-1 ring-rose-500/30 dark:border-rose-400/50 dark:bg-rose-500/20 dark:text-rose-100"
                   : "border-black/10 bg-background text-foreground hover:border-rose-500/30 hover:bg-rose-500/5 dark:border-white/10"
@@ -275,12 +311,21 @@ export function ReportDecisionForm({
                 setReason(e.target.value)
                 onDirtyChange?.(
                   decision !== null ||
-                  categoryId !== undefined ||
-                  e.target.value.length > 0
+                    categoryId !== undefined ||
+                    e.target.value.length > 0 ||
+                    Boolean(
+                      publication.impersonatedPartnerId ||
+                      publication.publicReason ||
+                      publication.publicEvidenceSummary
+                    )
                 )
               }}
               onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && canSubmit) {
+                if (
+                  (e.ctrlKey || e.metaKey) &&
+                  e.key === "Enter" &&
+                  canSubmit
+                ) {
                   e.preventDefault()
                   formRef.current?.requestSubmit()
                 }
@@ -297,13 +342,14 @@ export function ReportDecisionForm({
           {/* Submit Confirmation Button */}
           {decision === "APPROVE" && imageDraftActive && !publicImages && (
             <p className="text-sm text-muted-foreground">
-              Xác nhận hoặc hủy chỉnh ảnh đang mở trong phần Bằng chứng đính kèm để tiếp tục.
+              Xác nhận hoặc hủy chỉnh ảnh đang mở trong phần Bằng chứng đính kèm
+              để tiếp tục.
             </p>
           )}
           <button
             type="submit"
             disabled={!canSubmit}
-            className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xs transition-[opacity,transform] duration-120 hover:enabled:bg-primary/90 active:enabled:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground sm:w-auto"
+            className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xs transition-[opacity,transform] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring hover:enabled:bg-primary/90 active:enabled:scale-[0.98] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground sm:w-auto"
           >
             {isSubmitting
               ? "Đang ghi nhận quyết định..."

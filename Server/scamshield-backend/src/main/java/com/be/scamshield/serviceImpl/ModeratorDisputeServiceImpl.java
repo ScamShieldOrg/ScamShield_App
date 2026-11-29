@@ -15,6 +15,7 @@ import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.exception.ResourceNotFoundException;
 import com.be.scamshield.repository.*;
 import com.be.scamshield.service.IModeratorDisputeService;
+import com.be.scamshield.exception.DisputeConflictException;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -149,7 +150,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
     @Transactional
     public ModeratorDisputeResponse makeDecision(String idOrCode, DisputeVerdictRequest request, String currentModeratorUsername) {
         Long disputeId = parseDisputeId(idOrCode);
-        Dispute dispute = disputeRepository.findById(disputeId)
+        Dispute dispute = disputeRepository.findLockedById(disputeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hồ sơ khiếu nại với mã/ID: " + idOrCode));
 
         if (dispute.getStatus() == DisputeStatus.APPROVED 
@@ -165,7 +166,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
         } else if ("UPHOLD".equals(rawVerdict) || "REJECTED".equals(rawVerdict) || "REJECT".equals(rawVerdict)) {
             isRetract = false;
         } else {
-            throw new BadRequestException("Phán quyết không hợp lệ: " + request.getVerdict() + ". Giá trị cho phép: RETRACT (Thu hồi chỉ số) hoặc UPHOLD (Duy trì quyết định).");
+            throw new BadRequestException("Phán quyết không hợp lệ: " + request.getVerdict() + ". Giá trị cho phép: RETRACT (Thu hồi chỉ số) UPHOLD (Duy trì quyết định).");
         }
 
         User moderator = null;
@@ -181,7 +182,9 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
             // Retract scam indicator from blacklist
             dispute.setStatus(DisputeStatus.APPROVED);
             if (dispute.getConfirmedIndicator() != null) {
-                ConfirmedIndicator confirmed = dispute.getConfirmedIndicator();
+                ConfirmedIndicator confirmed = confirmedIndicatorRepository.findLockedById(dispute.getConfirmedIndicator().getId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chỉ báo"));
+                if (confirmed.getStatus() != ConfirmedIndicatorStatus.ACTIVE) throw new DisputeConflictException("Chỉ báo đã được thu hồi");
                 confirmed.setStatus(ConfirmedIndicatorStatus.RETRACTED);
                 confirmed.setRetractedAt(now);
                 confirmed.setRetractionReason(request.getReason());
@@ -196,6 +199,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
                     currentModeratorUsername, disputeId);
         }
 
+        dispute.setResolutionAction(isRetract ? "RETRACT" : "UPHOLD");
         dispute.setResolvedByUser(moderator);
         dispute.setResolvedAt(now);
         dispute.setResolutionReason(request.getReason());
@@ -378,6 +382,8 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
         return ModeratorDisputeResponse.builder()
                 .id(formattedDisputeId)
                 .rawId(dispute.getId())
+                .resolutionAction(dispute.getResolutionAction())
+                .confirmedIndicatorId(dispute.getConfirmedIndicator() == null ? null : dispute.getConfirmedIndicator().getId())
                 .originalReportId(originalReportId)
                 .targetIdentifier(targetIdentifier)
                 .targetType(targetType)

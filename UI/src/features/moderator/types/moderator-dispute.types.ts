@@ -20,6 +20,8 @@ export interface DisputeEvidence {
 }
 
 export interface ModeratorDisputeItem {
+  confirmedIndicatorId?: number
+  resolutionAction?: "RETRACT" | "UPHOLD" | "CORRECT_PARTNER" | null
   id: string
   rawId?: number
   originalReportId: string

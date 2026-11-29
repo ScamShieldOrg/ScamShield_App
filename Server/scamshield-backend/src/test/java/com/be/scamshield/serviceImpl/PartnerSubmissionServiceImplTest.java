@@ -21,6 +21,7 @@ import com.be.scamshield.entity.User;
 import com.be.scamshield.entity.WhitelistEntry;
 import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.exception.PartnerSubmissionConflictException;
+import com.be.scamshield.exception.PartnerSubmissionConflictException;
 import com.be.scamshield.repository.AuditLogRepository;
 import com.be.scamshield.repository.ConfirmedIndicatorRepository;
 import com.be.scamshield.repository.IndicatorRepository;
@@ -319,7 +320,7 @@ class PartnerSubmissionServiceImplTest {
         ArgumentCaptor<ConfirmedIndicator> confirmedCaptor = ArgumentCaptor.forClass(ConfirmedIndicator.class);
         verify(confirmedIndicatorRepository).save(confirmedCaptor.capture());
         assertThat(confirmedCaptor.getValue().getStatus()).isEqualTo(ConfirmedIndicatorStatus.ACTIVE);
-        assertThat(confirmedCaptor.getValue().getImpersonatedPartner().getId()).isEqualTo(partnerProfile.getId());
+        assertThat(confirmedCaptor.getValue().getImpersonatedPartner()).isNull();
         assertThat(confirmedCaptor.getValue().getConfirmedByUser().getId()).isEqualTo(moderatorUser.getId());
 
         // Kiểm tra thông báo và audit log
@@ -362,27 +363,17 @@ class PartnerSubmissionServiceImplTest {
                 .status(ConfirmedIndicatorStatus.RETRACTED)
                 .build();
         when(confirmedIndicatorRepository.findByIndicatorId(905L)).thenReturn(Optional.of(existingConfirmed));
-        when(confirmedIndicatorRepository.save(existingConfirmed)).thenReturn(existingConfirmed);
+        when(confirmedIndicatorRepository.findLockedById(805L)).thenReturn(Optional.of(existingConfirmed));
 
         ReviewPartnerSubmissionRequest reviewRequest = ReviewPartnerSubmissionRequest.builder()
                 .decision(ReviewPartnerSubmissionRequest.DecisionType.VERIFY)
                 .reason("Xác nhận tái hoạt động của đối tượng lừa đảo.")
                 .build();
 
-        PartnerSubmissionResponse response = service.reviewSubmission(503L, reviewRequest, moderatorPrincipal);
-
-        assertThat(response.getStatus()).isEqualTo("VERIFIED");
-        assertThat(response.getIndicatorAction()).isEqualTo("EXISTING_UPDATED");
-
-        // Kiểm tra indicator được update lastSeenAt
-        verify(indicatorRepository).save(argThat(i -> i.getId().equals(905L) && i.getLastSeenAt() != null));
-
-        // Kiểm tra confirmed indicator được chuyển sang ACTIVE
-        verify(confirmedIndicatorRepository).save(argThat(c ->
-                c.getId().equals(805L) &&
-                c.getStatus() == ConfirmedIndicatorStatus.ACTIVE &&
-                c.getRetractedAt() == null
-        ));
+        assertThatThrownBy(() -> service.reviewSubmission(503L, reviewRequest, moderatorPrincipal))
+                .isInstanceOf(PartnerSubmissionConflictException.class);
+        assertThat(existingConfirmed.getStatus()).isEqualTo(ConfirmedIndicatorStatus.RETRACTED);
+        verify(confirmedIndicatorRepository, never()).save(any());
     }
 
     @Test
