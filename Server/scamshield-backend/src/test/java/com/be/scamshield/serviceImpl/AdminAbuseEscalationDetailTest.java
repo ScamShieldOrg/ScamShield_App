@@ -1,6 +1,8 @@
 
 package com.be.scamshield.serviceImpl;
 
+import com.be.scamshield.external.SupabaseStorageService;
+
 import com.be.scamshield.entity.*;
 import com.be.scamshield.repository.*;
 import com.be.scamshield.exception.*;
@@ -22,6 +24,7 @@ class AdminAbuseEscalationDetailTest {
     @Mock ReportEvidenceRepository evidence;
     @Mock ModerationActionRepository actions;
     @Mock AuditLogRepository audits;
+    @Mock SupabaseStorageService evidenceStorage;
     private AdminAbuseEscalationServiceImpl service;
     private User target;
     private AbuseFlag flag;
@@ -29,7 +32,7 @@ class AdminAbuseEscalationDetailTest {
 
     @BeforeEach void setup() {
         service = new AdminAbuseEscalationServiceImpl(flags, users, Clock.systemUTC(),
-                reports, evidence, actions, audits);
+                reports, evidence, actions, audits, evidenceStorage);
         target = User.builder().id(7L).fullName("Target").email("qa@example.test")
                 .phoneNumber("0900000001").status("ACTIVE").reputationPoints(50)
                 .isPhoneVerified(true).createdAt(end.minusDays(30)).build();

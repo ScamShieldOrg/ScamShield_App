@@ -46,9 +46,12 @@ ReportController {
     public ResponseEntity<BaseResponse<ReportResponse>> createReportWithFiles(
             @Valid @RequestPart("request") CreateReportRequest request,
             @RequestPart("files") List<MultipartFile> files,
+            @RequestPart(value = "originalImages", required = false) List<MultipartFile> originals,
             @AuthenticationPrincipal UserPrincipal currentUser) {
 
-        ReportResponse response = reportService.createReport(request, files, currentUser);
+        ReportResponse response = originals == null
+                ? reportService.createReport(request, files, currentUser)
+                : reportService.createReport(request, files, originals, currentUser);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new BaseResponse<>(true, "Gửi báo cáo lừa đảo thành công!", response));
     }

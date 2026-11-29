@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 public class EvidenceItemDto {
     @Positive(message = "ID minh chứng phải là số dương")
     private Long evidenceId;
+    private boolean restoreOriginal;
 
     @NotBlank(message = "URL hình ảnh/bằng chứng không được để trống")
     private String fileUrl;

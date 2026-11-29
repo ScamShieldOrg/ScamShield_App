@@ -12,6 +12,7 @@ interface EvidenceImageEditorProps {
   source: string
   originalFile?: File
   onRestoreOriginal?: () => Promise<void>
+  onApplyOriginal?: () => void
   fileName: string
   saveLabel: string
   onSave: (file: File) => void
@@ -80,7 +81,7 @@ function paint(canvas: HTMLCanvasElement, image: HTMLImageElement, masks: Mask[]
   return true
 }
 
-export function EvidenceImageEditor({ source, originalFile, onRestoreOriginal, fileName, saveLabel, onSave, onCancel }: EvidenceImageEditorProps) {
+export function EvidenceImageEditor({ source, originalFile, onRestoreOriginal, onApplyOriginal, fileName, saveLabel, onSave, onCancel }: EvidenceImageEditorProps) {
   const discardDialogRef = useRef<HTMLDialogElement>(null)
   const discardDialogId = useId()
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -223,6 +224,10 @@ export function EvidenceImageEditor({ source, originalFile, onRestoreOriginal, f
   async function save() {
     const signal = sourceScope.current?.signal
     if (!image || !signal || signal.aborted || saving || draft || drag.current) return
+    if (onApplyOriginal && masks.length === 0) {
+      onApplyOriginal()
+      return
+    }
     if (restored && originalFile && masks.length === 0) {
       onSave(originalFile)
       return
@@ -421,6 +426,12 @@ export function EvidenceImageEditor({ source, originalFile, onRestoreOriginal, f
                 setError("")
                 try {
                   await onRestoreOriginal()
+                  setImage(null)
+                  setMasks([])
+                  setSuggestions([])
+                  setHoveredSuggestion(null)
+                  setFocusedSuggestion(null)
+                  setOcrNotice("")
                 } catch (error) {
                   setError(error instanceof Error ? error.message : "Không thể khôi phục ảnh gốc.")
                 } finally {

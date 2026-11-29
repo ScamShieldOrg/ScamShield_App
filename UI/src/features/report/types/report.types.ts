@@ -51,6 +51,7 @@ export interface CreateReportPayload {
   category: string
   description: string
   attachments: File[]
+  originalImages?: { index: number; file: File }[]
   isConfirmed: boolean
 }
 
@@ -96,9 +97,11 @@ export interface OwnReportEvidence {
   fileHash?: string | null
   id?: number
   fileUrl: string | null
+  readUrl?: string | null
   evidenceType: string
   ocrText?: string | null
   canRestoreOriginal?: boolean
+  originalReadUrl?: string
 }
 
 export interface OwnReportDetail {

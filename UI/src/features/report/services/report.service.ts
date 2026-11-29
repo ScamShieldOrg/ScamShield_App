@@ -241,12 +241,21 @@ export async function submitScamReport(
   const fileError = validateReportFiles(payload.attachments)
   if (fileError) throw new Error(fileError)
 
+  const originals = payload.originalImages ?? []
+  const originalError = originals.length
+    ? validateReportFiles(originals.map(({ file }) => file))
+    : null
+  if (originalError) throw new Error(originalError)
+
   const formData = new FormData()
   formData.append(
     "request",
     new Blob(
       [
         JSON.stringify({
+          originalImageIndexes: originals.length
+            ? originals.map(({ index }) => index)
+            : undefined,
           threatType:
             payload.threatType === "WEBSITE" ? "URL" : payload.threatType,
           targetIdentifier: payload.targetIdentifier.trim(),
@@ -261,6 +270,10 @@ export async function submitScamReport(
   )
   payload.attachments.forEach((file) =>
     formData.append("files", file, file.name)
+  )
+
+  originals.forEach(({ file }) =>
+    formData.append("originalImages", file, file.name)
   )
 
   try {

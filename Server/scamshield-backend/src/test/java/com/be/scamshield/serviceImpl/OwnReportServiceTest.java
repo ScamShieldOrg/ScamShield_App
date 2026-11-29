@@ -114,7 +114,8 @@ class OwnReportServiceTest {
         assertThat(updated.getFileUrl()).isEqualTo(original.fileUrl());
         assertThat(updated.getFileHash()).isEqualTo(original.fileHash());
         assertThat(updated.getOriginalImage()).isNull();
-        verify(evidenceAnalysis, times(2)).prepareFromUrl(updated);
+        verify(evidenceAnalysis).prepareReporterUpload(updated, principal.getId());
+        verify(evidenceAnalysis).prepareFromUrl(updated);
     }
 
     @Test

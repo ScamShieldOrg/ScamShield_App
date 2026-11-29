@@ -1,5 +1,7 @@
 package com.be.scamshield.serviceImpl;
 
+import com.be.scamshield.external.SupabaseStorageService;
+
 import com.be.scamshield.constant.IndicatorType;
 
 import com.be.scamshield.constant.VietnamProvince;
@@ -59,6 +61,9 @@ class UserReportTrackingServiceImplTest {
 
     @Mock
     private Clock applicationClock;
+
+    @Mock
+    private SupabaseStorageService evidenceStorage;
 
     @InjectMocks
     private UserReportTrackingServiceImpl service;

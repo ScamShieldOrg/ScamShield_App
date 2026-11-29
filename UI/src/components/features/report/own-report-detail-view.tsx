@@ -38,7 +38,6 @@ import {
   getOwnReport,
   getReportCategories,
   updateOwnReport,
-  restoreOwnReportEvidence,
   withdrawOwnReport,
   uploadOwnReportEvidence,
   ReportActionError,
@@ -100,7 +99,7 @@ function displayTarget(value: string, type: string) {
 }
 const fieldClass =
   "min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2.5 text-base text-foreground transition-colors hover:border-ring/50 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/25 disabled:opacity-60 motion-reduce:transition-none dark:bg-muted/20 sm:text-sm"
-function safeUrl(value: string | null) {
+function safeUrl(value: string | null | undefined) {
   if (!value) return undefined
   try {
     const url = new URL(value)
@@ -116,7 +115,7 @@ function formatDateTime(value: string) {
 
 function EvidenceThumbnail({ item }: { item: OwnReportEvidence }) {
   const [failed, setFailed] = useState(false)
-  const url = safeUrl(item.fileUrl)
+  const url = safeUrl(item.readUrl)
   const isImage = ["JPG", "JPEG", "PNG", "IMAGE/JPEG", "IMAGE/PNG"].includes(
     item.evidenceType.toUpperCase()
   )
@@ -181,6 +180,7 @@ export function OwnReportDetailView({
   const [region, setRegion] = useState("")
   const [evidence, setEvidence] = useState<OwnReportEvidence[]>([])
   const [evidenceChanged, setEvidenceChanged] = useState(false)
+  const [restores, setRestores] = useState(new Set<OwnReportEvidence>())
   const [redactions, setRedactions] = useState(new Map<OwnReportEvidence, File>())
   const [redactingEvidence, setRedactingEvidence] = useState<OwnReportEvidence | null>(null)
   const [redactionPreview, setRedactionPreview] = useState<{ file: File; url: string } | null>(null)
@@ -260,6 +260,7 @@ export function OwnReportDetailView({
     setEvidence(report.evidences)
     setEvidenceChanged(false)
     setRedactions(new Map())
+    setRestores(new Set())
     setRedactingEvidence(null)
     attachmentUpload.clear()
     setEditing(true)
@@ -291,7 +292,7 @@ export function OwnReportDetailView({
       return
     }
     if (
-      (evidenceChanged || files.length > 0 || redactions.size > 0) &&
+      (evidenceChanged || files.length > 0 || redactions.size > 0 || restores.size > 0) &&
       evidence.some(
         (item) =>
           !safeUrl(item.fileUrl) ||
@@ -308,23 +309,18 @@ export function OwnReportDetailView({
       const [updatedEvidence, uploaded] = await Promise.all([
         Promise.all(evidence.map(async (item): Promise<OwnReportEvidence> => {
           const file = redactions.get(item)
-          if (!file) return item
+          if (!file || restores.has(item)) return item
           const [replacement] = await uploadOwnReportEvidence([file])
           return { ...replacement, id: item.id }
         })),
         files.length ? uploadOwnReportEvidence(files) : [],
       ])
-      if (uploaded.length || redactions.size) {
-        setEvidence([...updatedEvidence, ...uploaded])
-        setRedactions(new Map())
-        attachmentUpload.clear()
-        setEvidenceChanged(true)
-      }
       const replacement =
-        evidenceChanged || files.length > 0 || redactions.size > 0
+        evidenceChanged || files.length > 0 || redactions.size > 0 || restores.size > 0
           ? [
             ...updatedEvidence.map((item) => ({
               evidenceId: item.id,
+              restoreOriginal: restores.has(item),
               fileUrl: item.fileUrl ?? "",
               fileName: item.fileName,
               fileHash: item.fileHash,
@@ -607,14 +603,14 @@ export function OwnReportDetailView({
                             key={item.id ?? index}
                             className="relative flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 transition-colors has-[a:hover]:border-primary/40 has-[a:hover]:bg-muted/50"
                           >
-                            {safeUrl(item.fileUrl) ? (
+                            {safeUrl(item.readUrl) ? (
                               <a
-                                href={safeUrl(item.fileUrl)}
+                                href={safeUrl(item.readUrl)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="flex min-w-0 flex-[1_1_12rem] items-center gap-3 text-sm font-semibold hover:underline after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
                               >
-                                <EvidenceThumbnail item={item} />
+                                <EvidenceThumbnail key={item.readUrl} item={item} />
                                 <span className="min-w-0 [overflow-wrap:anywhere]">
                                   {item.fileName || `Minh chứng ${index + 1}`}
                                 </span>
@@ -626,7 +622,7 @@ export function OwnReportDetailView({
                               </span>
                             )}
                             <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                              {safeUrl(item.fileUrl) && (
+                              {safeUrl(item.readUrl) && (
                                 <ArrowSquareOut
                                   size={14}
                                   className="pointer-events-none shrink-0 text-muted-foreground"
@@ -639,7 +635,7 @@ export function OwnReportDetailView({
                               >
                                 {item.evidenceType}
                               </span>
-                              {safeUrl(item.fileUrl) && ["JPG", "PNG"].includes(item.evidenceType) && (
+                              {(safeUrl(item.readUrl) || redactions.has(item)) && ["JPG", "PNG"].includes(item.evidenceType) && (
                                 <button
                                   type="button"
                                   disabled={Boolean(redactingEvidence || attachmentUpload.editingId)}
@@ -679,42 +675,26 @@ export function OwnReportDetailView({
                         ))}
                         {redactingEvidence && (!redactionFile || redactionPreview?.file === redactionFile) && (
                           <EvidenceImageEditor
-                            onRestoreOriginal={redactingEvidence.canRestoreOriginal && redactingEvidence.id != null
+                            onRestoreOriginal={safeUrl(redactingEvidence.originalReadUrl) && !restores.has(redactingEvidence)
                               ? async () => {
-                                  const item = redactingEvidence
-                                  const updated = await restoreOwnReportEvidence(id, item.id!)
-                                  setReport(updated)
-                                  setEvidence(current => current.map(evidenceItem =>
-                                    evidenceItem === item
-                                      ? updated.evidences.find(restored => restored.id === item.id) ?? evidenceItem
-                                      : evidenceItem
-                                  ))
-                                  setRedactions(current => {
-                                    const next = new Map(current)
-                                    next.delete(item)
-                                    return next
-                                  })
-                                  setRedactingEvidence(null)
-                                  toast.success("Đã khôi phục ảnh gốc.")
+                                  setRestores(current => new Set(current).add(redactingEvidence))
                                 }
-                              : redactionFile
-                                ? async () => {
-                                    setRedactions(current => {
-                                      const next = new Map(current)
-                                      next.delete(redactingEvidence)
-                                      return next
-                                    })
-                                    setRedactingEvidence(null)
-                                  }
-                                : undefined}
-                            source={redactionFile ? redactionPreview!.url : safeUrl(redactingEvidence.fileUrl)!}
+                              : undefined}
+                            source={restores.has(redactingEvidence)
+                              ? safeUrl(redactingEvidence.originalReadUrl)!
+                              : redactionFile ? redactionPreview!.url : safeUrl(redactingEvidence.readUrl)!}
                             fileName={`${redactingEvidence.fileName?.replace(/\.[^.]+$/, "") || "minh-chung"}.${redactingEvidence.evidenceType === "PNG" ? "png" : "jpg"}`}
+                            onApplyOriginal={restores.has(redactingEvidence) ? () => setRedactingEvidence(null) : undefined}
                             saveLabel="Áp dụng vùng che"
                             onSave={(file) => {
+                              setRestores(current => new Set([...current].filter(item => item !== redactingEvidence)))
                               setRedactions((current) => new Map(current).set(redactingEvidence, file))
                               setRedactingEvidence(null)
                             }}
-                            onCancel={() => setRedactingEvidence(null)}
+                            onCancel={() => {
+                              setRestores(current => new Set([...current].filter(item => item !== redactingEvidence)))
+                              setRedactingEvidence(null)
+                            }}
                           />
                         )}
                         {redactions.size > 0 && (
@@ -779,7 +759,7 @@ export function OwnReportDetailView({
                     ) : (
                       <ul className="grid gap-2.5 @min-[590px]:grid-cols-2">
                         {report.evidences.map((item, index) => {
-                          const url = safeUrl(item.fileUrl)
+                          const url = safeUrl(item.readUrl)
                           const name = item.fileName || `Minh chứng ${index + 1}`
                           return (
                             <li key={item.id ?? index} className="min-w-0">
@@ -877,6 +857,7 @@ export function OwnReportDetailView({
               discardEditDialog.current?.close()
               attachmentUpload.clear()
               setRedactions(new Map())
+              setRestores(new Set())
               setRedactingEvidence(null)
               setEditing(false)
             }}

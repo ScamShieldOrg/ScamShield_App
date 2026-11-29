@@ -381,6 +381,9 @@ function ReportFormContent({
         description: description.trim(),
         regionCode,
         attachments: attachments.map((item) => item.file),
+        originalImages: attachments.flatMap((item, index) =>
+          item.file === item.originalFile ? [] : [{ index, file: item.originalFile }]
+        ),
         isConfirmed,
       })
 

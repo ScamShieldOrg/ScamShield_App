@@ -55,6 +55,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.security.GeneralSecurityException;
 import java.util.HexFormat;
+import java.util.HashMap;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import java.util.ArrayList;
@@ -101,12 +102,18 @@ public class ReportServiceImpl implements IReportService {
         if (!expectedContentType.equals(request.getContentType())) {
             throw new BadRequestException("Loại MIME không khớp định dạng tệp minh chứng");
         }
-        return supabaseStorageService.generatePresignedUploadUrl(fileName, expectedContentType);
+        return supabaseStorageService.generatePresignedUploadUrl(fileName, expectedContentType, currentUser.getId());
     }
 
     @Override
     @Transactional
     public ReportResponse createReport(CreateReportRequest request, List<MultipartFile> files, UserPrincipal currentUser) {
+        return createReport(request, files, List.of(), currentUser);
+    }
+
+    @Override
+    @Transactional
+    public ReportResponse createReport(CreateReportRequest request, List<MultipartFile> files, List<MultipartFile> originals, UserPrincipal currentUser) {
         // Check ownership before creating indicators/reports, uploading files, or awarding points.
         User reporterUser = resolveReporterUser(currentUser);
         String regionCode = StringUtils.hasText(request.getRegionCode()) ? request.getRegionCode().strip() : null;
@@ -125,11 +132,31 @@ public class ReportServiceImpl implements IReportService {
         if (files == null || files.isEmpty()) {
             throw new BadRequestException("Vui lòng tải lên ít nhất một tệp bằng chứng");
         }
+        var originalIndexes = request.getOriginalImageIndexes() == null
+                ? List.<Integer>of() : request.getOriginalImageIndexes();
+        var originalsByIndex = new HashMap<Integer, MultipartFile>();
+        if (originalIndexes.size() != originals.size()) {
+            throw new BadRequestException("Danh sách ảnh gốc không hợp lệ");
+        }
+        for (int i = 0; i < originals.size(); i++) {
+            Integer index = originalIndexes.get(i);
+            MultipartFile original = originals.get(i);
+            if (index == null || index < 0 || index >= files.size() || original == null || original.isEmpty()
+                    || originalsByIndex.putIfAbsent(index, original) != null) {
+                throw new BadRequestException("Danh sách ảnh gốc không hợp lệ");
+            }
+        }
         for (MultipartFile file : files) {
             if (file == null || file.isEmpty()) {
                 throw new BadRequestException("Tệp bằng chứng không được rỗng");
             }
             resolveEvidenceType(null, file.getOriginalFilename(), null);
+        }
+        for (var entry : originalsByIndex.entrySet()) {
+            if (resolveEvidenceType(null, entry.getValue().getOriginalFilename(), null) == ReportEvidenceType.PDF
+                    || resolveEvidenceType(null, files.get(entry.getKey()).getOriginalFilename(), null) == ReportEvidenceType.PDF) {
+                throw new BadRequestException("Minh chứng gốc phải là tệp ảnh");
+            }
         }
 
         // 1. Resolve & normalize target indicator
@@ -239,7 +266,8 @@ public class ReportServiceImpl implements IReportService {
 
         try {
             if (files != null && !files.isEmpty()) {
-                for (MultipartFile file : files) {
+                for (int index = 0; index < files.size(); index++) {
+                    MultipartFile file = files.get(index);
                     if (!file.isEmpty()) {
                         ReportEvidenceType evidenceType = resolveEvidenceType(null, file.getOriginalFilename(), null);
                         SupabaseStorageService.UploadResult uploadResult = supabaseStorageService.uploadFile(file, "evidences");
@@ -252,6 +280,14 @@ public class ReportServiceImpl implements IReportService {
                                 .fileHash(uploadResult.fileHash())
                                 .createdAt(LocalDateTime.now())
                                 .build();
+                        MultipartFile original = originalsByIndex.get(index);
+                        if (original != null) {
+                            var stored = supabaseStorageService.uploadFile(original, "evidences");
+                            uploadedKeys.add(stored.objectKey());
+                            var originalType = resolveEvidenceType(null, original.getOriginalFilename(), null);
+                            evidence.setOriginalImage(new ReportEvidence.OriginalImage(
+                                    stored.fileUrl(), original.getOriginalFilename(), stored.fileHash(), originalType));
+                        }
                         evidenceAnalysis.prepare(evidence, uploadResult.objectKey());
                         evidenceList.add(reportEvidenceRepository.save(evidence));
                         if (evidence.getAnalysisStatus() == EvidenceAnalysisStatus.PENDING) {
@@ -403,6 +439,7 @@ public class ReportServiceImpl implements IReportService {
                         .id(e.getId())
                         .evidenceType(e.getEvidenceType() == null ? null : e.getEvidenceType().name())
                         .fileUrl(e.getFileUrl())
+                        .readUrl(supabaseStorageService.createReportEvidenceReadUrl(e.getFileUrl()))
                         .fileHash(e.getFileHash())
                         .createdAt(e.getCreatedAt())
                         .build()

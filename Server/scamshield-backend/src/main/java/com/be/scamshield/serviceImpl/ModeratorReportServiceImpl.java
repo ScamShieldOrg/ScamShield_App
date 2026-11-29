@@ -782,7 +782,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                             row.getCreatedAt(), row.getReportUpdatedAt(), sameReporter(ev, row.getReporterId()), types,
                             row.getImageDistance() == null ? null : 1.0 - row.getImageDistance() / 64.0, row.getTextSimilarity());
                 }).toList())
-                .url(ev.getFileUrl())
+                .url(evidenceStorage.createReportEvidenceReadUrl(ev.getFileUrl()))
                 .build();
     }
 

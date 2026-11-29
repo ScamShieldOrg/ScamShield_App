@@ -91,6 +91,23 @@ class SupabaseDisputeStorageTest {
     }
 
     @Test
+    void signsReportEvidenceForGetUsingDefaultAndConfiguredExpiration() throws Exception {
+        ReflectionTestUtils.setField(storage, "bucketName", "evidences");
+        String fileUrl = storage.buildPublicUrl("evidences/offline-proof.jpg");
+        URI readUrl = URI.create(storage.createReportEvidenceReadUrl(fileUrl));
+        Map<String, String> query = queryParameters(readUrl);
+
+        assertThat(readUrl.getPath()).isEqualTo("/storage/v1/s3/evidences/evidences/offline-proof.jpg");
+        assertThat(query).containsEntry("X-Amz-Expires", "300");
+        assertThat(query.get("X-Amz-Signature")).isEqualTo(signatureForMethod(readUrl, query, "GET"));
+        assertThat(storage.createReportEvidenceReadUrl("https://other.example.test/proof.jpg")).isNull();
+
+        ReflectionTestUtils.setField(storage, "reportEvidenceReadUrlExpirationSeconds", 120L);
+        URI publicationUrl = URI.create(storage.createReportPublicationImageUrl("published-reports/shared/offline.jpg"));
+        assertThat(queryParameters(publicationUrl)).containsEntry("X-Amz-Expires", "120");
+    }
+
+    @Test
     void usesConfiguredDownloadExpirationInsteadOfFixedDefault() {
         ReflectionTestUtils.setField(storage, "disputeUrlExpirationSeconds", 120L);
         URI uri = URI.create(storage.createDisputeDownloadUrl("disputes/offline-proof.pdf"));

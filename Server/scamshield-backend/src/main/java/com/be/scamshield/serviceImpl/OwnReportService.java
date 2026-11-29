@@ -79,6 +79,15 @@ public class OwnReportService implements IOwnReportService {
             var usedIds = new HashSet<Long>();
             var retainedIds = new HashSet<Long>();
             for (var item : request.getEvidences()) {
+                if (item.isRestoreOriginal()) {
+                    ReportEvidence originalTarget = byId.get(item.getEvidenceId());
+                    if (originalTarget == null || !usedIds.add(originalTarget.getId())) {
+                        throw new BadRequestException("Minh chứng không thuộc báo cáo hoặc bị chọn trùng");
+                    }
+                    applyOriginalImage(originalTarget);
+                    retainedIds.add(originalTarget.getId());
+                    continue;
+                }
                 ReportEvidenceType type = resolveEvidenceType(item.getEvidenceType(), item.getFileName(), item.getFileUrl());
                 ReportEvidence prior = null;
                 if (item.getEvidenceId() != null) {
@@ -106,7 +115,11 @@ public class OwnReportService implements IOwnReportService {
                     }
                     replacement.setOriginalImage(original);
                 }
-                evidenceAnalysis.prepareFromUrl(replacement);
+                if (prior != null && Objects.equals(prior.getFileUrl(), replacement.getFileUrl())) {
+                    evidenceAnalysis.prepareFromUrl(replacement);
+                } else {
+                    evidenceAnalysis.prepareReporterUpload(replacement, principal.getId());
+                }
                 evidences.save(replacement);
             }
             evidences.deleteAll(previous.stream().filter(item -> !retainedIds.contains(item.getId())).toList());
@@ -123,6 +136,15 @@ public class OwnReportService implements IOwnReportService {
         ReportEvidence evidence = evidences.findByIdForAnalysis(evidenceId)
                 .filter(item -> id.equals(item.getReport().getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy minh chứng trong báo cáo"));
+        applyOriginalImage(evidence);
+        LocalDateTime now = LocalDateTime.now(applicationClock);
+        report.setUpdatedAt(now);
+        reports.save(report);
+        audit(report, "UPDATE_OWN_REPORT", "PENDING", now);
+        return tracking.getReportDetail(principal.getId(), id);
+    }
+
+    private void applyOriginalImage(ReportEvidence evidence) {
         var original = evidence.getOriginalImage();
         if (original == null) throw new BadRequestException("Minh chứng này chưa có bản gốc để khôi phục");
 
@@ -139,11 +161,6 @@ public class OwnReportService implements IOwnReportService {
         evidence.setAnalyzedAt(null);
         evidenceAnalysis.prepareFromUrl(evidence);
         evidences.save(evidence);
-        LocalDateTime now = LocalDateTime.now(applicationClock);
-        report.setUpdatedAt(now);
-        reports.save(report);
-        audit(report, "UPDATE_OWN_REPORT", "PENDING", now);
-        return tracking.getReportDetail(principal.getId(), id);
     }
 
     @Transactional

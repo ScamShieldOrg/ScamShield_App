@@ -12,6 +12,7 @@ import java.util.List;
 public interface IReportService {
     PresignedUrlResponse createEvidenceUploadUrl(PresignedUrlRequest request, UserPrincipal currentUser);
     ReportResponse createReport(CreateReportRequest request, List<MultipartFile> files, UserPrincipal currentUser);
+    ReportResponse createReport(CreateReportRequest request, List<MultipartFile> files, List<MultipartFile> originals, UserPrincipal currentUser);
     ReportResponse getReportById(Long id, UserPrincipal currentUser);
     List<ReportResponse> getMyReports(UserPrincipal currentUser);
 }
