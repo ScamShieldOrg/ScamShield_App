@@ -93,6 +93,8 @@ test("retracted case renders history without submission or warning actions and n
     "src/components/features/partner/partner-incident-detail.tsx",
     {},
     {
+      "@phosphor-icons/react": new Proxy({}, { get: () => () => null }),
+      "@/lib/utils": { cn: (...parts) => parts.filter(Boolean).join(" ") },
       "next/link": {
         default: ({ children, ...props }) =>
           React.createElement("a", props, children),
@@ -204,6 +206,8 @@ function renderSuggestionFields(suggestions) {
     "src/components/features/moderator/incident-publication-fields.tsx",
     {},
     {
+      "@phosphor-icons/react": new Proxy({}, { get: () => () => null }),
+      "@/lib/utils": { cn: (...parts) => parts.filter(Boolean).join(" ") },
       "@/features/partner/services/partner-incident.service": {
         getIncidentPartnerSuggestions: async () => suggestions,
       },
