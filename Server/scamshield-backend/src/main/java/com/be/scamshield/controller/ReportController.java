@@ -2,6 +2,8 @@ package com.be.scamshield.controller;
 
 import com.be.scamshield.dto.BaseResponse;
 import com.be.scamshield.dto.request.CreateReportRequest;
+import com.be.scamshield.dto.request.PresignedUrlRequest;
+import com.be.scamshield.dto.response.PresignedUrlResponse;
 import com.be.scamshield.dto.response.ReportResponse;
 import com.be.scamshield.security.UserPrincipal;
 import com.be.scamshield.service.IReportService;
@@ -27,6 +29,15 @@ public class
 ReportController {
 
     private final IReportService reportService;
+
+    @PreAuthorize("isAuthenticated()")
+    @PostMapping(value = "/presigned-url", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Tạo liên kết tải minh chứng khi cập nhật báo cáo")
+    public ResponseEntity<BaseResponse<PresignedUrlResponse>> createEvidenceUploadUrl(
+            @Valid @RequestBody PresignedUrlRequest request, @AuthenticationPrincipal UserPrincipal currentUser) {
+        return ResponseEntity.ok(new BaseResponse<>(true, "Tạo liên kết tải minh chứng thành công",
+                reportService.createEvidenceUploadUrl(request, currentUser)));
+    }
 
     @PreAuthorize("isAuthenticated()")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

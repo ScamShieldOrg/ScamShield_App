@@ -12,6 +12,8 @@ import com.be.scamshield.constant.IndicatorType;
 import com.be.scamshield.constant.DisputeStatus;
 
 import com.be.scamshield.dto.request.CreateReportRequest;
+import com.be.scamshield.dto.request.PresignedUrlRequest;
+import com.be.scamshield.dto.response.PresignedUrlResponse;
 import com.be.scamshield.dto.response.ReportEvidenceResponse;
 import com.be.scamshield.dto.response.ReportResponse;
 import com.be.scamshield.entity.Indicator;
@@ -86,6 +88,21 @@ public class ReportServiceImpl implements IReportService {
 
     @Value("${app.report.submission-limit.per-day:10}")
     private int reportsPerDay = 10;
+
+    @Override
+    public PresignedUrlResponse createEvidenceUploadUrl(PresignedUrlRequest request, UserPrincipal currentUser) {
+        resolveReporterUser(currentUser);
+        String fileName = request.getFileName().strip();
+        String expectedContentType = switch (resolveEvidenceType(null, fileName, null)) {
+            case JPG -> "image/jpeg";
+            case PNG -> "image/png";
+            case PDF -> "application/pdf";
+        };
+        if (!expectedContentType.equals(request.getContentType())) {
+            throw new BadRequestException("Loại MIME không khớp định dạng tệp minh chứng");
+        }
+        return supabaseStorageService.generatePresignedUploadUrl(fileName, expectedContentType);
+    }
 
     @Override
     @Transactional

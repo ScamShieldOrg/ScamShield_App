@@ -121,6 +121,7 @@ export function EvidenceImageEditor({ source, originalFile, fileName, saveLabel,
     const controller = new AbortController()
     sourceScope.current = controller
     const loaded = new Image()
+    if (/^https?:\/\//i.test(source)) loaded.crossOrigin = "anonymous"
     loaded.onload = () => setImage(loaded)
     loaded.onerror = () => setError("Không mở được ảnh. Vui lòng chọn ảnh PNG hoặc JPG hợp lệ.")
     const originalUrl = restored && originalFile ? URL.createObjectURL(originalFile) : null

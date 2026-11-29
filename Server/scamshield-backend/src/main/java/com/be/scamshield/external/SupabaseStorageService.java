@@ -387,7 +387,7 @@ public class SupabaseStorageService {
             throw new IllegalArgumentException("S3 Storage credentials are not configured. Please set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in .env!");
         }
 
-        try (S3Presigner presigner = createS3Presigner()) {
+        try (S3Presigner presigner = createS3Presigner(true)) {
             PutObjectRequest objectRequest = PutObjectRequest.builder()
                     .bucket(getBucketName())
                     .key(objectKey)
@@ -464,10 +464,6 @@ public class SupabaseStorageService {
 
     private S3Client createS3Client() {
         return clientFactory.createClient(getRegion(), getAccessKeyId(), getSecretAccessKey(), getEndpointOverride());
-    }
-
-    private S3Presigner createS3Presigner() {
-        return createS3Presigner(false);
     }
 
     private S3Presigner createS3Presigner(boolean pathStyleAccessEnabled) {

@@ -51,6 +51,8 @@ import { dashboardService } from "@/features/dashboard/services/dashboard.servic
 import type { DashboardRegionOption } from "@/features/dashboard/types/dashboard.types"
 import { useReportAttachments } from "@/features/report/hooks/use-report-attachments"
 import { ReportFileUpload } from "./report-file-upload"
+import { ReportAttachmentPrivacyNotice } from "./report-privacy-notice"
+import { EvidenceImageEditor } from "./evidence-image-editor"
 
 const statusNames: Record<string, string> = {
   PENDING: "Đang chờ duyệt",
@@ -178,6 +180,16 @@ export function OwnReportDetailView({
   const [region, setRegion] = useState("")
   const [evidence, setEvidence] = useState<OwnReportEvidence[]>([])
   const [evidenceChanged, setEvidenceChanged] = useState(false)
+  const [redactions, setRedactions] = useState(new Map<OwnReportEvidence, File>())
+  const [redactingEvidence, setRedactingEvidence] = useState<OwnReportEvidence | null>(null)
+  const [redactionPreview, setRedactionPreview] = useState<{ file: File; url: string } | null>(null)
+  const redactionFile = redactingEvidence && redactions.get(redactingEvidence)
+  useEffect(() => {
+    if (!redactionFile) return
+    const url = URL.createObjectURL(redactionFile)
+    setRedactionPreview({ file: redactionFile, url })
+    return () => URL.revokeObjectURL(url)
+  }, [redactionFile])
   const attachmentUpload = useReportAttachments()
   const files = attachmentUpload.attachments.map(item => item.file)
   const confirmDialog = useRef<HTMLDialogElement>(null)
@@ -246,6 +258,8 @@ export function OwnReportDetailView({
     setRegion(report.regionCode ?? "")
     setEvidence(report.evidences)
     setEvidenceChanged(false)
+    setRedactions(new Map())
+    setRedactingEvidence(null)
     attachmentUpload.clear()
     setEditing(true)
   }
@@ -267,7 +281,7 @@ export function OwnReportDetailView({
       toast.error("Vui lòng nhập mô tả.")
       return
     }
-    if (attachmentUpload.editingId) {
+    if (attachmentUpload.editingId || redactingEvidence) {
       toast.info("Hãy xác nhận hoặc hủy phần chỉnh sửa ảnh đang mở.", { toastId: "report-evidence-editor-open" })
       return
     }
@@ -276,7 +290,7 @@ export function OwnReportDetailView({
       return
     }
     if (
-      (evidenceChanged || files.length > 0) &&
+      (evidenceChanged || files.length > 0 || redactions.size > 0) &&
       evidence.some(
         (item) =>
           !safeUrl(item.fileUrl) ||
@@ -290,16 +304,25 @@ export function OwnReportDetailView({
     }
     setBusy(true)
     try {
-      const uploaded = files.length ? await uploadOwnReportEvidence(files) : []
-      if (uploaded.length) {
-        setEvidence([...evidence, ...uploaded])
+      const [updatedEvidence, uploaded] = await Promise.all([
+        Promise.all(evidence.map(async (item): Promise<OwnReportEvidence> => {
+          const file = redactions.get(item)
+          if (!file) return item
+          const [replacement] = await uploadOwnReportEvidence([file])
+          return replacement
+        })),
+        files.length ? uploadOwnReportEvidence(files) : [],
+      ])
+      if (uploaded.length || redactions.size) {
+        setEvidence([...updatedEvidence, ...uploaded])
+        setRedactions(new Map())
         attachmentUpload.clear()
         setEvidenceChanged(true)
       }
       const replacement =
-        evidenceChanged || files.length > 0
+        evidenceChanged || files.length > 0 || redactions.size > 0
           ? [
-            ...evidence.map((item) => ({
+            ...updatedEvidence.map((item) => ({
               fileUrl: item.fileUrl ?? "",
               fileName: item.fileName,
               fileHash: item.fileHash,
@@ -485,7 +508,7 @@ export function OwnReportDetailView({
                 )}
               </div>
             </header>
-            <div className="grid min-w-0 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,0.48fr)]">
+            <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5">
               <div className="@container min-w-0 space-y-4 sm:space-y-5">
                 {editing ? (
                   <form onSubmit={save} className={cn(cardClass, "space-y-5")}>
@@ -493,13 +516,9 @@ export function OwnReportDetailView({
                       <span className={sectionIconClass}><PencilSimple size={19} aria-hidden="true" /></span>
                       Chỉnh sửa báo cáo
                     </h2>
-                    <p className="text-sm text-muted-foreground">
-                      Bạn có thể sửa thông tin trước khi kiểm duyệt viên bắt đầu
-                      xử lý. Đối tượng bị báo cáo được giữ nguyên.
-                    </p>
                     <fieldset disabled={busy} className="min-w-0 space-y-4">
-                      <label className="block space-y-2">
-                        <span className="flex items-center justify-between gap-3">
+                      <label className="block space-y-2 font-sans">
+                        <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                           <span className="text-sm font-semibold">Mô tả <span className="text-destructive">*</span></span>
                           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                             {description.length}/2000 ký tự
@@ -510,13 +529,13 @@ export function OwnReportDetailView({
                           maxLength={2000}
                           value={description}
                           onChange={(e) => setDescription(e.target.value)}
-                          className={fieldClass}
+                          className={cn(fieldClass, "leading-relaxed")}
                           rows={4}
                         />
                       </label>
-                      <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="grid gap-4 font-sans sm:grid-cols-2">
                         <label className="block space-y-2">
-                          <span>Danh mục</span>
+                          <span className="block text-sm font-semibold">Danh mục</span>
                           <select
                             value={categoryId}
                             onChange={(e) => setCategoryId(e.target.value)}
@@ -543,7 +562,7 @@ export function OwnReportDetailView({
                           </select>
                         </label>
                         <label className="block space-y-2">
-                          <span>Tỉnh/thành xảy ra sự việc</span>
+                          <span className="block text-sm font-semibold">Tỉnh/thành xảy ra sự việc</span>
                           <select
                             value={region}
                             onChange={(e) => setRegion(e.target.value)}
@@ -568,8 +587,11 @@ export function OwnReportDetailView({
                           </select>
                         </label>
                       </div>
-                      <div className="space-y-3">
-                        <h3 className="font-semibold">Bằng chứng hiện có</h3>
+                      <section className="space-y-3 border-t border-border pt-4" aria-labelledby="edit-report-attachments-title">
+                        <h3 id="edit-report-attachments-title" className={sectionHeadingClass}>
+                          <span className={sectionIconClass}><Paperclip size={19} aria-hidden="true" /></span>
+                          Tệp minh chứng
+                        </h3>
                         {evidence.map((item, index) => (
                           <div
                             key={item.id ?? index}
@@ -580,9 +602,12 @@ export function OwnReportDetailView({
                                 href={safeUrl(item.fileUrl)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="min-w-0 flex-[1_1_8rem] text-sm font-semibold break-all hover:underline after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                                className="flex min-w-0 flex-[1_1_12rem] items-center gap-3 text-sm font-semibold hover:underline after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
                               >
-                                {item.fileName || `Bằng chứng ${index + 1}`}
+                                <EvidenceThumbnail item={item} />
+                                <span className="min-w-0 [overflow-wrap:anywhere]">
+                                  {item.fileName || `Minh chứng ${index + 1}`}
+                                </span>
                                 <span className="sr-only"> (mở trong thẻ mới)</span>
                               </a>
                             ) : (
@@ -604,36 +629,75 @@ export function OwnReportDetailView({
                               >
                                 {item.evidenceType}
                               </span>
+                              {safeUrl(item.fileUrl) && ["JPG", "PNG"].includes(item.evidenceType) && (
+                                <button
+                                  type="button"
+                                  disabled={Boolean(redactingEvidence || attachmentUpload.editingId)}
+                                  onClick={() => setRedactingEvidence(item)}
+                                  className={cn(
+                                    buttonClass,
+                                    "relative z-10 bg-sky-700 px-3 text-xs text-white hover:bg-sky-800 dark:bg-sky-300 dark:text-sky-950 dark:hover:bg-sky-200"
+                                  )}
+                                >
+                                  <ShieldCheck size={16} aria-hidden="true" />
+                                  {redactions.has(item) ? "Che thêm thông tin" : "Che thông tin nhạy cảm"}
+                                </button>
+                              )}
                               <button
                                 type="button"
+                                disabled={Boolean(redactingEvidence)}
                                 onClick={() => {
                                   setEvidence(
                                     evidence.filter((_, i) => i !== index)
                                   )
                                   setEvidenceChanged(true)
+                                  setRedactions((current) => {
+                                    const next = new Map(current)
+                                    next.delete(item)
+                                    return next
+                                  })
                                 }}
                                 className={cn(
                                   dangerButton,
                                   "relative z-10 min-h-8 px-3 py-1 text-xs"
                                 )}
                               >
-                                Bỏ bằng chứng
+                                Bỏ tệp
                               </button>
                             </div>
                           </div>
                         ))}
+                        {redactingEvidence && (!redactionFile || redactionPreview?.file === redactionFile) && (
+                          <EvidenceImageEditor
+                            source={redactionFile ? redactionPreview!.url : safeUrl(redactingEvidence.fileUrl)!}
+                            fileName={`${redactingEvidence.fileName?.replace(/\.[^.]+$/, "") || "minh-chung"}.${redactingEvidence.evidenceType === "PNG" ? "png" : "jpg"}`}
+                            saveLabel="Áp dụng vùng che"
+                            onSave={(file) => {
+                              setRedactions((current) => new Map(current).set(redactingEvidence, file))
+                              setRedactingEvidence(null)
+                            }}
+                            onCancel={() => setRedactingEvidence(null)}
+                          />
+                        )}
+                        {redactions.size > 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            Ảnh đã che sẽ thay thế ảnh gốc trong báo cáo khi bạn lưu thay đổi.
+                          </p>
+                        )}
                         <ReportFileUpload
                           optional
+                          hideLabel
                           attachments={attachmentUpload.attachments}
                           error={attachmentUpload.error}
-                          disabled={busy}
+                          disabled={busy || Boolean(redactingEvidence)}
                           onAdd={attachmentUpload.add}
                           onRemove={attachmentUpload.remove}
                           onReview={attachmentUpload.markReviewed}
                           editingId={attachmentUpload.editingId}
                           onEdit={attachmentUpload.setEditingId}
                         />
-                      </div>
+                        <ReportAttachmentPrivacyNotice />
+                      </section>
                     </fieldset>
                     <div className="flex flex-wrap gap-2 border-t border-border pt-4 sm:justify-end">
                       <button disabled={busy} className={primaryButton}>
@@ -656,7 +720,7 @@ export function OwnReportDetailView({
                       <span className={sectionIconClass}><FileText size={19} aria-hidden="true" /></span>
                       Mô tả ngắn gọn hành vi
                     </h2>
-                    <p className="max-w-prose text-sm leading-7 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    <p className="font-sans text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere sm:text-base">
                       {report.description || "Chưa có mô tả."}
                     </p>
                     <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-border pt-3 text-xs text-muted-foreground">
@@ -666,54 +730,56 @@ export function OwnReportDetailView({
                     </p>
                   </section>
                 )}
-                <section className={cn(cardClass, "space-y-4")} aria-labelledby="report-attachments-title">
-                  <h2 id="report-attachments-title" className={sectionHeadingClass}>
-                    <span className={sectionIconClass}><Paperclip size={19} aria-hidden="true" /></span>
-                    Tệp minh chứng
-                    <span className="rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground tabular-nums">
-                      {report.evidences.length}<span className="sr-only"> tệp</span>
-                    </span>
-                  </h2>
-                  {report.evidences.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
-                      Chưa có bằng chứng đính kèm.
-                    </p>
-                  ) : (
-                    <ul className="grid gap-2.5 @min-[590px]:grid-cols-2">
-                      {report.evidences.map((item, index) => {
-                        const url = safeUrl(item.fileUrl)
-                        const name = item.fileName || `Minh chứng ${index + 1}`
-                        return (
-                          <li key={item.id ?? index} className="min-w-0">
-                            {url ? (
-                              <a
-                                href={url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                aria-label={`Mở tệp ${name} trong thẻ mới`}
-                                className="group flex min-h-full items-center gap-3 rounded-xl border border-border bg-muted/20 p-2.5 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
-                              >
-                                <EvidenceThumbnail key={url} item={item} />
-                                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                                  {name}
-                                  <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                                    {item.evidenceType} · Mở tệp
+                {!editing && (
+                  <section className={cn(cardClass, "space-y-4")} aria-labelledby="report-attachments-title">
+                    <h2 id="report-attachments-title" className={sectionHeadingClass}>
+                      <span className={sectionIconClass}><Paperclip size={19} aria-hidden="true" /></span>
+                      Tệp minh chứng
+                      <span className="rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground tabular-nums">
+                        {report.evidences.length}<span className="sr-only"> tệp</span>
+                      </span>
+                    </h2>
+                    {report.evidences.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
+                        Chưa có bằng chứng đính kèm.
+                      </p>
+                    ) : (
+                      <ul className="grid gap-2.5 @min-[590px]:grid-cols-2">
+                        {report.evidences.map((item, index) => {
+                          const url = safeUrl(item.fileUrl)
+                          const name = item.fileName || `Minh chứng ${index + 1}`
+                          return (
+                            <li key={item.id ?? index} className="min-w-0">
+                              {url ? (
+                                <a
+                                  href={url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  aria-label={`Mở tệp ${name} trong thẻ mới`}
+                                  className="group flex min-h-full items-center gap-3 rounded-xl border border-border bg-muted/20 p-2.5 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+                                >
+                                  <EvidenceThumbnail key={url} item={item} />
+                                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                                    {name}
+                                    <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                                      {item.evidenceType} · Mở tệp
+                                    </span>
                                   </span>
-                                </span>
-                                <ArrowSquareOut size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
-                              </a>
-                            ) : (
-                              <div className="rounded-xl border border-border bg-muted/20 p-3 text-sm">
-                                <p className="font-semibold [overflow-wrap:anywhere]">{name}</p>
-                                <p className="mt-0.5 text-xs text-muted-foreground">Tệp không khả dụng</p>
-                              </div>
-                            )}
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  )}
-                </section>
+                                  <ArrowSquareOut size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+                                </a>
+                              ) : (
+                                <div className="rounded-xl border border-border bg-muted/20 p-3 text-sm">
+                                  <p className="font-semibold [overflow-wrap:anywhere]">{name}</p>
+                                  <p className="mt-0.5 text-xs text-muted-foreground">Tệp không khả dụng</p>
+                                </div>
+                              )}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+                  </section>
+                )}
               </div>
               <section className={cn(cardClass, "space-y-4")} aria-labelledby="report-history-title">
                 <h2 id="report-history-title" className={sectionHeadingClass}>
@@ -777,6 +843,8 @@ export function OwnReportDetailView({
             onClick={() => {
               discardEditDialog.current?.close()
               attachmentUpload.clear()
+              setRedactions(new Map())
+              setRedactingEvidence(null)
               setEditing(false)
             }}
             className={cn(buttonClass, "bg-destructive text-white hover:bg-destructive/90")}
