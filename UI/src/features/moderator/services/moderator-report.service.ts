@@ -202,3 +202,12 @@ export async function submitModerationDecision(
     throw actionError(e)
   }
 }
+
+/** Enqueue an evidence analysis using the existing moderator endpoint. */
+export async function requestEvidenceAnalysis(reportId: number, evidenceId: number) {
+  try {
+    await authorizeApi.post(`/moderator/reports/${reportId}/evidence/${evidenceId}/analysis`)
+  } catch (error) {
+    throw actionError(error)
+  }
+}

@@ -1,7 +1,6 @@
 "use client"
-import { useCallback, useId } from "react"
-import { getIncidentPartnerSuggestions } from "@/features/partner/services/partner-incident.service"
-import { useIncidentResource } from "@/features/partner/hooks/use-incident-resource"
+import { useId } from "react"
+import { usePartnerSuggestions } from "@/features/partner/hooks/use-partner-suggestions"
 import type {
   IncidentPublication,
   PartnerSuggestionContext,
@@ -24,15 +23,7 @@ export function IncidentPublicationFields({
   disabled?: boolean
 }) {
   const id = useId()
-  const contextKey = JSON.stringify(suggestionContext)
-  const load = useCallback(
-    () =>
-      getIncidentPartnerSuggestions(
-        JSON.parse(contextKey) as PartnerSuggestionContext
-      ),
-    [contextKey]
-  )
-  const { data, error, retry } = useIncidentResource(contextKey, load)
+  const { data, error, retry, notice } = usePartnerSuggestions(suggestionContext)
   const showPublicationFields = Boolean(value.impersonatedPartnerId)
   return (
     <fieldset
@@ -52,9 +43,10 @@ export function IncidentPublicationFields({
         </p>
         {!data && !error && (
           <p role="status" className="text-sm text-muted-foreground">
-            Đang phân tích nội dung để tìm đối tác liên quan…
+            {notice || "Đang phân tích nội dung để tìm đối tác liên quan…"}
           </p>
         )}
+        {data && notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
         {error && <IncidentError message={error} retry={retry} />}
         {data?.length === 0 && (
           <p role="status" className="rounded-lg bg-muted p-3 text-sm">
@@ -63,29 +55,50 @@ export function IncidentPublicationFields({
           </p>
         )}
         {data?.map((partner) => (
-          <label
+          <div
             key={partner.id}
-            className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm ${value.impersonatedPartnerId === partner.id ? "border-primary bg-primary/5" : "border-border bg-background"}`}
+            className={`min-w-0 rounded-lg border p-3 text-sm ${value.impersonatedPartnerId === partner.id ? "border-primary bg-primary/5" : "border-border bg-background"}`}
           >
-            <input
-              className="mt-1 size-4 shrink-0 accent-primary"
-              type="radio"
-              name={`${id}-partner`}
-              value={partner.id}
-              checked={value.impersonatedPartnerId === partner.id}
-              onChange={() =>
-                onChange({ ...value, impersonatedPartnerId: partner.id })
-              }
-            />
-            <span className="min-w-0">
-              <span className="block font-semibold break-words">
-                {partner.name}
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                className="mt-1 size-4 shrink-0 accent-primary"
+                type="radio"
+                name={`${id}-partner`}
+                value={partner.id}
+                checked={value.impersonatedPartnerId === partner.id}
+                onChange={() => onChange({ ...value, impersonatedPartnerId: partner.id })}
+              />
+              <span className="min-w-0">
+                <span className="block font-semibold break-words">{partner.name}</span>
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  {partner.reasons.join(" · ")}
+                </span>
               </span>
-              <span className="mt-1 block text-xs text-muted-foreground">
-                {partner.reasons.join(" · ")}
-              </span>
-            </span>
-          </label>
+            </label>
+            {Boolean(partner.matchSources?.length) && (
+              <details className="mt-3 border-t border-border pt-3">
+                <summary className="min-h-9 cursor-pointer rounded text-xs font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  Vì sao gợi ý đối tác này? ({partner.matchSources!.length} nguồn khớp)
+                </summary>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Đối chiếu nội dung dưới đây với hồ sơ đối tác. Việc nhắc đến thương hiệu không xác nhận hành vi mạo danh.
+                </p>
+                <ul className="mt-3 space-y-3">
+                  {partner.matchSources!.map((source, index) => (
+                    <li key={`${source.sourceType}:${source.evidenceId ?? index}`} className="min-w-0 space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+                      <p className="text-xs font-semibold break-words">{source.sourceLabel}</p>
+                      <ul className="list-inside list-disc text-xs text-muted-foreground">
+                        {source.reasons.map(reason => <li key={reason}>{reason}</li>)}
+                      </ul>
+                      <blockquote className="max-h-48 overflow-y-auto border-l-2 border-primary/40 pl-3 text-xs leading-relaxed break-words whitespace-pre-wrap" tabIndex={0} aria-label={`Nội dung đối chiếu: ${source.sourceLabel}`}>
+                        {source.sourceText}
+                      </blockquote>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
         ))}
         {value.impersonatedPartnerId &&
           !data?.some(

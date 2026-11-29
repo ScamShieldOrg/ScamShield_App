@@ -13,32 +13,32 @@ class PartnerDomainMatcherTest {
     @ParameterizedTest
     @ValueSource(strings = {"fptsoftwar1e.vn", "https://FPTSOFTWAR.VN:8443/login?ref=x", "(fptsoftwore.vn)."})
     void detectsSmallEdits(String input) {
-        var result = PartnerDomainMatcher.match(input, fpt, false);
+        var result = PartnerSuggestionMatcher.matchDomain(input, fpt, false);
         assertThat(result.score()).isPositive();
         assertThat(result.reasons().getFirst()).contains("gần giống");
     }
 
     @Test void explainsTheActualExampleAsOneInsertion() {
-        assertThat(PartnerDomainMatcher.match("fptsoftwar1e.vn", fpt, false).reasons().getFirst())
+        assertThat(PartnerSuggestionMatcher.matchDomain("fptsoftwar1e.vn", fpt, false).reasons().getFirst())
                 .contains("fptsoftware.vn", "khác 1 ký tự");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"fptsoftware.xyz", "fptsoftware.com.vn", "https://jobs.fptsoftware.co.uk/apply"})
     void detectsChangedPublicSuffix(String input) {
-        assertThat(PartnerDomainMatcher.match(input, fpt, false).reasons().getFirst()).contains("khác đuôi");
+        assertThat(PartnerSuggestionMatcher.matchDomain(input, fpt, false).reasons().getFirst()).contains("khác đuôi");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"fptsoftware-tuyendung.xyz", "fptsoftwaretuyendung.vn", "login-fptsoftware.com",
             "fptsoftware-nhan-thuong.com", "fptsoftware-dangnhap.com"})
     void detectsBrandWithExtraWords(String input) {
-        assertThat(PartnerDomainMatcher.match(input, fpt, false).reasons().getFirst()).contains("từ bổ sung");
+        assertThat(PartnerSuggestionMatcher.matchDomain(input, fpt, false).reasons().getFirst()).contains("từ bổ sung");
     }
 
     @Test void compoundBrandWorksWithoutAnOfficialDomain() {
         var partner = PartnerProfile.builder().brandName("Điện Máy Xanh").build();
-        assertThat(PartnerDomainMatcher.match("dienmayxanh-khuyenmai.vn", partner, false).score()).isPositive();
+        assertThat(PartnerSuggestionMatcher.matchDomain("dienmayxanh-khuyenmai.vn", partner, false).score()).isPositive();
     }
 
     @ParameterizedTest
@@ -47,50 +47,50 @@ class PartnerDomainMatcherTest {
             "https://fptsoftwar1e.vn@example.com/login", "support@fptsoftwar1e.vn", "fptsoftwar1e.invalid",
             "localhost", "fptsoftwarecomvn.vn"})
     void rejectsUnrelatedOrMisleadingInputs(String input) {
-        assertThat(PartnerDomainMatcher.match(input, fpt, false).score()).isZero();
+        assertThat(PartnerSuggestionMatcher.matchDomain(input, fpt, false).score()).isZero();
     }
 
     @Test void shortDomainNeedsCorroboratingBrandText() {
         var partner = PartnerProfile.builder().brandName("VMOS").officialDomain("vmos.vn").build();
-        assertThat(PartnerDomainMatcher.match("vmos.xyz", partner, false).score()).isZero();
-        assertThat(PartnerDomainMatcher.match("vmos.xyz", partner, true).score()).isPositive();
-        assertThat(PartnerDomainMatcher.match("vmo1s.vn", partner, false).score()).isZero();
-        assertThat(PartnerDomainMatcher.match("vmo1s.vn", partner, true).score()).isPositive();
+        assertThat(PartnerSuggestionMatcher.matchDomain("vmos.xyz", partner, false).score()).isZero();
+        assertThat(PartnerSuggestionMatcher.matchDomain("vmos.xyz", partner, true).score()).isPositive();
+        assertThat(PartnerSuggestionMatcher.matchDomain("vmo1s.vn", partner, false).score()).isZero();
+        assertThat(PartnerSuggestionMatcher.matchDomain("vmo1s.vn", partner, true).score()).isPositive();
     }
 
     @Test void usesPublicSuffixListForOfficialMultiPartSuffix() {
         var partner = PartnerProfile.builder().officialDomain("example.com.vn").build();
-        assertThat(PartnerDomainMatcher.match("exampl1e.com.vn", partner, false).reasons().getFirst())
+        assertThat(PartnerSuggestionMatcher.matchDomain("exampl1e.com.vn", partner, false).reasons().getFirst())
                 .contains("gần giống");
-        assertThat(PartnerDomainMatcher.match("unrelated.com.vn", partner, false).score()).isZero();
+        assertThat(PartnerSuggestionMatcher.matchDomain("unrelated.com.vn", partner, false).score()).isZero();
     }
 
     @Test void preservesExactOfficialReferenceAndDoesNotInflateDuplicateSignals() {
-        var one = PartnerDomainMatcher.match("https://www.fptsoftware.vn/", fpt, false);
-        var repeated = PartnerDomainMatcher.match("https://www.fptsoftware.vn/ www.fptsoftware.vn fptsoftwar1e.vn", fpt, false);
+        var one = PartnerSuggestionMatcher.matchDomain("https://www.fptsoftware.vn/", fpt, false);
+        var repeated = PartnerSuggestionMatcher.matchDomain("https://www.fptsoftware.vn/ www.fptsoftware.vn fptsoftwar1e.vn", fpt, false);
         assertThat(one.score()).isEqualTo(120);
         assertThat(repeated).isEqualTo(one);
     }
 
     @Test void invalidProfileAndEmptyTextAreSafe() {
-        assertThat(PartnerDomainMatcher.match(null, fpt, false).score()).isZero();
-        assertThat(PartnerDomainMatcher.match("anything.vn", PartnerProfile.builder()
+        assertThat(PartnerSuggestionMatcher.matchDomain(null, fpt, false).score()).isZero();
+        assertThat(PartnerSuggestionMatcher.matchDomain("anything.vn", PartnerProfile.builder()
                 .officialDomain("not a domain").build(), false).score()).isZero();
     }
     @Test void longNamesAllowTwoEditsButNotThree() {
-        assertThat(PartnerDomainMatcher.match("fptsoftw12are.vn", fpt, false).score()).isPositive();
-        assertThat(PartnerDomainMatcher.match("fptsoftw123are.vn", fpt, false).score()).isZero();
+        assertThat(PartnerSuggestionMatcher.matchDomain("fptsoftw12are.vn", fpt, false).score()).isPositive();
+        assertThat(PartnerSuggestionMatcher.matchDomain("fptsoftw123are.vn", fpt, false).score()).isZero();
     }
 
     @Test void mediumNamesAllowOnlyOneEdit() {
         var partner = PartnerProfile.builder().officialDomain("acmebank.vn").build();
-        assertThat(PartnerDomainMatcher.match("acmeban.vn", partner, false).score()).isPositive();
-        assertThat(PartnerDomainMatcher.match("acmeba.vn", partner, false).score()).isZero();
+        assertThat(PartnerSuggestionMatcher.matchDomain("acmeban.vn", partner, false).score()).isPositive();
+        assertThat(PartnerSuggestionMatcher.matchDomain("acmeba.vn", partner, false).score()).isZero();
     }
 
     @Test void anotherSubdomainOfSameRegisteredDomainIsNotAChangedSuffix() {
         var partner = PartnerProfile.builder().officialDomain("portal.example.com.vn").build();
-        assertThat(PartnerDomainMatcher.match("other.example.com.vn", partner, false).score()).isZero();
+        assertThat(PartnerSuggestionMatcher.matchDomain("other.example.com.vn", partner, false).score()).isZero();
     }
 
 }

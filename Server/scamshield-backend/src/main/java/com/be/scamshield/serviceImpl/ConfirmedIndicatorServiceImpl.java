@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -88,7 +89,8 @@ public class ConfirmedIndicatorServiceImpl implements IConfirmedIndicatorService
     @Transactional(readOnly = true)
     public List<PartnerSuggestionResponse> suggestPartners(PartnerSuggestionRequest request) {
         if (!request.isSingleSource()) throw new BadRequestException("Cần đúng một nguồn hồ sơ");
-        String text = suggestionContent(request);
+        List<SourceContent> sources = suggestionContent(request);
+        String text = String.join("\n", sources.stream().map(SourceContent::text).toList());
         record Ranked(PartnerProfile partner, PartnerSuggestionMatcher.Match match) { }
         return partners.findByVerificationStatus(PartnerVerificationStatus.VERIFIED).stream()
                 .map(partner -> new Ranked(partner, PartnerSuggestionMatcher.match(text, partner)))
@@ -97,12 +99,13 @@ public class ConfirmedIndicatorServiceImpl implements IConfirmedIndicatorService
                         .thenComparing(candidate -> PartnerSuggestionMatcher.normalize(candidate.partner().getBrandName()))
                         .thenComparing(candidate -> candidate.partner().getId()))
                 .map(candidate -> new PartnerSuggestionResponse(candidate.partner().getId(),
-                        candidate.partner().getBrandName(), candidate.match().reasons()))
+                        candidate.partner().getBrandName(), candidate.match().reasons(),
+                        matchedSources(sources, candidate.partner())))
                 .toList();
     }
 
-    private String suggestionContent(PartnerSuggestionRequest request) {
-        List<String> content = new ArrayList<>();
+    private List<SourceContent> suggestionContent(PartnerSuggestionRequest request) {
+        List<SourceContent> content = new ArrayList<>();
         if (request.getReportId() != null) {
             appendReport(content, reports.findById(request.getReportId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo")));
@@ -122,23 +125,40 @@ public class ConfirmedIndicatorServiceImpl implements IConfirmedIndicatorService
             appendIndicator(content, indicators.findById(request.getConfirmedIndicatorId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chỉ báo")));
         }
-        return String.join("\n", content);
+        return List.copyOf(content);
     }
 
-    private void appendIndicator(List<String> content, ConfirmedIndicator indicator) {
+    private void appendIndicator(List<SourceContent> content, ConfirmedIndicator indicator) {
         append(content, indicator.getPublicReason(), indicator.getPublicEvidenceSummary());
         if (indicator.getIndicator() != null) append(content, indicator.getIndicator().getNormalizedValue(), indicator.getIndicator().getDisplayValue());
         if (indicator.getSourceReport() != null) appendReport(content, indicator.getSourceReport());
         // Do not match against the current partner name: the association itself is not evidence.
     }
 
-    private void appendReport(List<String> content, Report report) {
-        append(content, report.getDescription(), report.getReportedMessage());
-        if (report.getIndicator() != null) append(content, report.getIndicator().getNormalizedValue(), report.getIndicator().getDisplayValue());
-        evidence.findByReportId(report.getId()).forEach(item -> append(content, item.getOcrText()));
+    private void appendReport(List<SourceContent> content, Report report) {
+        appendSource(content, "REPORT_DESCRIPTION", null, "Mô tả báo cáo", report.getDescription());
+        appendSource(content, "REPORTED_MESSAGE", null, "Nội dung tin nhắn báo cáo", report.getReportedMessage());
+        if (report.getIndicator() != null) appendSource(content, "INDICATOR", null, "Đối tượng được báo cáo", String.join("\n", Stream.of(report.getIndicator().getNormalizedValue(), report.getIndicator().getDisplayValue())
+                .filter(Objects::nonNull).distinct().toList()));
+        evidence.findByReportId(report.getId()).stream().sorted(Comparator.comparing(ReportEvidence::getId))
+                .forEach(item -> appendSource(content, "EVIDENCE_OCR", item.getId(),
+                        "OCR bằng chứng #" + item.getId() + (item.getFileName() == null ? "" : " · " + item.getFileName()), item.getOcrText()));
     }
 
-    private void append(List<String> content, String... values) {
-        for (String value : values) if (value != null && !value.isBlank()) content.add(value);
+    private void append(List<SourceContent> content, String... values) {
+        for (String value : values) if (value != null && !value.isBlank()) appendSource(content, "CASE_CONTENT", null, "Nội dung hồ sơ", value);
+    }
+    private record SourceContent(String type, Long evidenceId, String label, String text) { }
+
+    private void appendSource(List<SourceContent> sources, String type, Long evidenceId, String label, String text) {
+        if (text != null && !text.isBlank()) sources.add(new SourceContent(type, evidenceId, label, text));
+    }
+
+    private List<PartnerSuggestionResponse.MatchSource> matchedSources(List<SourceContent> sources, PartnerProfile partner) {
+        return sources.stream().map(source -> {
+            var match = PartnerSuggestionMatcher.match(source.text(), partner);
+            return new PartnerSuggestionResponse.MatchSource(source.type(), source.evidenceId(),
+                    source.label(), source.text(), match.reasons());
+        }).filter(source -> !source.reasons().isEmpty()).toList();
     }
 }

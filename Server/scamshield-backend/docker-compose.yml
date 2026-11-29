@@ -1,25 +1,28 @@
 services:
-  # scamshield-api:
-  #   build: .
-  #   ports:
-  #     - "8080:8080"
-  #   environment:
-  #     - SPRING_DATASOURCE_URL=jdbc:postgresql://scamshield-db:5432/scamshield-db
-  #     - SPRING_DATASOURCE_USERNAME=postgres
-  #     - SPRING_DATASOURCE_PASSWORD=postgres
-  #     - JWT_SECRET=${JWT_SECRET}
-  #     - JWT_EXPIRATION_MS=${JWT_EXPIRATION_MS}
-  #     - JWT_REFRESH_EXPIRATION_MS=${JWT_REFRESH_EXPIRATION_MS}
-  #     - SPRING_DATA_REDIS_HOST=scamshield-redis
-  #     - SPRING_DATA_REDIS_PORT=6379
-  #   depends_on:
-  #     - scamshield-db
-  #     - scamshield-redis
-  #   networks:
-  #     - scamshield-net
+  scamshield-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: scamshield-backend:local
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    depends_on:
+      scamshield-db:
+        condition: service_healthy
+      scamshield-redis:
+        condition: service_healthy
+    networks:
+      - scamshield-net
 
   scamshield-redis:
     image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     ports:
       - "6379:6379"
     networks:
@@ -27,6 +30,11 @@ services:
 
   scamshield-db:
     image: postgres:16-alpine
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d scamshield-db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     environment:
       - POSTGRES_DB=scamshield-db
       - POSTGRES_USER=postgres
@@ -39,6 +47,7 @@ services:
       - scamshield-net
 
   mock-data-seeder:
+    profiles: ["seed"]
     image: postgres:16-alpine
     depends_on:
       - scamshield-db

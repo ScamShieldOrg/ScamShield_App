@@ -31,4 +31,10 @@ class PartnerSuggestionMatcherTest {
     @Test void blankProfileAndUnrelatedContentDoNotMatch() {
         assertThat(PartnerSuggestionMatcher.match("Nội dung bất kỳ", PartnerProfile.builder().build()).score()).isZero();
     }
+    @Test void recognizesBrandAndDomainInSmsOcr() {
+        var profile = PartnerProfile.builder().brandName("Viettel").officialDomain("viettel.vn").build();
+        var result = PartnerSuggestionMatcher.match("[TB] Quy khach co 500 diem Viettel++ My Viettel https://viettel.vn/tammi/vtplus", profile);
+        assertThat(result.reasons()).hasSize(2);
+        assertThat(result.score()).isEqualTo(220);
+    }
 }

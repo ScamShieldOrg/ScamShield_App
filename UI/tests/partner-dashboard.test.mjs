@@ -207,8 +207,8 @@ function renderSuggestionFields(suggestions) {
       "@/features/partner/services/partner-incident.service": {
         getIncidentPartnerSuggestions: async () => suggestions,
       },
-      "@/features/partner/hooks/use-incident-resource": {
-        useIncidentResource: () => ({ data: suggestions, retry: () => {} }),
+      "@/features/partner/hooks/use-partner-suggestions": {
+        usePartnerSuggestions: () => ({ data: suggestions, retry: () => {} }),
       },
       "@/components/features/partner/incident-ui": load(
         "src/components/features/partner/incident-ui.tsx"
@@ -365,4 +365,26 @@ test("dispute card separates status, dates, required evidence and safe decision 
   assert.match(resolved, /Đã xử lý:/)
   assert.match(resolved, /&lt;script&gt;/)
   assert.doesNotMatch(resolved, /Old pending message|<script>/)
+})
+
+
+test("partner suggestion explains matched OCR and indicator sources without selecting a partner", () => {
+  const { html, selections } = renderSuggestionFields([{
+    id: 7,
+    name: "Viettel",
+    reasons: ["Tên miền gần giống viettel.com.vn, khác 1 ký tự"],
+    matchSources: [
+      { sourceType: "INDICATOR", evidenceId: null, sourceLabel: "Đối tượng được báo cáo",
+        sourceText: "viette1.com.vn", reasons: ["Tên miền gần giống viettel.com.vn, khác 1 ký tự"] },
+      { sourceType: "EVIDENCE_OCR", evidenceId: 18, sourceLabel: "OCR bằng chứng #18 · sms.png",
+        sourceText: "My Viettel <script>alert(1)</script>", reasons: ["Tên thương hiệu xuất hiện trong nội dung hồ sơ"] },
+    ],
+  }])
+  assert.match(html, /Vì sao gợi ý đối tác này/)
+  assert.match(html, /Đối tượng được báo cáo/)
+  assert.match(html, /OCR bằng chứng #18/)
+  assert.match(html, /viette1.com.vn/)
+  assert.match(html, /&lt;script&gt;/)
+  assert.doesNotMatch(html, /<script>/)
+  assert.equal(selections, 0)
 })
