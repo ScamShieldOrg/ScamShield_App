@@ -10,7 +10,7 @@ public class PartnerIncidentFilter {
     @Size(max = 255, message = "Từ khóa tối đa 255 ký tự")
     private String search;
     @Pattern(regexp = "ACTIVE|RETRACTED|ALL", message = "Trạng thái không hợp lệ")
-    private String status = "ACTIVE";
+    private String status = "ALL";
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate confirmedFrom;
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)

@@ -103,7 +103,6 @@ export function DisputeDetailView({
 
         {/* Card: Bằng chứng phản bác */}
         <DisputeEvidencePreview
-          key={item.id}
           disputeId={item.id}
           evidences={item.evidences}
         />
@@ -125,7 +124,6 @@ export function DisputeDetailView({
           </section>
         ) : (
           <DisputeVerdictForm
-            key={item.id}
             disputeId={item.id}
             onSubmit={handleFormSubmit}
             isSubmitting={isSubmitting}

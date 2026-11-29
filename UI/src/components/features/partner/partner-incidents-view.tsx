@@ -38,12 +38,14 @@ export function PartnerIncidentsView() {
       "status"
     ) as HTMLSelectElement | null
     if (search) search.value = values.get("search") || ""
-    if (status) status.value = values.get("status") || "ACTIVE"
+    if (status) status.value = values.get("status") || "ALL"
   }, [query])
   const load = useCallback(async () => {
     const source = new URLSearchParams(query)
-    const filters: Record<string, string> = {}
-    for (const name of ["search", "status", "page", "size"]) {
+    const filters: Record<string, string> = {
+      status: source.get("status") || "ALL",
+    }
+    for (const name of ["search", "page", "size"]) {
       const value = source.get(name)
       if (value) filters[name] = value
     }
@@ -80,7 +82,7 @@ export function PartnerIncidentsView() {
       "status"
     ) as HTMLSelectElement | null
     if (search) search.value = ""
-    if (status) status.value = "ACTIVE"
+    if (status) status.value = "ALL"
     appliedQuery.current = ""
     router.replace("/business-partner/incidents", { scroll: false })
   }
@@ -142,7 +144,7 @@ export function PartnerIncidentsView() {
             name="status"
             onChange={filter}
             className={incidentInput}
-            defaultValue={params.get("status") || "ACTIVE"}
+            defaultValue={params.get("status") || "ALL"}
           >
             <option value="ACTIVE">Còn hiệu lực</option>
             <option value="RETRACTED">Đã rút lại</option>

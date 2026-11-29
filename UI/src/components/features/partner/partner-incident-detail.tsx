@@ -18,11 +18,17 @@ export function PartnerIncidentDetail({ id }: { id: number }) {
   const [disputePage, setDisputePage] = useState(0)
   const [notice, setNotice] = useState("")
   const load = useCallback(async () => {
-    const [incident, disputes] = await Promise.all([
+    const [incident, disputes, openDisputes] = await Promise.all([
       getPartnerIncident(id),
       getMyDisputes({ confirmedIndicatorId: id, page: disputePage, size: 10 }),
+      getMyDisputes({
+        confirmedIndicatorId: id,
+        status: ["PENDING", "IN_REVIEW", "NEEDS_MORE_INFO"],
+        page: 0,
+        size: 1,
+      }),
     ])
-    return { incident, disputes }
+    return { incident, disputes, hasOpenDispute: (openDisputes.totalItems ?? openDisputes.totalElements ?? 0) > 0 }
   }, [id, disputePage])
   const { data, error, retry } = useIncidentResource(
     `${id}:${disputePage}`,
@@ -32,6 +38,8 @@ export function PartnerIncidentDetail({ id }: { id: number }) {
   if (!data) return <IncidentLoading />
   const i = data.incident
   const disputes = data.disputes.data || data.disputes.content || []
+  const canSubmitDispute =
+    i.status === "ACTIVE" && !data.hasOpenDispute
   return (
     <section className="space-y-6">
       <Link
@@ -78,7 +86,7 @@ export function PartnerIncidentDetail({ id }: { id: number }) {
           {notice}
         </p>
       )}
-      {i.status === "ACTIVE" && (
+      {canSubmitDispute && (
         <div className="flex flex-wrap gap-3">
           <button
             className={incidentButton}
@@ -90,7 +98,7 @@ export function PartnerIncidentDetail({ id }: { id: number }) {
           </button>
         </div>
       )}
-      {showForm && i.status === "ACTIVE" && (
+      {showForm && canSubmitDispute && (
         <section
           id="partner-counter-evidence"
           className="rounded-lg border border-border bg-card p-4"
