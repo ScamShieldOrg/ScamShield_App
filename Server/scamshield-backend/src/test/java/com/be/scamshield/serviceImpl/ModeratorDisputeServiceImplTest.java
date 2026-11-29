@@ -63,6 +63,9 @@ class ModeratorDisputeServiceImplTest {
     @Mock
     private SupabaseStorageService storageService;
 
+    @Mock
+    private PartnerProfileRepository partnerProfileRepository;
+
 
     @InjectMocks
     private ModeratorDisputeServiceImpl service;

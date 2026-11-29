@@ -1,6 +1,8 @@
 package com.be.scamshield.serviceImpl;
 
 import com.be.scamshield.constant.ConfirmedIndicatorStatus;
+import com.be.scamshield.constant.PartnerVerificationStatus;
+import com.be.scamshield.constant.RoleEnum;
 
 import com.be.scamshield.external.SupabaseStorageService;
 
@@ -51,6 +53,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
     private final UserRepository userRepository;
     private final AuditLogRepository auditLogRepository;
     private final SupabaseStorageService storageService;
+    private final PartnerProfileRepository partnerProfileRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -88,11 +91,31 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
             evidenceMap.put(dId, evidenceRepository.findByDisputeIdOrderByCreatedAtAscIdAsc(dId));
         }
 
+        List<Long> submitterUserIds = pageResult.getContent().stream()
+                .map(Dispute::getSubmittedByUser)
+                .filter(Objects::nonNull)
+                .map(User::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, PartnerProfile> partnerProfilesByUserId = new HashMap<>();
+        if (!submitterUserIds.isEmpty()) {
+            for (PartnerProfile profile : partnerProfileRepository.findByUserIdIn(submitterUserIds)) {
+                if (profile.getUser() != null && profile.getUser().getId() != null) {
+                    partnerProfilesByUserId.put(profile.getUser().getId(), profile);
+                }
+            }
+        }
+
         List<ModeratorDisputeResponse> items = pageResult.getContent().stream()
-                .map(dispute -> mapToModeratorDisputeResponse(
-                        dispute,
-                        evidenceMap.getOrDefault(dispute.getId(), Collections.emptyList())
-                ))
+                .map(dispute -> {
+                    Long submitterId = dispute.getSubmittedByUser() != null ? dispute.getSubmittedByUser().getId() : null;
+                    return mapToModeratorDisputeResponse(
+                            dispute,
+                            evidenceMap.getOrDefault(dispute.getId(), Collections.emptyList()),
+                            submitterId != null ? partnerProfilesByUserId.get(submitterId) : null
+                    );
+                })
                 .toList();
 
         return ModeratorDisputeQueueResponse.builder()
@@ -311,6 +334,18 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
     }
 
     private ModeratorDisputeResponse mapToModeratorDisputeResponse(Dispute dispute, List<DisputeEvidence> evidences) {
+        PartnerProfile partnerProfile = null;
+        if (dispute.getSubmittedByUser() != null && dispute.getSubmittedByUser().getId() != null) {
+            partnerProfile = partnerProfileRepository.findByUserId(dispute.getSubmittedByUser().getId()).orElse(null);
+        }
+        return mapToModeratorDisputeResponse(dispute, evidences, partnerProfile);
+    }
+
+    private ModeratorDisputeResponse mapToModeratorDisputeResponse(
+            Dispute dispute,
+            List<DisputeEvidence> evidences,
+            PartnerProfile partnerProfile
+    ) {
         int year = dispute.getCreatedAt() != null ? dispute.getCreatedAt().getYear() : 2024;
         String formattedDisputeId = String.format("AP-%d-%04d", year, dispute.getId());
 
@@ -379,11 +414,22 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
         String assignedTo = dispute.getAssignedToUser() != null ? dispute.getAssignedToUser().getFullName() : null;
         String resolvedBy = dispute.getResolvedByUser() != null ? dispute.getResolvedByUser().getFullName() : null;
 
+        User submitter = dispute.getSubmittedByUser();
+        boolean hasBusinessPartnerRole = submitter != null
+                && submitter.getRole() != null
+                && RoleEnum.BUSINESS_PARTNER.name().equalsIgnoreCase(submitter.getRole().getName());
+        boolean hasVerifiedPartnerProfile = partnerProfile != null
+                && partnerProfile.getVerificationStatus() == PartnerVerificationStatus.VERIFIED;
+        boolean isPartnerDispute = hasBusinessPartnerRole || hasVerifiedPartnerProfile;
+        String partnerName = isPartnerDispute && partnerProfile != null ? partnerProfile.getLegalName() : null;
+
         return ModeratorDisputeResponse.builder()
                 .id(formattedDisputeId)
                 .rawId(dispute.getId())
                 .resolutionAction(dispute.getResolutionAction())
                 .confirmedIndicatorId(dispute.getConfirmedIndicator() == null ? null : dispute.getConfirmedIndicator().getId())
+                .partnerDispute(isPartnerDispute)
+                .partnerName(partnerName)
                 .originalReportId(originalReportId)
                 .targetIdentifier(targetIdentifier)
                 .targetType(targetType)

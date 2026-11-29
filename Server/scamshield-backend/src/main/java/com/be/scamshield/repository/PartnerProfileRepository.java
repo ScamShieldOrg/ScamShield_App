@@ -4,6 +4,7 @@ import com.be.scamshield.constant.PartnerVerificationStatus;
 import com.be.scamshield.entity.PartnerProfile;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -18,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface PartnerProfileRepository extends JpaRepository<PartnerProfile, Long>, JpaSpecificationExecutor<PartnerProfile> {
     Optional<PartnerProfile> findByUserId(Long userId);
+
+    List<PartnerProfile> findByUserIdIn(Collection<Long> userIds);
 
     List<PartnerProfile> findByVerificationStatus(PartnerVerificationStatus status);
 
