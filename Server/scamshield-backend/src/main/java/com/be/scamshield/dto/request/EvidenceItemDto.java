@@ -1,6 +1,7 @@
 package com.be.scamshield.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -12,6 +13,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class EvidenceItemDto {
+    @Positive(message = "ID minh chứng phải là số dương")
+    private Long evidenceId;
 
     @NotBlank(message = "URL hình ảnh/bằng chứng không được để trống")
     private String fileUrl;

@@ -434,6 +434,17 @@ export async function updateOwnReport(
   }
 }
 
+export async function restoreOwnReportEvidence(id: number, evidenceId: number): Promise<OwnReportDetail> {
+  const fallback = "Không thể khôi phục ảnh gốc. Vui lòng thử lại."
+  try {
+    const { data } = await authorizeApi.put(`/user/reports/${id}/evidence/${evidenceId}/original`)
+    if (!(data.isSuccess ?? data.success) || !data.data) throw new Error(data.message || fallback)
+    return data.data
+  } catch (error) {
+    throw reportActionError(error, fallback)
+  }
+}
+
 export async function withdrawOwnReport(id: number): Promise<void> {
   try {
     const { data } = await authorizeApi.delete(`/user/reports/${id}`)

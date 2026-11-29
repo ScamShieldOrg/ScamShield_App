@@ -80,6 +80,7 @@ public class ReportDetailTrackingResponse {
         private String fileName;
         private String fileHash;
         private String ocrText;
+        private boolean canRestoreOriginal;
 
         private LocalDateTime createdAt;
     }

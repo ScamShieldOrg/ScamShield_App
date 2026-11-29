@@ -3,6 +3,8 @@ package com.be.scamshield.serviceImpl;
 import com.be.scamshield.constant.VietnamProvince;
 
 import com.be.scamshield.constant.ReportStatus;
+import com.be.scamshield.constant.ReportEvidenceType;
+import com.be.scamshield.dto.request.EvidenceItemDto;
 import com.be.scamshield.dto.request.UpdateOwnReportRequest;
 import com.be.scamshield.entity.*;
 import com.be.scamshield.repository.*;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.util.List;
@@ -57,6 +60,7 @@ class OwnReportServiceTest {
         report.setStatus(ReportStatus.valueOf(status));
         assertThatThrownBy(() -> service.withdraw(1L, principal)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> service.update(1L, request(), principal)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.restoreOriginalEvidence(1L, 9L, principal)).isInstanceOf(ResponseStatusException.class);
         verify(reports, never()).save(any());
     }
 
@@ -85,6 +89,32 @@ class OwnReportServiceTest {
         assertThat(report.getStatus()).isEqualTo(ReportStatus.PENDING);
         verifyNoInteractions(evidence);
         verify(tracking).getReportDetail(7L, 1L);
+    }
+
+    @Test
+    void replacementKeepsTheFirstImageAndRestoreReusesItsStoredUrl() {
+        var original = new ReportEvidence.OriginalImage("https://files.example.test/original.jpg",
+                "original.jpg", "original-hash", ReportEvidenceType.JPG);
+        var previous = ReportEvidence.builder().id(9L).report(report).evidenceType(ReportEvidenceType.JPG)
+                .fileUrl("https://files.example.test/first-edit.jpg").originalImage(original).build();
+        when(evidence.findByReportId(1L)).thenReturn(List.of(previous));
+        var change = request();
+        change.setEvidences(List.of(EvidenceItemDto.builder().evidenceId(9L)
+                .fileUrl("https://files.example.test/second-edit.jpg").fileName("second-edit.jpg").build()));
+        var replacement = ArgumentCaptor.forClass(ReportEvidence.class);
+
+        service.update(1L, change, principal);
+        verify(evidence).save(replacement.capture());
+        var updated = replacement.getValue();
+        assertThat(updated.getFileUrl()).isEqualTo("https://files.example.test/second-edit.jpg");
+        assertThat(updated.getOriginalImage()).isEqualTo(original);
+        when(evidence.findByIdForAnalysis(10L)).thenReturn(Optional.of(updated));
+
+        service.restoreOriginalEvidence(1L, 10L, principal);
+        assertThat(updated.getFileUrl()).isEqualTo(original.fileUrl());
+        assertThat(updated.getFileHash()).isEqualTo(original.fileHash());
+        assertThat(updated.getOriginalImage()).isNull();
+        verify(evidenceAnalysis, times(2)).prepareFromUrl(updated);
     }
 
     @Test

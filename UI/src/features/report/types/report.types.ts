@@ -98,6 +98,7 @@ export interface OwnReportEvidence {
   fileUrl: string | null
   evidenceType: string
   ocrText?: string | null
+  canRestoreOriginal?: boolean
 }
 
 export interface OwnReportDetail {
@@ -127,6 +128,7 @@ export interface UpdateOwnReportPayload {
   categoryId: number | null
   regionCode: string | null
   evidences?: {
+    evidenceId?: number
     fileUrl: string
     evidenceType: string
     fileName?: string | null

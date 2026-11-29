@@ -38,6 +38,7 @@ import {
   getOwnReport,
   getReportCategories,
   updateOwnReport,
+  restoreOwnReportEvidence,
   withdrawOwnReport,
   uploadOwnReportEvidence,
   ReportActionError,
@@ -309,7 +310,7 @@ export function OwnReportDetailView({
           const file = redactions.get(item)
           if (!file) return item
           const [replacement] = await uploadOwnReportEvidence([file])
-          return replacement
+          return { ...replacement, id: item.id }
         })),
         files.length ? uploadOwnReportEvidence(files) : [],
       ])
@@ -323,6 +324,7 @@ export function OwnReportDetailView({
         evidenceChanged || files.length > 0 || redactions.size > 0
           ? [
             ...updatedEvidence.map((item) => ({
+              evidenceId: item.id,
               fileUrl: item.fileUrl ?? "",
               fileName: item.fileName,
               fileHash: item.fileHash,
@@ -448,7 +450,7 @@ export function OwnReportDetailView({
                   </p>
                 )}
               </div>
-              <dl className="grid gap-x-5 gap-y-3 px-4 py-4 text-sm sm:grid-cols-3 sm:px-6">
+              <dl className="grid gap-x-5 gap-y-3 px-4 py-4 text-sm sm:grid-cols-2 sm:px-6 xl:grid-cols-4">
                 <div className="min-w-0">
                   <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <FileText size={15} aria-hidden="true" /> Danh mục thủ đoạn
@@ -461,6 +463,14 @@ export function OwnReportDetailView({
                   </dt>
                   <dd className="mt-1 font-semibold tabular-nums">
                     <time dateTime={report.createdAt}>{formatDateTime(report.createdAt)}</time>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Clock size={15} aria-hidden="true" /> Báo cáo cập nhật lần cuối
+                  </dt>
+                  <dd className="mt-1 font-semibold tabular-nums">
+                    <time dateTime={report.updatedAt}>{formatDateTime(report.updatedAt)}</time>
                   </dd>
                 </div>
                 <div>
@@ -669,6 +679,34 @@ export function OwnReportDetailView({
                         ))}
                         {redactingEvidence && (!redactionFile || redactionPreview?.file === redactionFile) && (
                           <EvidenceImageEditor
+                            onRestoreOriginal={redactingEvidence.canRestoreOriginal && redactingEvidence.id != null
+                              ? async () => {
+                                  const item = redactingEvidence
+                                  const updated = await restoreOwnReportEvidence(id, item.id!)
+                                  setReport(updated)
+                                  setEvidence(current => current.map(evidenceItem =>
+                                    evidenceItem === item
+                                      ? updated.evidences.find(restored => restored.id === item.id) ?? evidenceItem
+                                      : evidenceItem
+                                  ))
+                                  setRedactions(current => {
+                                    const next = new Map(current)
+                                    next.delete(item)
+                                    return next
+                                  })
+                                  setRedactingEvidence(null)
+                                  toast.success("Đã khôi phục ảnh gốc.")
+                                }
+                              : redactionFile
+                                ? async () => {
+                                    setRedactions(current => {
+                                      const next = new Map(current)
+                                      next.delete(redactingEvidence)
+                                      return next
+                                    })
+                                    setRedactingEvidence(null)
+                                  }
+                                : undefined}
                             source={redactionFile ? redactionPreview!.url : safeUrl(redactingEvidence.fileUrl)!}
                             fileName={`${redactingEvidence.fileName?.replace(/\.[^.]+$/, "") || "minh-chung"}.${redactingEvidence.evidenceType === "PNG" ? "png" : "jpg"}`}
                             saveLabel="Áp dụng vùng che"
@@ -681,7 +719,7 @@ export function OwnReportDetailView({
                         )}
                         {redactions.size > 0 && (
                           <p className="text-xs text-muted-foreground">
-                            Ảnh đã che sẽ thay thế ảnh gốc trong báo cáo khi bạn lưu thay đổi.
+                            Ảnh bạn chọn sẽ thay thế minh chứng hiện tại khi lưu báo cáo.
                           </p>
                         )}
                         <ReportFileUpload
@@ -722,11 +760,6 @@ export function OwnReportDetailView({
                     </h2>
                     <p className="font-sans text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere sm:text-base">
                       {report.description || "Chưa có mô tả."}
-                    </p>
-                    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-border pt-3 text-xs text-muted-foreground">
-                      <Clock size={15} aria-hidden="true" />
-                      Cập nhật lần cuối
-                      <time dateTime={report.updatedAt} className="tabular-nums">{formatDateTime(report.updatedAt)}</time>
                     </p>
                   </section>
                 )}

@@ -245,6 +245,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                         .id(ev.getId())
                         .evidenceType(ev.getEvidenceType() == null ? null : ev.getEvidenceType().name())
                         .fileUrl(ev.getFileUrl())
+                        .canRestoreOriginal(ev.getOriginalImage() != null)
                         .fileName(ev.getFileName())
                         .fileHash(ev.getFileHash())
                         .ocrText(ev.getOcrText())
