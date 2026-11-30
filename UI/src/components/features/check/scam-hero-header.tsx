@@ -1,5 +1,6 @@
 "use client"
 
+import { memo } from "react"
 import { ShieldCheck } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import {
@@ -12,7 +13,7 @@ interface ScamHeroHeaderProps {
   className?: string
 }
 
-export function ScamHeroHeader({
+export const ScamHeroHeader = memo(function ScamHeroHeader({
   theme = SCAM_CHECK_THEMES["shield-emerald"],
   className,
 }: ScamHeroHeaderProps) {
@@ -22,7 +23,7 @@ export function ScamHeroHeader({
       <div className="flex justify-center">
         <span
           className={cn(
-            "inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium shadow-2xs backdrop-blur-sm transition-colors duration-200",
+            "inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium shadow-2xs transition-colors duration-200",
             theme.heroPill
           )}
         >
@@ -54,4 +55,4 @@ export function ScamHeroHeader({
       </p>
     </header>
   )
-}
+})

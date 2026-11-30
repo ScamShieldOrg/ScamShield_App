@@ -139,7 +139,7 @@ export function ScamQuotaStrip({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className="flex flex-col gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm text-amber-950 sm:flex-row sm:items-start sm:justify-between dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-100"
+          className="relative z-10 flex flex-col gap-3 rounded-xl border border-amber-500/35 bg-[#FFFBEB] p-4 text-sm text-amber-950 shadow-sm sm:flex-row sm:items-center sm:justify-between dark:border-amber-400/30 dark:bg-[#1E170C] dark:text-amber-100"
         >
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <WarningCircle

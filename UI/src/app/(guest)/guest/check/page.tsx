@@ -1,5 +1,6 @@
 "use client"
 
+import { memo } from "react"
 import Link from "next/link"
 import { CaretRight, ShieldWarning } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
@@ -42,12 +43,12 @@ const recentScams = [
 export default function GuestCheckPage() {
   return (
     <div className="flex w-full flex-col items-center font-sans antialiased">
-      <GuestScamCheck idleFooter={<RecentScamsSection />} />
+      <GuestScamCheck idleFooter={IDLE_FOOTER} />
     </div>
   )
 }
 
-function RecentScamsSection() {
+const RecentScamsSection = memo(function RecentScamsSection() {
   return (
     <section className="mx-auto w-full max-w-5xl px-4 pt-6 pb-14">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -127,4 +128,6 @@ function RecentScamsSection() {
       </div>
     </section>
   )
-}
+})
+
+const IDLE_FOOTER = <RecentScamsSection />

@@ -79,9 +79,9 @@ export const SCAM_CHECK_THEMES: Record<ScamCheckThemeId, ScamCheckThemeConfig> =
       spotlightDots:
         "[background-image:radial-gradient(rgba(5,150,105,0.88)_1.85px,transparent_1.85px)] dark:[background-image:radial-gradient(rgba(52,211,153,0.92)_1.85px,transparent_1.85px)]",
       chromeGlow:
-        "bg-[radial-gradient(240px_circle_at_var(--chrome-x,50%)_var(--chrome-y,50%),rgba(16,185,129,0.16),transparent_72%)] dark:bg-[radial-gradient(240px_circle_at_var(--chrome-x,50%)_var(--chrome-y,50%),rgba(52,211,153,0.16),transparent_72%)]",
+        "bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.18)_0%,rgba(6,182,212,0.06)_45%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(52,211,153,0.18)_0%,rgba(6,182,212,0.07)_45%,transparent_72%)]",
       chromeEdgeGlow:
-        "bg-[radial-gradient(180px_circle_at_var(--chrome-x,50%)_var(--chrome-y,50%),rgba(16,185,129,0.55),transparent_72%)] dark:bg-[radial-gradient(180px_circle_at_var(--chrome-x,50%)_var(--chrome-y,50%),rgba(52,211,153,0.55),transparent_72%)]",
+        "bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.58)_0%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(52,211,153,0.58)_0%,transparent_72%)]",
       heroPill:
         "border-emerald-600/25 bg-white/90 text-slate-800 dark:border-emerald-400/25 dark:bg-slate-900/85 dark:text-slate-100",
       heroPillIcon: "text-emerald-600 dark:text-emerald-400",
@@ -140,9 +140,9 @@ export const SCAM_CHECK_THEMES: Record<ScamCheckThemeId, ScamCheckThemeConfig> =
       spotlightDots:
         "[background-image:radial-gradient(rgba(225,29,72,0.88)_1.85px,transparent_1.85px)] dark:[background-image:radial-gradient(rgba(251,113,133,0.92)_1.85px,transparent_1.85px)]",
       chromeGlow:
-        "bg-[radial-gradient(240px_circle_at_var(--chrome-x,50%)_var(--chrome-y,50%),rgba(225,29,72,0.14),transparent_72%)] dark:bg-[radial-gradient(240px_circle_at_var(--chrome-x,50%)_var(--chrome-y,50%),rgba(251,113,133,0.16),transparent_72%)]",
+        "bg-[radial-gradient(circle_at_center,rgba(225,29,72,0.15)_0%,rgba(245,158,11,0.05)_45%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(251,113,133,0.18)_0%,rgba(245,158,11,0.06)_45%,transparent_72%)]",
       chromeEdgeGlow:
-        "bg-[radial-gradient(180px_circle_at_var(--chrome-x,50%)_var(--chrome-y,50%),rgba(225,29,72,0.52),transparent_72%)] dark:bg-[radial-gradient(180px_circle_at_var(--chrome-x,50%)_var(--chrome-y,50%),rgba(251,113,133,0.55),transparent_72%)]",
+        "bg-[radial-gradient(circle_at_center,rgba(225,29,72,0.55)_0%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(251,113,133,0.58)_0%,transparent_72%)]",
       heroPill:
         "border-rose-600/25 bg-white/90 text-stone-800 dark:border-rose-400/25 dark:bg-stone-900/85 dark:text-stone-100",
       heroPillIcon: "text-rose-600 dark:text-rose-400",
@@ -201,9 +201,9 @@ export const SCAM_CHECK_THEMES: Record<ScamCheckThemeId, ScamCheckThemeConfig> =
       spotlightDots:
         "[background-image:radial-gradient(rgba(37,99,235,0.90)_1.85px,transparent_1.85px)] dark:[background-image:radial-gradient(rgba(96,165,250,0.95)_1.85px,transparent_1.85px)]",
       chromeGlow:
-        "bg-[radial-gradient(240px_circle_at_var(--chrome-x,50%)_var(--chrome-y,50%),rgba(37,99,235,0.15),transparent_72%)] dark:bg-[radial-gradient(240px_circle_at_var(--chrome-x,50%)_var(--chrome-y,50%),rgba(96,165,250,0.17),transparent_72%)]",
+        "bg-[radial-gradient(circle_at_center,rgba(37,99,235,0.17)_0%,rgba(99,102,241,0.06)_45%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(96,165,250,0.19)_0%,rgba(99,102,241,0.08)_45%,transparent_72%)]",
       chromeEdgeGlow:
-        "bg-[radial-gradient(180px_circle_at_var(--chrome-x,50%)_var(--chrome-y,50%),rgba(37,99,235,0.52),transparent_72%)] dark:bg-[radial-gradient(180px_circle_at_var(--chrome-x,50%)_var(--chrome-y,50%),rgba(96,165,250,0.55),transparent_72%)]",
+        "bg-[radial-gradient(circle_at_center,rgba(37,99,235,0.55)_0%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(96,165,250,0.58)_0%,transparent_72%)]",
       heroPill:
         "border-blue-600/25 bg-white/90 text-slate-800 dark:border-blue-400/25 dark:bg-slate-900/85 dark:text-slate-100",
       heroPillIcon: "text-blue-600 dark:text-blue-400",

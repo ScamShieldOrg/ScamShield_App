@@ -44,15 +44,40 @@ public class QuotaServiceImpl implements IQuotaService {
     public GuestQuotaResponse getGuestQuota(String sessionToken, HttpServletRequest httpRequest) {
         int limit = resolveGuestDailyLimit();
         String todayStr = LocalDate.now(VIETNAM_ZONE).format(DATE_FORMATTER);
-        String quotaKey = buildGuestQuotaKey(sessionToken, httpRequest, todayStr);
 
-        long usedLong = quotaCounterService.get(quotaKey);
-        int used = (int) Math.min(usedLong, Integer.MAX_VALUE);
+        GuestSession session = null;
+        String sessionKey = null;
+        if (StringUtils.hasText(sessionToken)) {
+            String tokenHash = hashSha256(sessionToken.trim());
+            Optional<GuestSession> sessionOpt = guestSessionRepository.findBySessionTokenHash(tokenHash);
+            if (sessionOpt.isPresent()) {
+                session = sessionOpt.get();
+                sessionKey = "quota:guest:" + session.getId() + ":" + todayStr;
+            } else {
+                sessionKey = "quota:guest:token:" + tokenHash + ":" + todayStr;
+            }
+        }
+
+        String ipHash = (session != null && StringUtils.hasText(session.getIpHash()))
+                ? session.getIpHash()
+                : resolveClientIpHash(httpRequest);
+        String ipKey = StringUtils.hasText(ipHash)
+                ? "quota:guest:ip:" + ipHash + ":" + todayStr
+                : null;
+
+        long sessionUsed = sessionKey != null ? quotaCounterService.get(sessionKey) : 0L;
+        long ipUsed = ipKey != null ? quotaCounterService.get(ipKey) : 0L;
+        long usedLong = (sessionKey == null && ipKey == null)
+                ? quotaCounterService.get("quota:guest:anonymous:" + todayStr)
+                : Math.max(sessionUsed, ipUsed);
+
+        int used = (int) Math.min(Math.max(0L, usedLong), Integer.MAX_VALUE);
         int remaining = Math.max(0, limit - used);
 
         LocalDateTime midnight = LocalDate.now(VIETNAM_ZONE).plusDays(1).atStartOfDay();
 
-        log.info("Guest quota checked with key [{}]: used={}/{}, remaining={}", quotaKey, used, limit, remaining);
+        log.info("Guest quota checked with sessionKey=[{}], ipKey=[{}]: used={}/{}, remaining={}",
+                sessionKey, ipKey, used, limit, remaining);
 
         return GuestQuotaResponse.builder()
                 .limit(limit)
@@ -60,6 +85,11 @@ public class QuotaServiceImpl implements IQuotaService {
                 .remaining(remaining)
                 .resetsAt(midnight)
                 .build();
+    }
+
+    private String resolveClientIpHash(HttpServletRequest httpRequest) {
+        String clientIp = guestSessionService.resolveClientIp(httpRequest);
+        return StringUtils.hasText(clientIp) ? hashSha256(clientIp) : null;
     }
 
     private int resolveGuestDailyLimit() {
@@ -74,24 +104,6 @@ public class QuotaServiceImpl implements IQuotaService {
             }
         }
         return DEFAULT_GUEST_LIMIT;
-    }
-
-    private String buildGuestQuotaKey(String sessionToken, HttpServletRequest httpRequest, String todayStr) {
-        if (StringUtils.hasText(sessionToken)) {
-            String tokenHash = hashSha256(sessionToken.trim());
-            Optional<GuestSession> sessionOpt = guestSessionRepository.findBySessionTokenHash(tokenHash);
-            if (sessionOpt.isPresent()) {
-                return "quota:guest:" + sessionOpt.get().getId() + ":" + todayStr;
-            }
-            return "quota:guest:token:" + tokenHash + ":" + todayStr;
-        }
-
-        String clientIp = guestSessionService.resolveClientIp(httpRequest);
-        if (StringUtils.hasText(clientIp)) {
-            return "quota:guest:ip:" + hashSha256(clientIp) + ":" + todayStr;
-        }
-
-        return "quota:guest:anonymous:" + todayStr;
     }
 
     private String hashSha256(String input) {

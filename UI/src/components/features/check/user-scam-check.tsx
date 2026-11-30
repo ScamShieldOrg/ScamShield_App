@@ -248,12 +248,14 @@ export function UserScamCheck() {
               )}
             </AnimatePresence>
 
-            {/* Centered Idle Block OR Bottom Sticky Dock */}
+            {/* Centered Idle Block OR Bottom Sticky Dock (non-sticky when quota exhausted so notice never overlaps results) */}
             <div
               className={cn(
                 "flex flex-col",
                 hasActiveView
-                  ? "sticky bottom-4 z-30 mt-auto pt-2"
+                  ? quotaExhausted
+                    ? "mt-auto pt-2"
+                    : "sticky bottom-4 z-30 mt-auto pt-2"
                   : "my-auto py-6"
               )}
             >
