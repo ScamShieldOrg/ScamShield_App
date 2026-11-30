@@ -271,14 +271,15 @@ export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
               </div>
             )}
 
-            {/* Composer: Centered when idle, smoothly slides down into Sticky Dock when active */}
+            {/* Composer: Centered when idle, smoothly slides down into Sticky Dock when active (non-sticky when quota exhausted so notice never overlaps results) */}
             <LayoutGroup id="guest-composer-dock">
               <motion.div
                 layout="position"
                 transition={{ type: "spring", stiffness: 360, damping: 32 }}
                 className={cn(
                   "space-y-3",
-                  hasActiveView && "sticky bottom-4 z-30 mt-auto pt-2"
+                  hasActiveView && !exhausted && "sticky bottom-4 z-30 mt-auto pt-2",
+                  hasActiveView && exhausted && "mt-auto pt-2"
                 )}
               >
                 <ScamQuotaStrip mode="guest" quota={quota} error={quotaError} />
