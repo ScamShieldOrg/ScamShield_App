@@ -1,5 +1,7 @@
 package com.be.scamshield.serviceImpl;
 
+import com.be.scamshield.external.SupabaseStorageService;
+
 import com.be.scamshield.constant.ReportStatus;
 import com.be.scamshield.util.ReportStatusFilter;
 import com.be.scamshield.dto.PaginatedResponse;
@@ -40,6 +42,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
     private final ReputationRankRepository reputationRankRepository;
     private final UserRepository userRepository;
     private final Clock applicationClock;
+    private final SupabaseStorageService evidenceStorage;
 
     @Override
     @Transactional(readOnly = true)
@@ -245,6 +248,10 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                         .id(ev.getId())
                         .evidenceType(ev.getEvidenceType() == null ? null : ev.getEvidenceType().name())
                         .fileUrl(ev.getFileUrl())
+                        .readUrl(evidenceStorage.createReportEvidenceReadUrl(ev.getFileUrl()))
+                        .canRestoreOriginal(ev.getOriginalImage() != null)
+                        .originalReadUrl(ev.getOriginalImage() == null ? null
+                                : evidenceStorage.createReportEvidenceReadUrl(ev.getOriginalImage().fileUrl()))
                         .fileName(ev.getFileName())
                         .fileHash(ev.getFileHash())
                         .ocrText(ev.getOcrText())

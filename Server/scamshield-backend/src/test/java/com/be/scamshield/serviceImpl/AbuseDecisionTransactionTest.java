@@ -9,6 +9,7 @@ import com.be.scamshield.entity.AuditLog;
 import com.be.scamshield.entity.Role;
 import com.be.scamshield.entity.User;
 import com.be.scamshield.exception.AbuseEscalationConflictException;
+import com.be.scamshield.external.SupabaseStorageService;
 import com.be.scamshield.repository.AbuseFlagRepository;
 import com.be.scamshield.repository.AuditLogRepository;
 import com.be.scamshield.repository.UserRepository;
@@ -58,6 +59,7 @@ class AbuseDecisionTransactionTest extends PostgresIntegrationTest {
     @Autowired private AbuseFlagRepository flags;
     @MockitoSpyBean private AuditLogRepository audits;
     @MockitoBean private Clock applicationClock;
+    @MockitoBean private SupabaseStorageService evidenceStorage;
     private static final AtomicInteger SEQUENCE = new AtomicInteger(20000000);
     private Long targetId;
     private Long flagId;

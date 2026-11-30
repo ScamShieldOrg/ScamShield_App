@@ -37,6 +37,14 @@ public class EvidenceAnalysisQueueService implements IEvidenceAnalysisService {
         prepare(evidence, storage.evidenceKeyFromUrl(evidence.getFileUrl()));
     }
 
+    public void prepareReporterUpload(ReportEvidence evidence, long reporterId) {
+        String key = storage.evidenceKeyFromUrl(evidence.getFileUrl());
+        if (key == null || !key.startsWith("evidences/users/" + reporterId + "/")) {
+            throw new BadRequestException("Vui lòng tải minh chứng lên bằng tài khoản của bạn");
+        }
+        prepare(evidence, key);
+    }
+
     @Transactional
     public EvidenceAnalysisStatus enqueue(Long reportId, Long evidenceId) {
         if (reportId == null || evidenceId == null || reportId <= 0 || evidenceId <= 0) throw new BadRequestException("ID phải là số dương");

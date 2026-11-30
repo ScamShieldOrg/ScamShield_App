@@ -241,12 +241,21 @@ export async function submitScamReport(
   const fileError = validateReportFiles(payload.attachments)
   if (fileError) throw new Error(fileError)
 
+  const originals = payload.originalImages ?? []
+  const originalError = originals.length
+    ? validateReportFiles(originals.map(({ file }) => file))
+    : null
+  if (originalError) throw new Error(originalError)
+
   const formData = new FormData()
   formData.append(
     "request",
     new Blob(
       [
         JSON.stringify({
+          originalImageIndexes: originals.length
+            ? originals.map(({ index }) => index)
+            : undefined,
           threatType:
             payload.threatType === "WEBSITE" ? "URL" : payload.threatType,
           targetIdentifier: payload.targetIdentifier.trim(),
@@ -261,6 +270,10 @@ export async function submitScamReport(
   )
   payload.attachments.forEach((file) =>
     formData.append("files", file, file.name)
+  )
+
+  originals.forEach(({ file }) =>
+    formData.append("originalImages", file, file.name)
   )
 
   try {
@@ -378,7 +391,10 @@ export class ReportActionError extends Error {
   }
 }
 
-function reportActionError(error: unknown): Error {
+function reportActionError(
+  error: unknown,
+  fallback = "Không thể xử lý báo cáo. Vui lòng thử lại."
+): Error {
   if (axios.isAxiosError(error)) {
     if (error.response?.status === 409)
       return new ReportActionError(
@@ -391,9 +407,16 @@ function reportActionError(error: unknown): Error {
       )
     if (error.response?.status === 401)
       return new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.")
+    if (error.response?.status === 403)
+      return new Error("Bạn không có quyền thực hiện thao tác này.")
+    if (!error.response) {
+      if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
+        return new Error("Máy chủ phản hồi quá lâu. Vui lòng thử lại.")
+      }
+      return new Error("Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối rồi thử lại.")
+    }
     return new Error(
-      error.response?.data?.message ||
-        "Không thể xử lý báo cáo. Vui lòng thử lại."
+      error.response.status < 500 ? error.response.data?.message || fallback : fallback
     )
   }
   return error instanceof Error ? error : new Error("Không thể xử lý báo cáo.")
@@ -406,7 +429,7 @@ export async function getOwnReport(id: number): Promise<OwnReportDetail> {
       throw new Error(data.message || "Không thể tải báo cáo.")
     return data.data
   } catch (error) {
-    throw reportActionError(error)
+    throw reportActionError(error, "Không thể tải chi tiết báo cáo. Vui lòng thử lại.")
   }
 }
 
@@ -420,7 +443,18 @@ export async function updateOwnReport(
       throw new Error(data.message || "Không thể cập nhật báo cáo.")
     return data.data
   } catch (error) {
-    throw reportActionError(error)
+    throw reportActionError(error, "Không thể lưu thay đổi báo cáo. Vui lòng thử lại.")
+  }
+}
+
+export async function restoreOwnReportEvidence(id: number, evidenceId: number): Promise<OwnReportDetail> {
+  const fallback = "Không thể khôi phục ảnh gốc. Vui lòng thử lại."
+  try {
+    const { data } = await authorizeApi.put(`/user/reports/${id}/evidence/${evidenceId}/original`)
+    if (!(data.isSuccess ?? data.success) || !data.data) throw new Error(data.message || fallback)
+    return data.data
+  } catch (error) {
+    throw reportActionError(error, fallback)
   }
 }
 
@@ -446,20 +480,34 @@ export async function uploadOwnReportEvidence(files: File[]) {
           : extension === "png"
             ? "image/png"
             : "image/jpeg"
-      const { data } = await authorizeApi.post("/reports/presigned-url", {
-        fileName: file.name,
-        contentType,
-      })
+      const linkError = `Không thể tạo liên kết tải lên cho tệp “${file.name}”. Vui lòng thử lại.`
+      const { data } = await authorizeApi
+        .post("/reports/presigned-url", { fileName: file.name, contentType })
+        .catch((error: unknown) => {
+          throw reportActionError(error, linkError)
+        })
       if (
         !(data.isSuccess ?? data.success) ||
         !data.data?.uploadUrl ||
         !data.data?.fileUrl
       )
-        throw new Error("Không thể khởi tạo tải bằng chứng.")
-      await axios.put(data.data.uploadUrl, file, {
-        headers: { "Content-Type": contentType },
-        timeout: 120000,
-      })
+        throw new Error(linkError)
+      try {
+        await axios.put(data.data.uploadUrl, file, {
+          headers: { "Content-Type": contentType },
+          timeout: 120000,
+        })
+      } catch (error) {
+        if (axios.isAxiosError(error)) {
+          if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT")
+            throw new Error(`Tải tệp “${file.name}” quá thời gian chờ. Vui lòng thử lại.`)
+          if (error.response?.status === 413)
+            throw new Error(`Tệp “${file.name}” vượt quá dung lượng cho phép.`)
+          if (!error.response)
+            throw new Error(`Không thể kết nối nơi lưu trữ để tải tệp “${file.name}”. Vui lòng thử lại.`)
+        }
+        throw new Error(`Không thể tải tệp “${file.name}” lên nơi lưu trữ. Vui lòng thử lại.`)
+      }
       return {
         fileUrl: data.data.fileUrl as string,
         fileName: file.name,

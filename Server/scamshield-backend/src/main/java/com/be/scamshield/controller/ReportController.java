@@ -2,6 +2,8 @@ package com.be.scamshield.controller;
 
 import com.be.scamshield.dto.BaseResponse;
 import com.be.scamshield.dto.request.CreateReportRequest;
+import com.be.scamshield.dto.request.PresignedUrlRequest;
+import com.be.scamshield.dto.response.PresignedUrlResponse;
 import com.be.scamshield.dto.response.ReportResponse;
 import com.be.scamshield.security.UserPrincipal;
 import com.be.scamshield.service.IReportService;
@@ -29,15 +31,27 @@ ReportController {
     private final IReportService reportService;
 
     @PreAuthorize("isAuthenticated()")
+    @PostMapping(value = "/presigned-url", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Tạo liên kết tải minh chứng khi cập nhật báo cáo")
+    public ResponseEntity<BaseResponse<PresignedUrlResponse>> createEvidenceUploadUrl(
+            @Valid @RequestBody PresignedUrlRequest request, @AuthenticationPrincipal UserPrincipal currentUser) {
+        return ResponseEntity.ok(new BaseResponse<>(true, "Tạo liên kết tải minh chứng thành công",
+                reportService.createEvidenceUploadUrl(request, currentUser)));
+    }
+
+    @PreAuthorize("isAuthenticated()")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Nộp báo cáo lừa đảo kèm tệp bằng chứng",
                description = "Bắt buộc gửi ít nhất một tệp JPG, PNG hoặc PDF không rỗng qua files. Tệp sẽ được băm SHA-256 và tự động tải lên Supabase Storage bucket.")
     public ResponseEntity<BaseResponse<ReportResponse>> createReportWithFiles(
             @Valid @RequestPart("request") CreateReportRequest request,
             @RequestPart("files") List<MultipartFile> files,
+            @RequestPart(value = "originalImages", required = false) List<MultipartFile> originals,
             @AuthenticationPrincipal UserPrincipal currentUser) {
 
-        ReportResponse response = reportService.createReport(request, files, currentUser);
+        ReportResponse response = originals == null
+                ? reportService.createReport(request, files, currentUser)
+                : reportService.createReport(request, files, originals, currentUser);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new BaseResponse<>(true, "Gửi báo cáo lừa đảo thành công!", response));
     }

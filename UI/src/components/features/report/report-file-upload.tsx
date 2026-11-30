@@ -21,6 +21,7 @@ interface ReportFileUploadProps {
   editingId: string | null
   onEdit: (id: string | null) => void
   optional?: boolean
+  hideLabel?: boolean
 }
 
 export function ReportFileUpload({
@@ -33,6 +34,7 @@ export function ReportFileUpload({
   editingId,
   onEdit,
   optional = false,
+  hideLabel = false,
 }: ReportFileUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const dragDepth = useRef(0)
@@ -43,7 +45,7 @@ export function ReportFileUpload({
     <div className="space-y-2.5">
       <label
         htmlFor="report-evidence-files"
-        className="block text-xs font-semibold text-foreground"
+        className={hideLabel ? "sr-only" : "block text-xs font-semibold text-foreground"}
       >
         Tệp minh chứng (Ảnh chụp đoạn chat, biên lai){" "}
         {!optional && <span className="text-destructive">*</span>}
@@ -216,7 +218,7 @@ export function ReportFileUpload({
                       "mt-1 flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50",
                       reviewed
                         ? "border-border bg-background hover:bg-muted"
-                        : "border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100 dark:hover:bg-sky-900"
+                        : "border-transparent bg-sky-700 text-white hover:bg-sky-800 dark:bg-sky-300 dark:text-sky-950 dark:hover:bg-sky-200"
                     )}
                   >
                     {reviewed ? <ShieldCheck size={16} aria-hidden="true" /> : <Shield size={16} aria-hidden="true" />}

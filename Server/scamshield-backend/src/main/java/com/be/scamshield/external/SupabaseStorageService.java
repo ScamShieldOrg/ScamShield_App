@@ -63,8 +63,14 @@ public class SupabaseStorageService {
     @Value("${REPORT_PUBLIC_IMAGE_BUCKET:report-public-images}")
     private String legacyReportPublicationBucket;
 
+    @Value("${REPORT_EVIDENCE_READ_URL_EXPIRATION_SECONDS:300}")
+    private long reportEvidenceReadUrlExpirationSeconds = 300;
+
     @jakarta.annotation.PostConstruct
     public void init() {
+        if (reportEvidenceReadUrlExpirationSeconds < 1 || reportEvidenceReadUrlExpirationSeconds > 604800) {
+            throw new IllegalArgumentException("REPORT_EVIDENCE_READ_URL_EXPIRATION_SECONDS must be between 1 and 604800");
+        }
         log.info("[StorageService] Initialized with AccessKeyId='{}', Region='{}', Bucket='{}', DisputeBucket='{}', EndpointOverride='{}'", 
                 StringUtils.hasText(getAccessKeyId()) ? "***" : "(empty)", 
                 getRegion(),
@@ -251,11 +257,29 @@ public class SupabaseStorageService {
     }
 
     public String createReportPublicationImageUrl(String key) {
+        return signReportEvidenceUrl(getReportPublicationBucket(key), key);
+    }
+
+    public String createReportEvidenceReadUrl(String fileUrl) {
+        String key = evidenceKeyFromUrl(fileUrl);
+        if (key == null) {
+            return null;
+        }
+        try {
+            return signReportEvidenceUrl(getBucketName(), key);
+        } catch (RuntimeException ex) {
+            log.warn("Could not sign report evidence URL: {}", ex.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private String signReportEvidenceUrl(String bucket, String key) {
         try (S3Presigner presigner = createS3Presigner(true)) {
             GetObjectRequest request = GetObjectRequest.builder()
-                    .bucket(getReportPublicationBucket(key)).key(key).build();
+                    .bucket(bucket).key(key).build();
             return enforceHttps(presigner.presignGetObject(GetObjectPresignRequest.builder()
-                    .signatureDuration(Duration.ofMinutes(1)).getObjectRequest(request).build()).url().toString());
+                    .signatureDuration(Duration.ofSeconds(reportEvidenceReadUrlExpirationSeconds))
+                    .getObjectRequest(request).build()).url().toString());
         } catch (RuntimeException ex) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Không thể mở ảnh công khai lúc này. Vui lòng thử lại.", ex);
@@ -374,10 +398,10 @@ public class SupabaseStorageService {
         }
     }
 
-    public PresignedUrlResponse generatePresignedUploadUrl(String fileName, String contentType) {
+    public PresignedUrlResponse generatePresignedUploadUrl(String fileName, String contentType, long reporterId) {
         String extension = StringUtils.getFilenameExtension(fileName);
-        String objectKey = String.format("evidences/presigned_%s_%s%s",
-                UUID.randomUUID().toString().substring(0, 8),
+        String objectKey = String.format("evidences/users/%d/%s_%s%s",
+                reporterId, UUID.randomUUID(),
                 System.currentTimeMillis(),
                 extension != null ? "." + extension : "");
 
@@ -387,7 +411,7 @@ public class SupabaseStorageService {
             throw new IllegalArgumentException("S3 Storage credentials are not configured. Please set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in .env!");
         }
 
-        try (S3Presigner presigner = createS3Presigner()) {
+        try (S3Presigner presigner = createS3Presigner(true)) {
             PutObjectRequest objectRequest = PutObjectRequest.builder()
                     .bucket(getBucketName())
                     .key(objectKey)
@@ -464,10 +488,6 @@ public class SupabaseStorageService {
 
     private S3Client createS3Client() {
         return clientFactory.createClient(getRegion(), getAccessKeyId(), getSecretAccessKey(), getEndpointOverride());
-    }
-
-    private S3Presigner createS3Presigner() {
-        return createS3Presigner(false);
     }
 
     private S3Presigner createS3Presigner(boolean pathStyleAccessEnabled) {

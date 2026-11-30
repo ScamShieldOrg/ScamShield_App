@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import com.be.scamshield.constant.ReportEvidenceType;
 import com.be.scamshield.constant.EvidenceAnalysisStatus;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
@@ -39,6 +41,11 @@ public class ReportEvidence {
     @Column(name = "file_hash")
     private String fileHash;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "original_image", columnDefinition = "jsonb")
+    private OriginalImage originalImage;
+
+    public record OriginalImage(String fileUrl, String fileName, String fileHash, ReportEvidenceType evidenceType) {}
 
     @Column(name = "ocr_text", columnDefinition = "text")
     private String ocrText;

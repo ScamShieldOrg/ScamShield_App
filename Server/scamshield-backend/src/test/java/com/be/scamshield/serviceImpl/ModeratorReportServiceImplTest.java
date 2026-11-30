@@ -1,5 +1,7 @@
 package com.be.scamshield.serviceImpl;
 
+import com.be.scamshield.external.SupabaseStorageService;
+
 import com.be.scamshield.constant.ConfirmedIndicatorStatus;
 import com.be.scamshield.constant.IndicatorType;
 
@@ -90,6 +92,7 @@ class ModeratorReportServiceImplTest {
     @Mock private ReportAssignmentService reviewAssignments;
 
     @Mock private EvidenceComparisonService evidenceSimilarities;
+    @Mock private SupabaseStorageService evidenceStorage;
 
     @InjectMocks
     private ModeratorReportServiceImpl service;
