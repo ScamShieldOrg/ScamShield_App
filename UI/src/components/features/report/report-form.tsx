@@ -13,7 +13,7 @@ import type { DashboardRegionOption } from "@/features/dashboard/types/dashboard
 import { Suspense, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { ReportSubmissionError } from "./report-submission-error"
-import { ReportPrivacyNotice } from "./report-privacy-notice"
+import { ReportAttachmentPrivacyNotice } from "./report-privacy-notice"
 import { toast } from "react-toastify"
 import type { ReactNode } from "react"
 import {
@@ -381,6 +381,9 @@ function ReportFormContent({
         description: description.trim(),
         regionCode,
         attachments: attachments.map((item) => item.file),
+        originalImages: attachments.flatMap((item, index) =>
+          item.file === item.originalFile ? [] : [{ index, file: item.originalFile }]
+        ),
         isConfirmed,
       })
 
@@ -433,7 +436,7 @@ function ReportFormContent({
               Vui lòng chọn loại đối tượng báo cáo.
             </p>
           )}
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 font-sans">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="report-target-identifier"
@@ -515,7 +518,7 @@ function ReportFormContent({
         <section id="report-evidence" tabIndex={-1} aria-labelledby="report-evidence-heading" className={reportSectionClass}>
           <ReportSectionHeading number={2} id="report-evidence-heading">Thông tin và minh chứng</ReportSectionHeading>
 
-          <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 font-sans md:grid-cols-2">
 
             {/* Province selector */}
             <div className="space-y-1.5">
@@ -559,7 +562,7 @@ function ReportFormContent({
                     sideOffset={6}
                     className="z-50 w-[var(--anchor-width)] max-w-[var(--available-width)]"
                   >
-                    <Combobox.Popup className="w-full overflow-hidden rounded-xl border border-black/10 bg-popover py-1 text-sm text-popover-foreground shadow-[0_12px_36px_rgb(15,23,42,0.14)] dark:border-white/12">
+                    <Combobox.Popup className="w-full overflow-hidden rounded-xl border border-black/10 bg-popover py-1 font-sans text-sm text-popover-foreground shadow-[0_12px_36px_rgb(15,23,42,0.14)] dark:border-white/12">
                       <Combobox.Empty className="px-3 py-3 text-xs text-muted-foreground">
                         Không tìm thấy tỉnh/thành phù hợp.
                       </Combobox.Empty>
@@ -670,8 +673,8 @@ function ReportFormContent({
           </div>
 
           {/* Description Textarea */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-3">
+          <div className="space-y-1.5 font-sans">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <label
                 htmlFor="report-description"
                 className="text-sm font-semibold text-foreground"
@@ -727,13 +730,7 @@ function ReportFormContent({
               editingId={attachmentUpload.editingId}
               onEdit={attachmentUpload.setEditingId}
             />
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-              <p className="mb-1">
-                <strong>Bảo vệ thông tin cá nhân.</strong>{" "}
-                Nếu cần, bạn có thể che thông tin trên ảnh đính kèm. Với PDF, hãy che thông tin trước khi chọn tệp.
-              </p>
-              <ReportPrivacyNotice />
-            </div>
+            <ReportAttachmentPrivacyNotice />
           </div>
         </section>
 

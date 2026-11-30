@@ -4,6 +4,7 @@ import com.be.scamshield.constant.IndicatorType;
 
 import com.be.scamshield.constant.ReportEvidenceType;
 import com.be.scamshield.constant.ReportStatus;
+import com.be.scamshield.external.SupabaseStorageService;
 import com.be.scamshield.support.PostgresIntegrationTest;
 
 import java.util.Locale;
@@ -11,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import com.be.scamshield.constant.AbuseEscalationDecision;
 import com.be.scamshield.dto.request.DecideAbuseEscalationRequest;
@@ -63,6 +65,7 @@ class AdminAbuseEscalationPersistenceTest extends PostgresIntegrationTest {
     @Autowired private IAdminAbuseEscalationService service;
     @Autowired private EntityManager entityManager;
     @MockitoBean private Clock applicationClock;
+    @MockitoBean private SupabaseStorageService evidenceStorage;
     private User target;
     private User other;
     private User moderator;
@@ -71,6 +74,7 @@ class AdminAbuseEscalationPersistenceTest extends PostgresIntegrationTest {
     void setUp() {
         when(applicationClock.instant()).thenReturn(Instant.parse("2026-10-29T02:00:00Z"));
         when(applicationClock.getZone()).thenReturn(ZoneId.of("Asia/Ho_Chi_Minh"));
+        when(evidenceStorage.createReportEvidenceReadUrl(any())).thenAnswer(invocation -> invocation.getArgument(0));
         target = account("Trần Minh Khôi", "khoi.tran@example.test", "0912345601");
         other = account("Lê Thanh Hà", "ha.le@example.test", "0912345602");
         moderator = account("Mai Phương", "moderator@example.test", "0912345603");

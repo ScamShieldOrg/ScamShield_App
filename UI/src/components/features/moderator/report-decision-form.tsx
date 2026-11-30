@@ -146,7 +146,7 @@ export function ReportDecisionForm({
                 </span>
               </label>
               <a
-                href="https://dichvucong.online.gov.vn/"
+                href="https://online.gov.vn/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="ml-6 inline-block text-xs font-medium text-primary underline underline-offset-2"

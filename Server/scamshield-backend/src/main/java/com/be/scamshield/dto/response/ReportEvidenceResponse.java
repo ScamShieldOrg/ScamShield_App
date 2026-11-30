@@ -15,6 +15,7 @@ public class ReportEvidenceResponse {
     private Long id;
     private String evidenceType;
     private String fileUrl;
+    private String readUrl;
     private String fileHash;
 
     private LocalDateTime createdAt;

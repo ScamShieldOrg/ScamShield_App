@@ -1,5 +1,7 @@
 package com.be.scamshield.serviceImpl;
 
+import com.be.scamshield.external.SupabaseStorageService;
+
 import com.be.scamshield.constant.ReportStatus;
 import com.be.scamshield.constant.AbuseFlagStatus;
 import com.be.scamshield.constant.AbuseEscalationDecision;
@@ -79,6 +81,7 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
     private final ReportEvidenceRepository reportEvidenceRepository;
     private final ModerationActionRepository moderationActionRepository;
     private final AuditLogRepository auditLogRepository;
+    private final SupabaseStorageService evidenceStorage;
 
     @Override
     @Transactional
@@ -228,7 +231,7 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
                         .createdAt(action.getCreatedAt()).build())
                 .evidences(evidences.stream().map(evidence -> Evidence.builder()
                         .id(evidence.getId()).evidenceType(evidence.getEvidenceType() == null ? null : evidence.getEvidenceType().name()).fileName(evidence.getFileName())
-                        .fileUrl(evidence.getFileUrl())
+                        .fileUrl(evidenceStorage.createReportEvidenceReadUrl(evidence.getFileUrl()))
                         .ocrText(evidence.getOcrText())
                         .createdAt(evidence.getCreatedAt()).build()).toList())
                 .build();

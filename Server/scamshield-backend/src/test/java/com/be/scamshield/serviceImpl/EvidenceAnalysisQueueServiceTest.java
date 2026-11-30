@@ -32,6 +32,17 @@ class EvidenceAnalysisQueueServiceTest {
     }
 
     @Test
+    void rejectsUploadsIssuedToAnotherReporter() {
+        ReportEvidence file = ReportEvidence.builder().fileUrl("https://storage.example.test/proof.png").build();
+        when(storage.evidenceKeyFromUrl(file.getFileUrl())).thenReturn("evidences/users/12/proof.png");
+
+        assertThatThrownBy(() -> service.prepareReporterUpload(file, 1L)).isInstanceOf(BadRequestException.class);
+        assertThat(file.getStorageObjectKey()).isNull();
+        service.prepareReporterUpload(file, 12L);
+        assertThat(file.getStorageObjectKey()).isEqualTo("evidences/users/12/proof.png");
+    }
+
+    @Test
     void reanalysisRequiresEvidenceBelongingToTheRequestedReportAndClearsOldResults() {
         ReportEvidence file = ReportEvidence.builder().id(2L).report(Report.builder().id(1L).build())
                 .storageObjectKey("evidences/file.png").perceptualHash(12L).ocrText("old").analysisStatus(EvidenceAnalysisStatus.COMPLETED).build();
