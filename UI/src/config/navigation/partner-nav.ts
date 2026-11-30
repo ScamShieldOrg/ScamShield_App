@@ -1,7 +1,13 @@
 export interface PartnerNavItem {
   title: string
   href: string
-  iconName: "Gauge" | "ShieldCheck" | "Megaphone" | "FileText" | "WarningOctagon" | "Gear"
+  iconName:
+    | "Gauge"
+    | "ShieldCheck"
+    | "Megaphone"
+    | "FileText"
+    | "WarningOctagon"
+    | "Gear"
   badge?: string
   badgeVariant?: "urgent" | "neutral"
 }
@@ -33,7 +39,6 @@ export const PARTNER_NAV_ITEMS: PartnerNavItem[] = [
     title: "Vụ việc mạo danh",
     href: "/business-partner/incidents",
     iconName: "WarningOctagon",
-    badge: "168",
     badgeVariant: "neutral",
   },
   {
@@ -43,8 +48,13 @@ export const PARTNER_NAV_ITEMS: PartnerNavItem[] = [
   },
 ]
 
-export function getActivePartnerNavItem(pathname: string | null): PartnerNavItem | undefined {
+export function getActivePartnerNavItem(
+  pathname: string | null
+): PartnerNavItem | undefined {
   if (!pathname) return undefined
-  return PARTNER_NAV_ITEMS.find((item) => pathname === item.href || (item.href !== "/business-partner" && pathname.startsWith(item.href)))
+  return PARTNER_NAV_ITEMS.find(
+    (item) =>
+      pathname === item.href ||
+      (item.href !== "/business-partner" && pathname.startsWith(item.href))
+  )
 }
-

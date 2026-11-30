@@ -1,6 +1,7 @@
 package com.be.scamshield.serviceImpl;
 
 import com.be.scamshield.constant.ReportStatus;
+import com.be.scamshield.constant.ReportEvidenceType;
 import static com.be.scamshield.util.ReportEvidenceTypeResolver.resolveEvidenceType;
 import com.be.scamshield.constant.VietnamProvince;
 import com.be.scamshield.dto.request.UpdateOwnReportRequest;
@@ -22,6 +23,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -69,19 +73,94 @@ public class OwnReportService implements IOwnReportService {
         }
         LocalDateTime now = LocalDateTime.now(applicationClock);
         if (request.getEvidences() != null) {
-            evidences.deleteAll(evidences.findByReportId(id));
+            var previous = evidences.findByReportId(id);
+            var byId = new HashMap<Long, ReportEvidence>();
+            previous.forEach(item -> byId.put(item.getId(), item));
+            var usedIds = new HashSet<Long>();
+            var retainedIds = new HashSet<Long>();
             for (var item : request.getEvidences()) {
+                if (item.isRestoreOriginal()) {
+                    ReportEvidence originalTarget = byId.get(item.getEvidenceId());
+                    if (originalTarget == null || !usedIds.add(originalTarget.getId())) {
+                        throw new BadRequestException("Minh chứng không thuộc báo cáo hoặc bị chọn trùng");
+                    }
+                    applyOriginalImage(originalTarget);
+                    retainedIds.add(originalTarget.getId());
+                    continue;
+                }
+                ReportEvidenceType type = resolveEvidenceType(item.getEvidenceType(), item.getFileName(), item.getFileUrl());
+                ReportEvidence prior = null;
+                if (item.getEvidenceId() != null) {
+                    prior = byId.get(item.getEvidenceId());
+                    if (prior == null || !usedIds.add(item.getEvidenceId())) {
+                        throw new BadRequestException("Minh chứng không thuộc báo cáo hoặc bị chọn trùng");
+                    }
+                    if (Objects.equals(prior.getFileUrl(), item.getFileUrl())
+                            && Objects.equals(prior.getFileName(), item.getFileName())
+                            && Objects.equals(prior.getFileHash(), item.getFileHash())
+                            && prior.getEvidenceType() == type) {
+                        retainedIds.add(prior.getId());
+                        continue;
+                    }
+                }
                 ReportEvidence replacement = ReportEvidence.builder().report(report).fileUrl(item.getFileUrl())
                         .fileName(item.getFileName()).fileHash(item.getFileHash())
-                        .evidenceType(resolveEvidenceType(item.getEvidenceType(), item.getFileName(), item.getFileUrl())).createdAt(now).build();
-                evidenceAnalysis.prepareFromUrl(replacement);
+                        .evidenceType(type).createdAt(now).build();
+                if (prior != null && prior.getEvidenceType() != ReportEvidenceType.PDF
+                        && replacement.getEvidenceType() != ReportEvidenceType.PDF) {
+                    var original = prior.getOriginalImage();
+                    if (original == null && !Objects.equals(prior.getFileUrl(), item.getFileUrl())) {
+                        original = new ReportEvidence.OriginalImage(
+                                prior.getFileUrl(), prior.getFileName(), prior.getFileHash(), prior.getEvidenceType());
+                    }
+                    replacement.setOriginalImage(original);
+                }
+                if (prior != null && Objects.equals(prior.getFileUrl(), replacement.getFileUrl())) {
+                    evidenceAnalysis.prepareFromUrl(replacement);
+                } else {
+                    evidenceAnalysis.prepareReporterUpload(replacement, principal.getId());
+                }
                 evidences.save(replacement);
             }
+            evidences.deleteAll(previous.stream().filter(item -> !retainedIds.contains(item.getId())).toList());
         }
         report.setUpdatedAt(now);
         reports.save(report);
         audit(report, "UPDATE_OWN_REPORT", "PENDING", now);
         return tracking.getReportDetail(principal.getId(), id);
+    }
+
+    @Transactional
+    public ReportDetailTrackingResponse restoreOriginalEvidence(Long id, Long evidenceId, UserPrincipal principal) {
+        Report report = editable(id, principal);
+        ReportEvidence evidence = evidences.findByIdForAnalysis(evidenceId)
+                .filter(item -> id.equals(item.getReport().getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy minh chứng trong báo cáo"));
+        applyOriginalImage(evidence);
+        LocalDateTime now = LocalDateTime.now(applicationClock);
+        report.setUpdatedAt(now);
+        reports.save(report);
+        audit(report, "UPDATE_OWN_REPORT", "PENDING", now);
+        return tracking.getReportDetail(principal.getId(), id);
+    }
+
+    private void applyOriginalImage(ReportEvidence evidence) {
+        var original = evidence.getOriginalImage();
+        if (original == null) throw new BadRequestException("Minh chứng này chưa có bản gốc để khôi phục");
+
+        evidence.setFileUrl(original.fileUrl());
+        evidence.setFileName(original.fileName());
+        evidence.setFileHash(original.fileHash());
+        evidence.setEvidenceType(original.evidenceType());
+        evidence.setOriginalImage(null);
+        evidence.setPerceptualHash(null);
+        evidence.setOcrText(null);
+        evidence.setOcrTextHash(null);
+        evidence.setOcrSimHash(null);
+        evidence.setAnalysisVersion(null);
+        evidence.setAnalyzedAt(null);
+        evidenceAnalysis.prepareFromUrl(evidence);
+        evidences.save(evidence);
     }
 
     @Transactional

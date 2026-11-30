@@ -11,6 +11,8 @@ type Mask = EvidenceMask
 interface EvidenceImageEditorProps {
   source: string
   originalFile?: File
+  onRestoreOriginal?: () => Promise<void>
+  onApplyOriginal?: () => void
   fileName: string
   saveLabel: string
   onSave: (file: File) => void
@@ -79,7 +81,7 @@ function paint(canvas: HTMLCanvasElement, image: HTMLImageElement, masks: Mask[]
   return true
 }
 
-export function EvidenceImageEditor({ source, originalFile, fileName, saveLabel, onSave, onCancel }: EvidenceImageEditorProps) {
+export function EvidenceImageEditor({ source, originalFile, onRestoreOriginal, onApplyOriginal, fileName, saveLabel, onSave, onCancel }: EvidenceImageEditorProps) {
   const discardDialogRef = useRef<HTMLDialogElement>(null)
   const discardDialogId = useId()
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -121,6 +123,7 @@ export function EvidenceImageEditor({ source, originalFile, fileName, saveLabel,
     const controller = new AbortController()
     sourceScope.current = controller
     const loaded = new Image()
+    if (/^https?:\/\//i.test(source)) loaded.crossOrigin = "anonymous"
     loaded.onload = () => setImage(loaded)
     loaded.onerror = () => setError("Không mở được ảnh. Vui lòng chọn ảnh PNG hoặc JPG hợp lệ.")
     const originalUrl = restored && originalFile ? URL.createObjectURL(originalFile) : null
@@ -221,6 +224,10 @@ export function EvidenceImageEditor({ source, originalFile, fileName, saveLabel,
   async function save() {
     const signal = sourceScope.current?.signal
     if (!image || !signal || signal.aborted || saving || draft || drag.current) return
+    if (onApplyOriginal && masks.length === 0) {
+      onApplyOriginal()
+      return
+    }
     if (restored && originalFile && masks.length === 0) {
       onSave(originalFile)
       return
@@ -232,14 +239,15 @@ export function EvidenceImageEditor({ source, originalFile, fileName, saveLabel,
       if (!paint(canvas, image, masks)) {
         throw new Error("Could not draw the reviewed image")
       }
-      const isPng = /\.png$/i.test(fileName)
+      const outputName = restored && originalFile ? originalFile.name : fileName
+      const isPng = /\.png$/i.test(outputName)
       const mimeType = isPng ? "image/png" : "image/jpeg"
       const qualityLevels = isPng ? [undefined] : [0.92, 0.8, 0.65]
       for (const quality of qualityLevels) {
         const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, mimeType, quality))
         if (signal.aborted) return
         if (blob?.type === mimeType && blob.size <= MAX_REPORT_FILE_BYTES) {
-          onSave(new File([blob], fileName, { type: mimeType }))
+          onSave(new File([blob], outputName, { type: mimeType }))
           return
         }
       }
@@ -408,6 +416,32 @@ export function EvidenceImageEditor({ source, originalFile, fileName, saveLabel,
           Đã che <strong className="font-semibold text-foreground tabular-nums">{masks.length}</strong> vùng
         </span>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {onRestoreOriginal && (
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={saving || scanning || Boolean(draft)}
+              onClick={async () => {
+                setSaving(true)
+                setError("")
+                try {
+                  await onRestoreOriginal()
+                  setImage(null)
+                  setMasks([])
+                  setSuggestions([])
+                  setHoveredSuggestion(null)
+                  setFocusedSuggestion(null)
+                  setOcrNotice("")
+                } catch (error) {
+                  setError(error instanceof Error ? error.message : "Không thể khôi phục ảnh gốc.")
+                } finally {
+                  setSaving(false)
+                }
+              }}
+            >
+              Khôi phục ảnh gốc
+            </button>
+          )}
           {(originalFile || masks.length > 0 || suggestions.length > 0) && (
             <button
               type="button"
@@ -415,7 +449,7 @@ export function EvidenceImageEditor({ source, originalFile, fileName, saveLabel,
               disabled={saving || scanning || Boolean(draft) || (restored && !masks.length && !suggestions.length)}
               onClick={restoreOriginal}
             >
-              Khôi phục ảnh gốc
+              {onRestoreOriginal ? "Xóa vùng che vừa thêm" : "Khôi phục ảnh gốc"}
             </button>
           )}
           <button type="button" className={buttonClass} disabled={!masks.length || saving} onClick={undo} aria-keyshortcuts="Control+Z">

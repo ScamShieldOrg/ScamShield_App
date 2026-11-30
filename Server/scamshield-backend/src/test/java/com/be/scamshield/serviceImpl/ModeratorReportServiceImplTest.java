@@ -1,5 +1,7 @@
 package com.be.scamshield.serviceImpl;
 
+import com.be.scamshield.external.SupabaseStorageService;
+
 import com.be.scamshield.constant.ConfirmedIndicatorStatus;
 import com.be.scamshield.constant.IndicatorType;
 
@@ -18,6 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.be.scamshield.exception.UnauthorizedException;
 import com.be.scamshield.exception.ResourceNotFoundException;
 import com.be.scamshield.repository.*;
+import com.be.scamshield.service.IConfirmedIndicatorService;
 import com.be.scamshield.security.UserPrincipal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,6 +78,7 @@ class ModeratorReportServiceImplTest {
 
     @Mock
     private ConfirmedIndicatorRepository confirmedIndicatorRepository;
+    @Mock private IConfirmedIndicatorService confirmedIndicatorService;
 
     @Mock
     private NotificationRepository notificationRepository;
@@ -90,6 +94,7 @@ class ModeratorReportServiceImplTest {
     @Mock private ReportAssignmentService reviewAssignments;
 
     @Mock private EvidenceComparisonService evidenceSimilarities;
+    @Mock private SupabaseStorageService evidenceStorage;
 
     @InjectMocks
     private ModeratorReportServiceImpl service;
@@ -327,6 +332,26 @@ class ModeratorReportServiceImplTest {
         verify(reputationTransactionRepository, times(1)).save(any(ReputationTransaction.class));
         assertThat(testUser.getReputationPoints()).isEqualTo(100); // 50 + 50
         assertThat(secondUser.getReputationPoints()).isEqualTo(10); // 10 + 50
+    }
+
+    @Test
+    void approvalDelegatesLegacyBrandReviewToAssociationService() {
+        var legacy = ConfirmedIndicator.builder().id(50L).indicator(testIndicator)
+                .status(ConfirmedIndicatorStatus.ACTIVE)
+                .impersonatedPartner(PartnerProfile.builder().id(9L).build()).build();
+        when(reportRepository.findById(1891L)).thenReturn(Optional.of(testReport));
+        when(userRepository.findById(99L)).thenReturn(Optional.of(moderatorUser));
+        when(confirmedIndicatorRepository.findByIndicatorId(100L)).thenReturn(Optional.of(legacy));
+        when(confirmedIndicatorRepository.findLockedById(50L)).thenReturn(Optional.of(legacy));
+        when(userRepository.findByIdForUpdate(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(reportRepository.save(any(Report.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        var request = ModeratorDecisionRequest.builder().decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .impersonatedPartnerId(10L).publicReason("Reviewed reason").publicEvidenceSummary("Safe summary").build();
+
+        service.makeDecision(1891L, moderatorPrincipal, request);
+
+        verify(confirmedIndicatorService).confirmAssociation(legacy, 10L, "Reviewed reason", "Safe summary", 99L);
+        assertThat(testReport.getStatus()).isEqualTo(ReportStatus.APPROVED);
     }
 
     @Test

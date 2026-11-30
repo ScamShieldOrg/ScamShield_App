@@ -33,6 +33,7 @@ import com.be.scamshield.serviceImpl.EvidenceComparisonService.MatchRow;
 import com.be.scamshield.constant.EvidenceAnalysisStatus;
 import com.be.scamshield.security.UserPrincipal;
 import com.be.scamshield.service.IModeratorReportService;
+import com.be.scamshield.service.IConfirmedIndicatorService;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -76,6 +77,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
     private final ModerationActionRepository moderationActionRepository;
     private final AuditLogRepository auditLogRepository;
     private final ConfirmedIndicatorRepository confirmedIndicatorRepository;
+    private final IConfirmedIndicatorService confirmedIndicatorService;
     private final NotificationRepository notificationRepository;
     private final ScamCategorieRepository scamCategorieRepository;
     private final ReputationTransactionRepository reputationTransactionRepository;
@@ -140,8 +142,12 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                 .stream().collect(Collectors.groupingBy(entry -> entry.getIndicator().getId(),
                         Collectors.mapping(this::mapWhitelistMatch, Collectors.toList())));
         Map<String, List<DuplicateRow>> duplicateMap = Map.of();
+        Map<Long, Long> confirmationIds = indicatorIds.isEmpty() ? Map.of()
+                : confirmedIndicatorRepository.findConfirmationsByIndicatorIds(indicatorIds).stream()
+                .collect(Collectors.toMap(ConfirmedIndicatorRepository.IndicatorConfirmation::getIndicatorId,
+                        ConfirmedIndicatorRepository.IndicatorConfirmation::getId));
         QueueLookups lookups = new QueueLookups(whitelistMap, duplicateMap,
-                Map.of());
+                Map.of(), confirmationIds);
 
         List<ModeratorReportResponse> responseList = pageResult.getContent().stream()
                 .map(report -> mapToModeratorReportResponse(
@@ -388,6 +394,12 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
             confirmedIndicatorRepository.save(newConfirmed);
         }
 
+        if (newReportStatus == ReportStatus.APPROVED && request.getImpersonatedPartnerId() != null) {
+            var incident = confirmedIndicatorRepository.findByIndicatorId(report.getIndicator().getId()).orElseThrow();
+            incident = confirmedIndicatorRepository.findLockedById(incident.getId()).orElseThrow();
+            confirmedIndicatorService.confirmAssociation(incident, request.getImpersonatedPartnerId(),
+                    request.getPublicReason(), request.getPublicEvidenceSummary(), moderatorUser.getId());
+        }
         for (var publication : publicationImages.entrySet()) {
             ReportEvidence evidenceToPublish = publication.getKey();
             String objectKey = evidenceStorage.storeReportPublicationImage(publication.getValue());
@@ -616,7 +628,8 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
     }
 
     private record QueueLookups(Map<Long, List<ModeratorReportResponse.WhitelistMatch>> whitelists,
-                                Map<String, List<DuplicateRow>> duplicates, Map<Long, List<MatchRow>> similarities) { }
+                                Map<String, List<DuplicateRow>> duplicates, Map<Long, List<MatchRow>> similarities,
+                                Map<Long, Long> confirmationIds) { }
 
     private Map<Long, List<MatchRow>> loadSimilarities(List<ReportEvidence> evidences) {
         List<Long> ids = evidences.stream().map(ReportEvidence::getId).filter(Objects::nonNull).toList();
@@ -701,6 +714,9 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
         return ModeratorReportResponse.builder()
                 .id(formattedCode)
                 .rawId(report.getId())
+                .confirmedIndicatorId(report.getIndicator() == null ? null
+                        : lookups != null ? lookups.confirmationIds().get(report.getIndicator().getId()) : confirmedIndicatorRepository
+                        .findByIndicatorId(report.getIndicator().getId()).map(ConfirmedIndicator::getId).orElse(null))
                 .targetIdentifier(targetIdentifier)
                 .targetType(targetType)
                 .description(report.getDescription())
@@ -782,7 +798,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                             row.getCreatedAt(), row.getReportUpdatedAt(), sameReporter(ev, row.getReporterId()), types,
                             row.getImageDistance() == null ? null : 1.0 - row.getImageDistance() / 64.0, row.getTextSimilarity());
                 }).toList())
-                .url(ev.getFileUrl())
+                .url(evidenceStorage.createReportEvidenceReadUrl(ev.getFileUrl()))
                 .build();
     }
 

@@ -2,7 +2,7 @@ package com.be.scamshield.controller;
 
 import com.be.scamshield.constant.EvidenceAnalysisStatus;
 import com.be.scamshield.dto.BaseResponse;
-import com.be.scamshield.serviceImpl.EvidenceAnalysisQueueService;
+import com.be.scamshield.service.IEvidenceAnalysisService;
 import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 @Tag(name = "Evidence analysis", description = "Phân tích pHash và nội dung OCR của minh chứng")
 @SecurityRequirement(name = "bearerAuth")
 public class ModeratorEvidenceAnalysisController {
-    private final EvidenceAnalysisQueueService queue;
+    private final IEvidenceAnalysisService queue;
 
     @PostMapping("/{reportId}/evidence/{evidenceId}/analysis")
     @Operation(summary = "Đưa minh chứng vào hàng đợi phân tích hoặc phân tích lại")

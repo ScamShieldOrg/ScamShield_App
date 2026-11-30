@@ -46,7 +46,7 @@ export function ReportThreatTypeSelector({
       role="group"
       aria-label="Loại đối tượng báo cáo"
       aria-describedby={invalid ? "report-threat-type-error" : undefined}
-      className="grid grid-cols-1 gap-2.5 md:grid-cols-3"
+      className="grid grid-cols-1 gap-2.5 font-sans md:grid-cols-3"
     >
       {options.map((option) => {
         const Icon = option.icon

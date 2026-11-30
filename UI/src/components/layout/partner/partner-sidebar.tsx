@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useState, useCallback, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
@@ -18,6 +18,8 @@ import {
   getActivePartnerNavItem,
 } from "@/config/navigation/partner-nav"
 import { cn } from "@/lib/utils"
+import { getPartnerIncidentSummary } from "@/features/partner/services/partner-incident.service"
+import { useIncidentResource } from "@/features/partner/hooks/use-incident-resource"
 import { useLogout } from "@/hooks/use-logout"
 
 const icons = {
@@ -37,6 +39,11 @@ export function PartnerSidebar({
   closeButton?: ReactNode
 }) {
   const pathname = usePathname()
+  const loadIncidentCount = useCallback(() => getPartnerIncidentSummary(), [])
+  const { data: incidentSummary } = useIncidentResource(
+    pathname || "",
+    loadIncidentCount
+  )
   const active = getActivePartnerNavItem(pathname)
   const logout = useLogout()
   const [isLoggingOut, setIsLoggingOut] = useState(false)
@@ -54,6 +61,7 @@ export function PartnerSidebar({
   return (
     <div className="flex h-full flex-col bg-[#f2f3ff] text-[#131b2e] dark:bg-slate-900 dark:text-slate-100">
       <div className="px-4 pt-4">
+        {closeButton && <div className="flex justify-end">{closeButton}</div>}
         <div className="flex items-center gap-2">
           <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
             <ShieldWarning size={17} weight="fill" />
@@ -83,6 +91,12 @@ export function PartnerSidebar({
         className="mt-4 flex-1 space-y-1 overflow-y-auto px-2"
       >
         {PARTNER_NAV_ITEMS.map((item) => {
+          const badge =
+            item.href === "/business-partner/incidents"
+              ? incidentSummary
+                ? String(incidentSummary.active)
+                : undefined
+              : item.badge
           const Icon = icons[item.iconName]
           const isSelected = active?.href === item.href
 
@@ -112,7 +126,7 @@ export function PartnerSidebar({
                 <span>{item.title}</span>
               </div>
 
-              {item.badge && (
+              {badge && (
                 <span
                   className={cn(
                     "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tracking-wide",
@@ -121,10 +135,10 @@ export function PartnerSidebar({
                       : "bg-[#d0d9fd] text-[#414b6c] dark:bg-slate-700 dark:text-slate-200"
                   )}
                 >
-                  {item.badge}
+                  {badge}
                 </span>
               )}
-              {isSelected && !item.badge && (
+              {isSelected && !badge && (
                 <span
                   aria-hidden="true"
                   className="size-1.5 shrink-0 rounded-full bg-current"

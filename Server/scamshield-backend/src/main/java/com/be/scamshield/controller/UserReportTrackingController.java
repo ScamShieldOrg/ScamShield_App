@@ -59,6 +59,15 @@ public class UserReportTrackingController {
         return ResponseEntity.ok(new BaseResponse<>(true, "Cập nhật báo cáo thành công", ownReportService.update(id, request, principal)));
     }
 
+    @PutMapping("/{id}/evidence/{evidenceId}/original")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Khôi phục ảnh minh chứng trước khi che")
+    public ResponseEntity<BaseResponse<ReportDetailTrackingResponse>> restoreOriginalEvidence(
+            @PathVariable Long id, @PathVariable Long evidenceId, @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(new BaseResponse<>(true, "Đã khôi phục ảnh gốc",
+                ownReportService.restoreOriginalEvidence(id, evidenceId, principal)));
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Thu hồi báo cáo của tôi trước kiểm duyệt", description = "Chuyển PENDING sang WITHDRAWN, giữ dữ liệu và audit; không xóa báo cáo.")

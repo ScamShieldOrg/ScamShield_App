@@ -1,6 +1,7 @@
 package com.be.scamshield.serviceImpl;
 
 import com.be.scamshield.config.EvidenceAnalysisProperties;
+import com.be.scamshield.service.IEvidenceAnalysisService;
 import com.be.scamshield.constant.EvidenceAnalysisStatus;
 import com.be.scamshield.entity.ReportEvidence;
 import com.be.scamshield.exception.BadRequestException;
@@ -16,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
-public class EvidenceAnalysisQueueService {
+public class EvidenceAnalysisQueueService implements IEvidenceAnalysisService {
     private final EvidenceAnalysisProperties properties;
     private final SupabaseStorageService storage;
     private final ReportEvidenceRepository evidences;
@@ -34,6 +35,14 @@ public class EvidenceAnalysisQueueService {
 
     public void prepareFromUrl(ReportEvidence evidence) {
         prepare(evidence, storage.evidenceKeyFromUrl(evidence.getFileUrl()));
+    }
+
+    public void prepareReporterUpload(ReportEvidence evidence, long reporterId) {
+        String key = storage.evidenceKeyFromUrl(evidence.getFileUrl());
+        if (key == null || !key.startsWith("evidences/users/" + reporterId + "/")) {
+            throw new BadRequestException("Vui lòng tải minh chứng lên bằng tài khoản của bạn");
+        }
+        prepare(evidence, key);
     }
 
     @Transactional

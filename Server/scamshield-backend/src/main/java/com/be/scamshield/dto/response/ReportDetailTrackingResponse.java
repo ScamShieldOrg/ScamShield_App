@@ -77,9 +77,12 @@ public class ReportDetailTrackingResponse {
         private Long id;
         private String evidenceType;
         private String fileUrl;
+        private String readUrl;
         private String fileName;
         private String fileHash;
         private String ocrText;
+        private boolean canRestoreOriginal;
+        private String originalReadUrl;
 
         private LocalDateTime createdAt;
     }

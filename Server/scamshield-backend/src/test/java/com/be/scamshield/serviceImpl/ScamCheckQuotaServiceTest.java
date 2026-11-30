@@ -72,6 +72,28 @@ class ScamCheckQuotaServiceTest {
     }
 
     @Test
+    void guestQuotaEnforcesIpLimitAcrossNewSessionsAndReleasesBothKeys() {
+        when(policies.findByNameIgnoreCase("GUEST")).thenReturn(Optional.of(policy(2)));
+        GuestSession firstSession = GuestSession.builder().id(101L).ipHash("same-ip-hash").build();
+        GuestSession secondSession = GuestSession.builder().id(102L).ipHash("same-ip-hash").build();
+
+        String r1 = service.reserve(null, firstSession);
+        service.reserve(null, firstSession);
+
+        // Even after wiping localStorage and getting a brand new session ID, the same IP is blocked
+        assertThatThrownBy(() -> service.reserve(null, secondSession))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode().value()).isEqualTo(429));
+        assertThat(counters.get("quota:guest:102:2026-10-21")).isZero();
+        assertThat(counters.get("quota:guest:ip:same-ip-hash:2026-10-21")).isEqualTo(2);
+
+        // Releasing a dual-key reservation decrements both session and IP counters
+        service.releaseReservation(r1);
+        assertThat(counters.get("quota:guest:101:2026-10-21")).isEqualTo(1);
+        assertThat(counters.get("quota:guest:ip:same-ip-hash:2026-10-21")).isEqualTo(1);
+    }
+
+    @Test
     void zeroLimitDisablesChecksAndRankPolicyAppliesToUsers() {
         User user = User.builder().id(7L).reputationRank(ReputationRank.builder().id(2L).build()).build();
         when(policies.findByRankId(2L)).thenReturn(Optional.of(policy(0)));

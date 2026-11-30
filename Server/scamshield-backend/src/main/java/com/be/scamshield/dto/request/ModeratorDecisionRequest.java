@@ -5,6 +5,7 @@ import jakarta.validation.constraints.AssertTrue;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -29,6 +30,14 @@ public class ModeratorDecisionRequest {
     @Size(max = 2000, message = "Lý do tối đa 2000 ký tự")
     @Schema(description = "Lý do bắt buộc khi REJECT (20–2000 ký tự), không bắt buộc khi APPROVE", example = "Đã đối chiếu chứng từ giao dịch ngân hàng khớp số tài khoản lừa đảo")
     private String reason;
+
+    @Size(max = 255, message = "Lý do công khai tối đa 255 ký tự")
+    private String publicReason;
+    @Size(max = 4000, message = "Tóm tắt bằng chứng tối đa 4000 ký tự")
+    private String publicEvidenceSummary;
+    @Positive(message = "ID đối tác phải lớn hơn 0")
+    private Long impersonatedPartnerId;
+
 
     @JsonIgnore
     @AssertTrue(message = "REJECT bắt buộc lý do từ 20 đến 2000 ký tự")

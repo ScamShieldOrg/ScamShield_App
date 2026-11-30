@@ -1,9 +1,8 @@
-export type DisputeIndicatorType = "PHONE" | "BANK_ACCOUNT" | "URL" | "BRANDNAME"
+export type DisputeIndicatorType =
+  "PHONE" | "BANK_ACCOUNT" | "URL" | "BRANDNAME"
 
 export type DisputeLegalRelationship =
-  | "OWNER"
-  | "LEGAL_REPRESENTATIVE"
-  | "AUTHORIZED_REPRESENTATIVE"
+  "OWNER" | "LEGAL_REPRESENTATIVE" | "AUTHORIZED_REPRESENTATIVE"
 
 export type DisputeStatus =
   | "DRAFT"
@@ -36,6 +35,7 @@ export interface DisputeIndicatorSummary {
 }
 
 export interface DisputeListItem {
+  resolutionAction?: "RETRACT" | "UPHOLD" | "CORRECT_PARTNER" | null
   id: number
   disputeCode: string
   status: DisputeStatus
@@ -85,6 +85,7 @@ export interface DisputeFormResponse {
 }
 
 export interface SubmitDisputePayload {
+  confirmedIndicatorId?: number
   indicatorType: DisputeIndicatorType
   indicatorValue: string
   legalRelationship: DisputeLegalRelationship
@@ -102,6 +103,7 @@ export interface SaveDisputeDraftPayload {
 }
 
 export interface DisputeListParams {
+  confirmedIndicatorId?: number
   status?: DisputeStatus[]
   page?: number
   size?: number

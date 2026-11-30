@@ -18,6 +18,7 @@ import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.repository.DisputeEvidenceRepository;
 import com.be.scamshield.repository.DisputeRepository;
 import com.be.scamshield.service.IDisputeService;
+import com.be.scamshield.service.IPartnerIncidentService;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -47,11 +48,13 @@ public class DisputeServiceImpl implements IDisputeService {
     private final DisputeRepository disputeRepository;
     private final DisputeEvidenceRepository evidenceRepository;
     private final Clock clock;
+    private final IPartnerIncidentService partnerIncidents;
     private final SupabaseStorageService storageService;
 
     @Override
     public PaginatedResponse<DisputeListItemResponse> getMyDisputes(Long userId, DisputeListRequest filter) {
         requireUser(userId);
+        if (filter.getConfirmedIndicatorId() != null) partnerIncidents.detail(userId, filter.getConfirmedIndicatorId());
         var page = disputeRepository.findAll(myDisputes(userId, filter), PageRequest.of(filter.getPage(), filter.getSize(),
                 Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))));
         Map<Long, List<Attachment>> files = new HashMap<>();
@@ -83,7 +86,7 @@ public class DisputeServiceImpl implements IDisputeService {
         Double seconds = disputeRepository.averageResolutionSeconds(userId, RESOLVED_STATUSES, now);
         BigDecimal averageHours = seconds == null ? null : BigDecimal.valueOf(seconds).divide(BigDecimal.valueOf(3600), 1, RoundingMode.HALF_UP);
         BigDecimal restorationRate = completedCount == 0 ? null
-                : BigDecimal.valueOf(approved).multiply(BigDecimal.valueOf(100)).divide(BigDecimal.valueOf(completedCount), 1, RoundingMode.HALF_UP);
+                : BigDecimal.valueOf(approved - disputeRepository.countBySubmittedByUserIdAndResolutionAction(userId, "CORRECT_PARTNER")).multiply(BigDecimal.valueOf(100)).divide(BigDecimal.valueOf(completedCount), 1, RoundingMode.HALF_UP);
         return new DisputeSummaryResponse(TIMEZONE, now, pending + inReview + needsMoreInfo + completedCount, pending, inReview, needsMoreInfo,
                 approved, rejected, averageHours, restorationRate);
     }
@@ -96,6 +99,9 @@ public class DisputeServiceImpl implements IDisputeService {
             List<Predicate> conditions = new ArrayList<>();
             conditions.add(cb.equal(root.get("submittedByUser").get("id"), userId));
             conditions.add(cb.notEqual(root.get("status"), DisputeStatus.DRAFT));
+            if (filter.getConfirmedIndicatorId() != null) {
+                conditions.add(cb.equal(root.get("confirmedIndicator").get("id"), filter.getConfirmedIndicatorId()));
+            }
             if (filter.getStatus() != null && !filter.getStatus().isEmpty()) conditions.add(root.get("status").in(filter.getStatus()));
             return cb.and(conditions.toArray(Predicate[]::new));
         };
@@ -111,7 +117,7 @@ public class DisputeServiceImpl implements IDisputeService {
                 dispute.getProgressMessage(), dispute.getEstimatedResolutionAt(), dispute.getSupplementReason(),
                 dispute.getSupplementDeadline(), dispute.getResolutionReason(), dispute.getResolutionDocumentUrl(), dispute.getCreatedAt(),
                 dispute.getUpdatedAt(), dispute.getResolvedAt(), new IndicatorSummary(indicator.getId(), indicator.getType().name(), value,
-                confirmed.getStatus(), confirmed.getRetractedAt()), files.size(), List.copyOf(files));
+                confirmed.getStatus(), confirmed.getRetractedAt()), files.size(), List.copyOf(files), dispute.getResolutionAction());
     }
 
     private void requireUser(Long userId) {
