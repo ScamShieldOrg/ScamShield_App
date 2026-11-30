@@ -157,8 +157,10 @@ public class ConfirmedIndicatorServiceImpl implements IConfirmedIndicatorService
     private List<PartnerSuggestionResponse.MatchSource> matchedSources(List<SourceContent> sources, PartnerProfile partner) {
         return sources.stream().map(source -> {
             var match = PartnerSuggestionMatcher.match(source.text(), partner);
+            // OCR is used for matching only; return provenance without private evidence text.
+            String sourceText = "EVIDENCE_OCR".equals(source.type()) ? null : source.text();
             return new PartnerSuggestionResponse.MatchSource(source.type(), source.evidenceId(),
-                    source.label(), source.text(), match.reasons());
+                    source.label(), sourceText, match.reasons());
         }).filter(source -> !source.reasons().isEmpty()).toList();
     }
 }

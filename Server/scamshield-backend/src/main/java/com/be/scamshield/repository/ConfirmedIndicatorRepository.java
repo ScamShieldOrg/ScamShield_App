@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
@@ -34,4 +35,12 @@ public interface ConfirmedIndicatorRepository extends JpaRepository<ConfirmedInd
     Optional<ConfirmedIndicator> findLockedById(Long id);
 
     Optional<ConfirmedIndicator> findByIndicatorId(Long indicatorId);
+
+    interface IndicatorConfirmation {
+        Long getIndicatorId();
+        Long getId();
+    }
+
+    @Query("SELECT c.indicator.id AS indicatorId, c.id AS id FROM ConfirmedIndicator c WHERE c.indicator.id IN :ids")
+    List<IndicatorConfirmation> findConfirmationsByIndicatorIds(@Param("ids") Collection<Long> ids);
 }

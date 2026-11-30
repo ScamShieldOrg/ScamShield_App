@@ -11,5 +11,6 @@ public record PartnerSuggestionResponse(Long id, String name, List<String> reaso
 
     @Schema(description = "Nguồn nội dung khớp, chỉ dành cho moderator đối chiếu")
     public record MatchSource(String sourceType, Long evidenceId, String sourceLabel,
+                              @Schema(description = "Nội dung đối chiếu; không trả văn bản OCR của bằng chứng")
                               String sourceText, List<String> reasons) { }
 }

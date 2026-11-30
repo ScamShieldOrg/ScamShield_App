@@ -142,8 +142,12 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                 .stream().collect(Collectors.groupingBy(entry -> entry.getIndicator().getId(),
                         Collectors.mapping(this::mapWhitelistMatch, Collectors.toList())));
         Map<String, List<DuplicateRow>> duplicateMap = Map.of();
+        Map<Long, Long> confirmationIds = indicatorIds.isEmpty() ? Map.of()
+                : confirmedIndicatorRepository.findConfirmationsByIndicatorIds(indicatorIds).stream()
+                .collect(Collectors.toMap(ConfirmedIndicatorRepository.IndicatorConfirmation::getIndicatorId,
+                        ConfirmedIndicatorRepository.IndicatorConfirmation::getId));
         QueueLookups lookups = new QueueLookups(whitelistMap, duplicateMap,
-                Map.of());
+                Map.of(), confirmationIds);
 
         List<ModeratorReportResponse> responseList = pageResult.getContent().stream()
                 .map(report -> mapToModeratorReportResponse(
@@ -624,7 +628,8 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
     }
 
     private record QueueLookups(Map<Long, List<ModeratorReportResponse.WhitelistMatch>> whitelists,
-                                Map<String, List<DuplicateRow>> duplicates, Map<Long, List<MatchRow>> similarities) { }
+                                Map<String, List<DuplicateRow>> duplicates, Map<Long, List<MatchRow>> similarities,
+                                Map<Long, Long> confirmationIds) { }
 
     private Map<Long, List<MatchRow>> loadSimilarities(List<ReportEvidence> evidences) {
         List<Long> ids = evidences.stream().map(ReportEvidence::getId).filter(Objects::nonNull).toList();
@@ -709,7 +714,8 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
         return ModeratorReportResponse.builder()
                 .id(formattedCode)
                 .rawId(report.getId())
-                .confirmedIndicatorId(report.getIndicator() == null ? null : confirmedIndicatorRepository
+                .confirmedIndicatorId(report.getIndicator() == null ? null
+                        : lookups != null ? lookups.confirmationIds().get(report.getIndicator().getId()) : confirmedIndicatorRepository
                         .findByIndicatorId(report.getIndicator().getId()).map(ConfirmedIndicator::getId).orElse(null))
                 .targetIdentifier(targetIdentifier)
                 .targetType(targetType)

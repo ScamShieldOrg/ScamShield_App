@@ -45,7 +45,7 @@ export interface PartnerSuggestion {
     sourceType: string
     evidenceId: number | null
     sourceLabel: string
-    sourceText: string
+    sourceText: string | null
     reasons: string[]
   }[]
 }

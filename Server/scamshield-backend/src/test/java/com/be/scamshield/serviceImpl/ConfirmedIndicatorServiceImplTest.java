@@ -94,12 +94,19 @@ class ConfirmedIndicatorServiceImplTest {
     @Test void evidenceOcrCanSuggestRelatedPartnerWithoutReturningEvidenceText() {
         var request = new PartnerSuggestionRequest(); request.setReportId(41L);
         when(reports.findById(41L)).thenReturn(Optional.of(Report.builder().id(41L).description("Xem bằng chứng").build()));
-        when(evidence.findByReportId(41L)).thenReturn(List.of(ReportEvidence.builder().ocrText("VMOS private contact example").build()));
+        when(evidence.findByReportId(41L)).thenReturn(List.of(ReportEvidence.builder().id(19L)
+                .ocrText("VMOS private contact example").build()));
         when(partners.findByVerificationStatus(PartnerVerificationStatus.VERIFIED)).thenReturn(List.of(
                 PartnerProfile.builder().id(7L).brandName("VMOS").build()));
         var result = service.suggestPartners(request);
         assertThat(result).hasSize(1);
         assertThat(result.toString()).doesNotContain("private contact example");
+        assertThat(result.getFirst().matchSources()).singleElement().satisfies(source -> {
+            assertThat(source.sourceType()).isEqualTo("EVIDENCE_OCR");
+            assertThat(source.evidenceId()).isEqualTo(19L);
+            assertThat(source.sourceText()).isNull();
+            assertThat(source.reasons()).isNotEmpty();
+        });
     }
 
     @Test void blankReportProducesNoUnrelatedFallbackSuggestions() {
