@@ -21,6 +21,7 @@ import com.be.scamshield.entity.User;
 import com.be.scamshield.entity.WhitelistEntry;
 import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.exception.PartnerSubmissionConflictException;
+import com.be.scamshield.exception.PartnerSubmissionConflictException;
 import com.be.scamshield.repository.AuditLogRepository;
 import com.be.scamshield.repository.ConfirmedIndicatorRepository;
 import com.be.scamshield.repository.IndicatorRepository;
@@ -33,6 +34,7 @@ import com.be.scamshield.repository.ScamCategorieRepository;
 import com.be.scamshield.repository.UserRepository;
 import com.be.scamshield.repository.WhitelistEntryRepository;
 import com.be.scamshield.security.UserPrincipal;
+import com.be.scamshield.service.IConfirmedIndicatorService;
 import com.be.scamshield.external.SupabaseStorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -75,6 +77,7 @@ class PartnerSubmissionServiceImplTest {
 
     @Mock
     private ConfirmedIndicatorRepository confirmedIndicatorRepository;
+    @Mock private IConfirmedIndicatorService confirmedIndicatorService;
 
     @Mock
     private ScamCategorieRepository scamCategorieRepository;
@@ -319,7 +322,7 @@ class PartnerSubmissionServiceImplTest {
         ArgumentCaptor<ConfirmedIndicator> confirmedCaptor = ArgumentCaptor.forClass(ConfirmedIndicator.class);
         verify(confirmedIndicatorRepository).save(confirmedCaptor.capture());
         assertThat(confirmedCaptor.getValue().getStatus()).isEqualTo(ConfirmedIndicatorStatus.ACTIVE);
-        assertThat(confirmedCaptor.getValue().getImpersonatedPartner().getId()).isEqualTo(partnerProfile.getId());
+        assertThat(confirmedCaptor.getValue().getImpersonatedPartner()).isNull();
         assertThat(confirmedCaptor.getValue().getConfirmedByUser().getId()).isEqualTo(moderatorUser.getId());
 
         // Kiểm tra thông báo và audit log
@@ -362,27 +365,42 @@ class PartnerSubmissionServiceImplTest {
                 .status(ConfirmedIndicatorStatus.RETRACTED)
                 .build();
         when(confirmedIndicatorRepository.findByIndicatorId(905L)).thenReturn(Optional.of(existingConfirmed));
-        when(confirmedIndicatorRepository.save(existingConfirmed)).thenReturn(existingConfirmed);
+        when(confirmedIndicatorRepository.findLockedById(805L)).thenReturn(Optional.of(existingConfirmed));
 
         ReviewPartnerSubmissionRequest reviewRequest = ReviewPartnerSubmissionRequest.builder()
                 .decision(ReviewPartnerSubmissionRequest.DecisionType.VERIFY)
                 .reason("Xác nhận tái hoạt động của đối tượng lừa đảo.")
                 .build();
 
-        PartnerSubmissionResponse response = service.reviewSubmission(503L, reviewRequest, moderatorPrincipal);
+        assertThatThrownBy(() -> service.reviewSubmission(503L, reviewRequest, moderatorPrincipal))
+                .isInstanceOf(PartnerSubmissionConflictException.class);
+        assertThat(existingConfirmed.getStatus()).isEqualTo(ConfirmedIndicatorStatus.RETRACTED);
+        verify(confirmedIndicatorRepository, never()).save(any());
+    }
 
-        assertThat(response.getStatus()).isEqualTo("VERIFIED");
-        assertThat(response.getIndicatorAction()).isEqualTo("EXISTING_UPDATED");
+    @Test
+    void verifyDelegatesLegacyBrandReviewToAssociationService() {
+        when(userRepository.findById(20L)).thenReturn(Optional.of(moderatorUser));
+        var alert = PartnerOfficialAlert.builder().id(503L).partner(partnerProfile).submissionType("THREAT_INTEL")
+                .title("Reviewed intelligence").description("[Target: PHONE:0987654321]\nRelated evidence")
+                .status("PENDING").build();
+        when(partnerOfficialAlertRepository.findById(503L)).thenReturn(Optional.of(alert));
+        var indicator = Indicator.builder().id(905L).type(IndicatorType.PHONE)
+                .normalizedValue("0987654321").displayValue("0987654321").build();
+        when(indicatorRepository.findByTypeAndNormalizedValue(IndicatorType.PHONE, "0987654321"))
+                .thenReturn(Optional.of(indicator));
+        when(indicatorRepository.save(indicator)).thenReturn(indicator);
+        var legacy = ConfirmedIndicator.builder().id(805L).indicator(indicator).status(ConfirmedIndicatorStatus.ACTIVE)
+                .impersonatedPartner(PartnerProfile.builder().id(9L).build()).build();
+        when(confirmedIndicatorRepository.findByIndicatorId(905L)).thenReturn(Optional.of(legacy));
+        when(confirmedIndicatorRepository.findLockedById(805L)).thenReturn(Optional.of(legacy));
+        var request = ReviewPartnerSubmissionRequest.builder().decision(ReviewPartnerSubmissionRequest.DecisionType.VERIFY)
+                .impersonatedPartnerId(10L).publicReason("Reviewed reason").publicEvidenceSummary("Safe summary").build();
 
-        // Kiểm tra indicator được update lastSeenAt
-        verify(indicatorRepository).save(argThat(i -> i.getId().equals(905L) && i.getLastSeenAt() != null));
+        service.reviewSubmission(503L, request, moderatorPrincipal);
 
-        // Kiểm tra confirmed indicator được chuyển sang ACTIVE
-        verify(confirmedIndicatorRepository).save(argThat(c ->
-                c.getId().equals(805L) &&
-                c.getStatus() == ConfirmedIndicatorStatus.ACTIVE &&
-                c.getRetractedAt() == null
-        ));
+        verify(confirmedIndicatorService).confirmAssociation(legacy, 10L, "Reviewed reason", "Safe summary", 20L);
+        assertThat(alert.getStatus()).isEqualTo("VERIFIED");
     }
 
     @Test

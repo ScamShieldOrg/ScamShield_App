@@ -1,7 +1,8 @@
 "use client"
 
-import { ArrowLeft, Paperclip } from "@phosphor-icons/react"
-import { ModeratorDisputeItem } from "@/features/moderator/types/moderator-dispute.types"
+import { ArrowLeft, Buildings, Paperclip, User } from "@phosphor-icons/react"
+import type { ModeratorDisputeItem } from "@/features/moderator/types/moderator-dispute.types"
+import { cn } from "@/lib/utils"
 
 interface DisputeQueueItemCardProps {
   item: ModeratorDisputeItem
@@ -14,6 +15,8 @@ export function DisputeQueueItemCard({
   isSelected,
   onSelect,
 }: DisputeQueueItemCardProps) {
+  const isPartnerDispute = Boolean(item.partnerDispute)
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "Đang xét":
@@ -23,7 +26,7 @@ export function DisputeQueueItemCard({
       case "Từ chối":
         return "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900"
       default:
-        return "bg-slate-100 text-slate-700 border-slate-200"
+        return "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
     }
   }
 
@@ -34,34 +37,40 @@ export function DisputeQueueItemCard({
       case "Rejected":
         return "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-400"
       default:
-        return "border-slate-200 bg-slate-50 text-slate-700"
+        return "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
     }
   }
 
   const count = item.evidenceCount ?? item.evidences?.length ?? 0
 
   return (
-    <div
+    <button
+      type="button"
       onClick={() => onSelect(item)}
-      className={`group relative cursor-pointer rounded-xl border p-3.5 transition-all ${
+      className={cn(
+        "group relative w-full cursor-pointer rounded-xl border p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         isSelected
           ? "border-amber-500 bg-amber-50/20 shadow-xs ring-1 ring-amber-500/30 dark:border-amber-500/80 dark:bg-amber-950/20"
-          : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
-      }`}
+          : isPartnerDispute
+            ? "border-sky-200 bg-sky-50/20 hover:border-sky-300 hover:shadow-xs dark:border-sky-900/60 dark:bg-sky-950/15 dark:hover:border-sky-800"
+            : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+      )}
     >
       {/* Top Header Row: ID + Original Report ID + Status */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-          <span>{item.id}</span>
+        <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <span className="truncate">{item.id}</span>
           {item.originalReportId && (
             <>
-              <ArrowLeft size={11} className="text-slate-400" />
-              <span className="text-[11px] text-slate-400">{item.originalReportId}</span>
+              <ArrowLeft size={11} className="shrink-0 text-slate-400" />
+              <span className="truncate text-[11px] text-slate-400">
+                {item.originalReportId}
+              </span>
             </>
           )}
         </div>
         <span
-          className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${getStatusBadge(
+          className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${getStatusBadge(
             item.status
           )}`}
         >
@@ -69,8 +78,26 @@ export function DisputeQueueItemCard({
         </span>
       </div>
 
+      {/* Submitter Type & Name */}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {isPartnerDispute ? (
+          <span className="inline-flex items-center gap-1 rounded-md border border-sky-300/80 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-800 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-200">
+            <Buildings size={11} weight="fill" aria-hidden="true" />
+            Đối tác doanh nghiệp
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+            <User size={11} weight="bold" aria-hidden="true" />
+            Người dùng
+          </span>
+        )}
+        <span className="truncate text-[11px] font-medium text-slate-600 dark:text-slate-400">
+          {item.disputedBy}
+        </span>
+      </div>
+
       {/* Target Identifier */}
-      <div className="mt-2 text-sm font-bold tracking-tight text-slate-900 group-hover:text-amber-600 dark:text-white dark:group-hover:text-amber-400">
+      <div className="mt-2 text-sm font-bold tracking-tight break-all text-slate-900 group-hover:text-amber-600 dark:text-white dark:group-hover:text-amber-400">
         {item.targetIdentifier}
       </div>
 
@@ -89,7 +116,9 @@ export function DisputeQueueItemCard({
           >
             Gốc: {item.originalDecision}
           </span>
-          <span className="text-slate-500 dark:text-slate-400">{item.disputedAt}</span>
+          <span className="text-slate-500 dark:text-slate-400">
+            {item.disputedAt}
+          </span>
         </div>
 
         {count > 0 && (
@@ -99,6 +128,6 @@ export function DisputeQueueItemCard({
           </span>
         )}
       </div>
-    </div>
+    </button>
   )
 }
