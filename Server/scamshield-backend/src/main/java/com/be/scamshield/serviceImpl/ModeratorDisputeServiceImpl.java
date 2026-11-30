@@ -207,13 +207,16 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
             if (dispute.getConfirmedIndicator() != null) {
                 ConfirmedIndicator confirmed = confirmedIndicatorRepository.findLockedById(dispute.getConfirmedIndicator().getId())
                         .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chỉ báo"));
-                if (confirmed.getStatus() != ConfirmedIndicatorStatus.ACTIVE) throw new DisputeConflictException("Chỉ báo đã được thu hồi");
-                confirmed.setStatus(ConfirmedIndicatorStatus.RETRACTED);
-                confirmed.setRetractedAt(now);
-                confirmed.setRetractionReason(request.getReason());
-                confirmedIndicatorRepository.save(confirmed);
-                log.info("Moderator {} retracted confirmed indicator ID {} via dispute {}",
-                        currentModeratorUsername, confirmed.getId(), disputeId);
+                if (confirmed.getStatus() == ConfirmedIndicatorStatus.ACTIVE) {
+                    confirmed.setStatus(ConfirmedIndicatorStatus.RETRACTED);
+                    confirmed.setRetractedAt(now);
+                    confirmed.setRetractionReason(request.getReason());
+                    confirmedIndicatorRepository.save(confirmed);
+                    log.info("Moderator {} retracted confirmed indicator ID {} via dispute {}",
+                            currentModeratorUsername, confirmed.getId(), disputeId);
+                } else if (confirmed.getStatus() != ConfirmedIndicatorStatus.RETRACTED) {
+                    throw new DisputeConflictException("Trạng thái chỉ báo không hợp lệ");
+                }
             }
         } else {
             // Uphold original verdict (reject dispute)

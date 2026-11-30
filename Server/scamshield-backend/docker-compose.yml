@@ -8,6 +8,10 @@ services:
       - "8080:8080"
     env_file:
       - .env
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://scamshield-db:5432/scamshield-db
+      SPRING_DATA_REDIS_HOST: scamshield-redis
+      SPRING_DATA_REDIS_PORT: "6379"
     depends_on:
       scamshield-db:
         condition: service_healthy

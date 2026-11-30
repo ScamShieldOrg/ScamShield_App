@@ -34,6 +34,7 @@ import com.be.scamshield.repository.ScamCategorieRepository;
 import com.be.scamshield.repository.UserRepository;
 import com.be.scamshield.repository.WhitelistEntryRepository;
 import com.be.scamshield.security.UserPrincipal;
+import com.be.scamshield.service.IConfirmedIndicatorService;
 import com.be.scamshield.external.SupabaseStorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -76,6 +77,7 @@ class PartnerSubmissionServiceImplTest {
 
     @Mock
     private ConfirmedIndicatorRepository confirmedIndicatorRepository;
+    @Mock private IConfirmedIndicatorService confirmedIndicatorService;
 
     @Mock
     private ScamCategorieRepository scamCategorieRepository;
@@ -374,6 +376,31 @@ class PartnerSubmissionServiceImplTest {
                 .isInstanceOf(PartnerSubmissionConflictException.class);
         assertThat(existingConfirmed.getStatus()).isEqualTo(ConfirmedIndicatorStatus.RETRACTED);
         verify(confirmedIndicatorRepository, never()).save(any());
+    }
+
+    @Test
+    void verifyDelegatesLegacyBrandReviewToAssociationService() {
+        when(userRepository.findById(20L)).thenReturn(Optional.of(moderatorUser));
+        var alert = PartnerOfficialAlert.builder().id(503L).partner(partnerProfile).submissionType("THREAT_INTEL")
+                .title("Reviewed intelligence").description("[Target: PHONE:0987654321]\nRelated evidence")
+                .status("PENDING").build();
+        when(partnerOfficialAlertRepository.findById(503L)).thenReturn(Optional.of(alert));
+        var indicator = Indicator.builder().id(905L).type(IndicatorType.PHONE)
+                .normalizedValue("0987654321").displayValue("0987654321").build();
+        when(indicatorRepository.findByTypeAndNormalizedValue(IndicatorType.PHONE, "0987654321"))
+                .thenReturn(Optional.of(indicator));
+        when(indicatorRepository.save(indicator)).thenReturn(indicator);
+        var legacy = ConfirmedIndicator.builder().id(805L).indicator(indicator).status(ConfirmedIndicatorStatus.ACTIVE)
+                .impersonatedPartner(PartnerProfile.builder().id(9L).build()).build();
+        when(confirmedIndicatorRepository.findByIndicatorId(905L)).thenReturn(Optional.of(legacy));
+        when(confirmedIndicatorRepository.findLockedById(805L)).thenReturn(Optional.of(legacy));
+        var request = ReviewPartnerSubmissionRequest.builder().decision(ReviewPartnerSubmissionRequest.DecisionType.VERIFY)
+                .impersonatedPartnerId(10L).publicReason("Reviewed reason").publicEvidenceSummary("Safe summary").build();
+
+        service.reviewSubmission(503L, request, moderatorPrincipal);
+
+        verify(confirmedIndicatorService).confirmAssociation(legacy, 10L, "Reviewed reason", "Safe summary", 20L);
+        assertThat(alert.getStatus()).isEqualTo("VERIFIED");
     }
 
     @Test

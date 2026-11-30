@@ -404,6 +404,36 @@ class ModeratorDisputeServiceImplTest {
     }
 
     @Test
+    void acceptsAnotherDisputeWithoutOverwritingExistingRetraction() {
+        LocalDateTime retractedAt = LocalDateTime.of(2026, 11, 20, 10, 0);
+        confirmedIndicator.setStatus(ConfirmedIndicatorStatus.RETRACTED);
+        confirmedIndicator.setRetractedAt(retractedAt);
+        confirmedIndicator.setRetractionReason("First accepted dispute reason");
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(userRepository.findByEmailOrPhoneNumber(moderator.getEmail())).thenReturn(Optional.of(moderator));
+        when(confirmedIndicatorRepository.findLockedById(50L)).thenReturn(Optional.of(confirmedIndicator));
+        when(disputeRepository.save(any(Dispute.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        var request = DisputeVerdictRequest.builder().verdict("ACCEPT").reason("Second valid dispute reason").build();
+
+        var response = service.makeDecision("41", request, moderator.getEmail());
+
+        assertThat(response.getStatus()).isEqualTo("Chấp nhận");
+        assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.APPROVED);
+        assertThat(sampleDispute.getResolutionAction()).isEqualTo("RETRACT");
+        assertThat(sampleDispute.getResolutionReason()).isEqualTo(request.getReason());
+        assertThat(sampleDispute.getResolvedByUser()).isEqualTo(moderator);
+        assertThat(sampleDispute.getResolvedAt()).isNotNull();
+        assertThat(confirmedIndicator.getStatus()).isEqualTo(ConfirmedIndicatorStatus.RETRACTED);
+        assertThat(confirmedIndicator.getRetractedAt()).isEqualTo(retractedAt);
+        assertThat(confirmedIndicator.getRetractionReason()).isEqualTo("First accepted dispute reason");
+        verify(confirmedIndicatorRepository, never()).save(any());
+        verify(disputeRepository).save(sampleDispute);
+        verify(auditLogRepository).save(argThat(a -> "DISPUTE_VERDICT".equals(a.getAction())
+                && a.getEntityId().equals(41L) && "PENDING".equals(a.getPreviousValue())
+                && "APPROVED".equals(a.getNewValue()) && a.getReason().contains(request.getReason())));
+    }
+
+    @Test
     @DisplayName("makeDecision with UPHOLD verdict rejects dispute and preserves confirmed indicator")
     void makeDecision_Uphold_Success() {
         when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));

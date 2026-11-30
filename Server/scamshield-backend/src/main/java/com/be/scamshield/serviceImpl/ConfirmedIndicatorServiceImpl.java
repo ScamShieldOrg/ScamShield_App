@@ -55,10 +55,13 @@ public class ConfirmedIndicatorServiceImpl implements IConfirmedIndicatorService
             throw new DisputeConflictException("Không thể khôi phục chỉ báo đã rút lại xác nhận");
         }
         var current = indicator.getImpersonatedPartner();
-        if (current != null && !partnerId.equals(current.getId())) {
-            throw new DisputeConflictException("Chỉ báo đã có liên kết thương hiệu; không thể thay đổi sau khi phê duyệt");
+        if (indicator.getPartnerReviewedAt() != null) {
+            if (current != null && !partnerId.equals(current.getId())) {
+                throw new DisputeConflictException("Chỉ báo đã có liên kết thương hiệu; không thể thay đổi sau khi phê duyệt");
+            }
+            return;
         }
-        if (indicator.getPartnerReviewedAt() != null) return;
+        // Legacy associations without a brand review are corrected by this first explicit review.
         apply(indicator, partnerId, reason, summary, moderatorId, "Xác nhận thương hiệu bị mạo danh và nội dung công khai");
         indicators.save(indicator);
     }

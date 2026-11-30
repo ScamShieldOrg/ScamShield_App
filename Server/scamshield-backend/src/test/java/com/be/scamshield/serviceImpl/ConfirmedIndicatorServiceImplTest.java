@@ -52,9 +52,31 @@ class ConfirmedIndicatorServiceImplTest {
 
     @Test void ordinaryApprovalCannotOverwriteEstablishedBrand() {
         indicator.setImpersonatedPartner(PartnerProfile.builder().id(9L).build());
+        indicator.setPartnerReviewedAt(indicator.getConfirmedAt());
         assertThatThrownBy(() -> service.confirmAssociation(indicator, 10L, "Reviewed reason", "Safe evidence", 1L))
                 .isInstanceOf(DisputeConflictException.class);
         verifyNoInteractions(partners, audits);
+    }
+
+    @Test void firstBrandReviewCanCorrectLegacyAssociationAndAuditsPreviousBrand() {
+        var originalConfirmedAt = indicator.getConfirmedAt();
+        indicator.setImpersonatedPartner(PartnerProfile.builder().id(9L).build());
+        when(partners.findById(10L)).thenReturn(Optional.of(PartnerProfile.builder().id(10L)
+                .verificationStatus(PartnerVerificationStatus.VERIFIED).build()));
+        when(users.findById(1L)).thenReturn(Optional.of(User.builder().id(1L).build()));
+
+        service.confirmAssociation(indicator, 10L, "Reviewed reason", "Safe evidence", 1L);
+
+        assertThat(indicator.getImpersonatedPartner().getId()).isEqualTo(10L);
+        assertThat(indicator.getConfirmedAt()).isEqualTo(originalConfirmedAt);
+        assertThat(indicator.getPartnerReviewedAt()).isEqualTo(LocalDateTime.now(clock));
+        assertThat(indicator.getPartnerReviewedBy().getId()).isEqualTo(1L);
+        assertThat(indicator.getPublicReason()).isEqualTo("Reviewed reason");
+        assertThat(indicator.getPublicEvidenceSummary()).isEqualTo("Safe evidence");
+        verify(indicators).save(indicator);
+        verify(audits).save(argThat(a -> "CONFIRM_IMPERSONATED_PARTNER".equals(a.getAction())
+                && "9".equals(a.getPreviousValue()) && "10".equals(a.getNewValue())
+                && a.getActorUser().getId().equals(1L)));
     }
 
     @Test void cannotReactivateRetractedIndicatorThroughApproval() {
