@@ -18,6 +18,7 @@ import {
   ArrowsClockwise,
   Bank,
   CalendarBlank,
+  CaretDown,
   Check,
   CircleNotch,
   Clock,
@@ -113,9 +114,168 @@ function formatDateTime(value: string) {
   return new Date(value).toLocaleString("vi-VN")
 }
 
-function EvidenceThumbnail({ item }: { item: OwnReportEvidence }) {
+function FramedSelect({
+  label,
+  value,
+  initialValue,
+  options,
+  onChange,
+  disabled,
+}: {
+  label: string
+  value: string
+  initialValue: string
+  options: Array<{ value: string; label: string }>
+  onChange: (value: string) => void
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const selectedLabel =
+    options.find((option) => option.value === value)?.label ??
+    options[0]?.label ??
+    ""
+
+  useEffect(() => {
+    if (!open) return
+    function handlePointerDown(event: MouseEvent) {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
+    }
+    document.addEventListener("mousedown", handlePointerDown)
+    document.addEventListener("keydown", handleKeyDown)
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown)
+      document.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [open])
+
+  return (
+    <div ref={containerRef} className="relative space-y-2">
+      <span className="block text-sm font-semibold">{label}</span>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`${label}: ${selectedLabel}`}
+        onClick={() => setOpen((current) => !current)}
+        className={cn(
+          fieldClass,
+          "flex cursor-pointer items-center justify-between gap-2 text-left"
+        )}
+      >
+        <span className="min-w-0 truncate">{selectedLabel}</span>
+        <CaretDown
+          size={16}
+          aria-hidden="true"
+          className={cn(
+            "shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none",
+            open && "rotate-180"
+          )}
+        />
+      </button>
+      {open && (
+        <div
+          role="listbox"
+          aria-label={label}
+          className="absolute z-30 mt-1.5 max-h-72 w-full space-y-2 overflow-y-auto rounded-xl border border-border bg-card p-2.5 shadow-lg"
+        >
+          {options.map((option) => {
+            const isSelected = option.value === value
+            const isInitial = option.value === initialValue
+            if (isInitial) {
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    onChange(option.value)
+                    setOpen(false)
+                    triggerRef.current?.focus()
+                  }}
+                  className={cn(
+                    "relative mt-1.5 flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    isSelected
+                      ? "border-[1.8px] border-sky-600 bg-sky-50 font-bold text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200"
+                      : "border-sky-600 bg-background font-semibold text-foreground hover:bg-sky-50/50 dark:border-sky-400 dark:hover:bg-sky-950/30"
+                  )}
+                >
+                  <span className="absolute -top-2.5 left-3 rounded-sm bg-card px-1.5 text-[11px] font-bold text-sky-700 dark:text-sky-300">
+                    Đã chọn
+                  </span>
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    {option.label}
+                  </span>
+                  {isSelected && (
+                    <Check
+                      size={16}
+                      weight="bold"
+                      aria-hidden="true"
+                      className="shrink-0 text-sky-700 dark:text-sky-300"
+                    />
+                  )}
+                </button>
+              )
+            }
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(option.value)
+                  setOpen(false)
+                  triggerRef.current?.focus()
+                }}
+                className={cn(
+                  "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  isSelected
+                    ? "border-[1.8px] border-sky-600 bg-sky-50 font-bold text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200"
+                    : "border-border bg-background font-medium text-foreground hover:border-ring/50 hover:bg-muted/50"
+                )}
+              >
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  {option.label}
+                </span>
+                {isSelected && (
+                  <Check
+                    size={16}
+                    weight="bold"
+                    aria-hidden="true"
+                    className="shrink-0 text-sky-700 dark:text-sky-300"
+                  />
+                )}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EvidenceThumbnail({
+  item,
+  src,
+}: {
+  item: OwnReportEvidence
+  src?: string
+}) {
   const [failed, setFailed] = useState(false)
-  const url = safeUrl(item.readUrl)
+  const url = src ?? safeUrl(item.readUrl)
   const isImage = ["JPG", "JPEG", "PNG", "IMAGE/JPEG", "IMAGE/PNG"].includes(
     item.evidenceType.toUpperCase()
   )
@@ -181,20 +341,44 @@ export function OwnReportDetailView({
   const [evidence, setEvidence] = useState<OwnReportEvidence[]>([])
   const [evidenceChanged, setEvidenceChanged] = useState(false)
   const [restores, setRestores] = useState(new Set<OwnReportEvidence>())
-  const [redactions, setRedactions] = useState(new Map<OwnReportEvidence, File>())
+  const [redactions, setRedactions] = useState(
+    new Map<OwnReportEvidence, { file: File; url: string }>()
+  )
   const [redactingEvidence, setRedactingEvidence] = useState<OwnReportEvidence | null>(null)
-  const [redactionPreview, setRedactionPreview] = useState<{ file: File; url: string } | null>(null)
-  const redactionFile = redactingEvidence && redactions.get(redactingEvidence)
+  const redactionsRef = useRef(redactions)
   useEffect(() => {
-    if (!redactionFile) return
-    const url = URL.createObjectURL(redactionFile)
-    setRedactionPreview({ file: redactionFile, url })
-    return () => URL.revokeObjectURL(url)
-  }, [redactionFile])
+    redactionsRef.current = redactions
+  }, [redactions])
+  useEffect(() => {
+    return () => {
+      redactionsRef.current.forEach(({ url }) => URL.revokeObjectURL(url))
+    }
+  }, [])
+  function setRedaction(item: OwnReportEvidence, file: File) {
+    const previous = redactions.get(item)
+    if (previous) URL.revokeObjectURL(previous.url)
+    const next = new Map(redactions)
+    next.set(item, { file, url: URL.createObjectURL(file) })
+    setRedactions(next)
+  }
+  function removeRedaction(item: OwnReportEvidence) {
+    const previous = redactions.get(item)
+    if (!previous) return
+    URL.revokeObjectURL(previous.url)
+    const next = new Map(redactions)
+    next.delete(item)
+    setRedactions(next)
+  }
+  function clearRedactions() {
+    redactions.forEach(({ url }) => URL.revokeObjectURL(url))
+    setRedactions(new Map())
+  }
+  const redactionEntry = redactingEvidence ? redactions.get(redactingEvidence) : undefined
   const attachmentUpload = useReportAttachments()
   const files = attachmentUpload.attachments.map(item => item.file)
   const confirmDialog = useRef<HTMLDialogElement>(null)
   const discardEditDialog = useRef<HTMLDialogElement>(null)
+  const saveConfirmDialog = useRef<HTMLDialogElement>(null)
   const load = useCallback(async () => {
     if (!Number.isSafeInteger(id) || id <= 0) {
       setError("Mã báo cáo không hợp lệ.")
@@ -259,7 +443,7 @@ export function OwnReportDetailView({
     setRegion(report.regionCode ?? "")
     setEvidence(report.evidences)
     setEvidenceChanged(false)
-    setRedactions(new Map())
+    clearRedactions()
     setRestores(new Set())
     setRedactingEvidence(null)
     attachmentUpload.clear()
@@ -277,19 +461,18 @@ export function OwnReportDetailView({
     }
   }
 
-  async function save(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  function validateBeforeSave() {
     if (!description.trim()) {
       toast.error("Vui lòng nhập mô tả.")
-      return
+      return false
     }
     if (attachmentUpload.editingId || redactingEvidence) {
       toast.info("Hãy xác nhận hoặc hủy phần chỉnh sửa ảnh đang mở.", { toastId: "report-evidence-editor-open" })
-      return
+      return false
     }
     if (evidence.length + files.length > 20) {
       toast.error("Tối đa 20 bằng chứng.")
-      return
+      return false
     }
     if (
       (evidenceChanged || files.length > 0 || redactions.size > 0 || restores.size > 0) &&
@@ -302,15 +485,29 @@ export function OwnReportDetailView({
       toast.error(
         "Có minh chứng không hợp lệ. Vui lòng bỏ tệp đó và tải lại ảnh JPG, PNG hoặc PDF trước khi lưu."
       )
+      return false
+    }
+    return true
+  }
+
+  function requestSave(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!validateBeforeSave()) return
+    saveConfirmDialog.current?.showModal()
+  }
+
+  async function save() {
+    if (!validateBeforeSave()) {
+      saveConfirmDialog.current?.close()
       return
     }
     setBusy(true)
     try {
       const [updatedEvidence, uploaded] = await Promise.all([
         Promise.all(evidence.map(async (item): Promise<OwnReportEvidence> => {
-          const file = redactions.get(item)
-          if (!file || restores.has(item)) return item
-          const [replacement] = await uploadOwnReportEvidence([file])
+          const entry = redactions.get(item)
+          if (!entry || restores.has(item)) return item
+          const [replacement] = await uploadOwnReportEvidence([entry.file])
           return { ...replacement, id: item.id }
         })),
         files.length ? uploadOwnReportEvidence(files) : [],
@@ -340,10 +537,14 @@ export function OwnReportDetailView({
         regionCode: region || null,
         evidences: replacement,
       })
+      saveConfirmDialog.current?.close()
       setReport(updated)
+      clearRedactions()
+      setRestores(new Set())
       setEditing(false)
       toast.success("Đã cập nhật báo cáo.")
     } catch (e) {
+      saveConfirmDialog.current?.close()
       toast.error(e instanceof Error ? e.message : "Không thể cập nhật.")
       if (e instanceof ReportActionError && e.status === 409) {
         setEditing(false)
@@ -528,7 +729,7 @@ export function OwnReportDetailView({
             <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5">
               <div className="@container min-w-0 space-y-4 sm:space-y-5">
                 {editing ? (
-                  <form onSubmit={save} className={cn(cardClass, "space-y-5")}>
+                  <form onSubmit={requestSave} className={cn(cardClass, "space-y-5")}>
                     <h2 className={sectionHeadingClass}>
                       <span className={sectionIconClass}><PencilSimple size={19} aria-hidden="true" /></span>
                       Chỉnh sửa báo cáo
@@ -551,140 +752,142 @@ export function OwnReportDetailView({
                         />
                       </label>
                       <div className="grid gap-4 font-sans sm:grid-cols-2">
-                        <label className="block space-y-2">
-                          <span className="block text-sm font-semibold">Danh mục</span>
-                          <select
-                            value={categoryId}
-                            onChange={(e) => setCategoryId(e.target.value)}
-                            className={fieldClass}
-                          >
-                            <option value="">
-                              {report.categoryId
-                                ? "Giữ danh mục hiện tại"
-                                : "Chưa phân loại"}
-                            </option>
-                            {report.categoryId &&
-                              !categories.some(
-                                (c) => c.id === report.categoryId
-                              ) && (
-                                <option value={report.categoryId}>
-                                  {report.category}
-                                </option>
-                              )}
-                            {categories.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="block space-y-2">
-                          <span className="block text-sm font-semibold">Tỉnh/thành xảy ra sự việc</span>
-                          <select
-                            value={region}
-                            onChange={(e) => setRegion(e.target.value)}
-                            className={fieldClass}
-                          >
-                            <option value="">
-                              {report.regionCode
-                                ? "Giữ tỉnh/thành hiện tại"
-                                : "Chưa cung cấp"}
-                            </option>
-                            {region &&
-                              !regions.some((r) => r.code === region) && (
-                                <option value={region}>
-                                  Khu vực hiện tại ({region})
-                                </option>
-                              )}
-                            {regions.map((r) => (
-                              <option key={r.code} value={r.code}>
-                                {r.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                        <FramedSelect
+                          label="Danh mục"
+                          value={categoryId}
+                          initialValue={report.categoryId?.toString() ?? ""}
+                          disabled={busy}
+                          onChange={setCategoryId}
+                          options={[
+                            ...(!report.categoryId
+                              ? [{ value: "", label: "Chưa phân loại" }]
+                              : []),
+                            ...(report.categoryId &&
+                            !categories.some((c) => c.id === report.categoryId)
+                              ? [
+                                  {
+                                    value: String(report.categoryId),
+                                    label: `${report.category} (hiện tại)`,
+                                  },
+                                ]
+                              : []),
+                            ...categories.map((c) => ({
+                              value: String(c.id),
+                              label: c.name,
+                            })),
+                          ]}
+                        />
+                        <FramedSelect
+                          label="Tỉnh/thành xảy ra sự việc"
+                          value={region}
+                          initialValue={report.regionCode ?? ""}
+                          disabled={busy}
+                          onChange={setRegion}
+                          options={[
+                            { value: "", label: "Chưa cung cấp" },
+                            ...(region && !regions.some((r) => r.code === region)
+                              ? [
+                                  {
+                                    value: region,
+                                    label: `Khu vực hiện tại (${region})`,
+                                  },
+                                ]
+                              : []),
+                            ...regions.map((r) => ({
+                              value: r.code,
+                              label: r.name,
+                            })),
+                          ]}
+                        />
                       </div>
                       <section className="space-y-3 border-t border-border pt-4" aria-labelledby="edit-report-attachments-title">
                         <h3 id="edit-report-attachments-title" className={sectionHeadingClass}>
                           <span className={sectionIconClass}><Paperclip size={19} aria-hidden="true" /></span>
                           Tệp minh chứng
                         </h3>
-                        {evidence.map((item, index) => (
-                          <div
-                            key={item.id ?? index}
-                            className="relative flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 transition-colors has-[a:hover]:border-primary/40 has-[a:hover]:bg-muted/50"
-                          >
-                            {safeUrl(item.readUrl) ? (
-                              <a
-                                href={safeUrl(item.readUrl)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex min-w-0 flex-[1_1_12rem] items-center gap-3 text-sm font-semibold hover:underline after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
-                              >
-                                <EvidenceThumbnail key={item.readUrl} item={item} />
-                                <span className="min-w-0 [overflow-wrap:anywhere]">
-                                  {item.fileName || `Minh chứng ${index + 1}`}
+                        {evidence.map((item, index) => {
+                          const effectiveUrl = restores.has(item)
+                            ? safeUrl(item.originalReadUrl) ?? safeUrl(item.readUrl)
+                            : redactions.get(item)?.url ?? safeUrl(item.readUrl)
+                          return (
+                            <div
+                              key={item.id ?? index}
+                              className="relative flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 transition-colors has-[a:hover]:border-primary/40 has-[a:hover]:bg-muted/50"
+                            >
+                              {effectiveUrl ? (
+                                <a
+                                  href={effectiveUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="flex min-w-0 flex-[1_1_12rem] items-center gap-3 text-sm font-semibold hover:underline after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                                >
+                                  <EvidenceThumbnail key={effectiveUrl} item={item} src={effectiveUrl} />
+                                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                                    {item.fileName || `Minh chứng ${index + 1}`}
+                                  </span>
+                                  <span className="sr-only"> (mở trong thẻ mới)</span>
+                                </a>
+                              ) : (
+                                <span className="min-w-0 flex-[1_1_8rem] text-sm font-semibold break-all">
+                                  {item.fileName || `Bằng chứng ${index + 1}`}
                                 </span>
-                                <span className="sr-only"> (mở trong thẻ mới)</span>
-                              </a>
-                            ) : (
-                              <span className="min-w-0 flex-[1_1_8rem] text-sm font-semibold break-all">
-                                {item.fileName || `Bằng chứng ${index + 1}`}
-                              </span>
-                            )}
-                            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                              {safeUrl(item.readUrl) && (
-                                <ArrowSquareOut
-                                  size={14}
-                                  className="pointer-events-none shrink-0 text-muted-foreground"
-                                  aria-hidden="true"
-                                />
                               )}
-                              <span
-                                className="rounded-md bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground"
-                                aria-label={`Định dạng tệp: ${item.evidenceType}`}
-                              >
-                                {item.evidenceType}
-                              </span>
-                              {(safeUrl(item.readUrl) || redactions.has(item)) && ["JPG", "PNG"].includes(item.evidenceType) && (
+                              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                                {effectiveUrl && (
+                                  <ArrowSquareOut
+                                    size={14}
+                                    className="pointer-events-none shrink-0 text-muted-foreground"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span
+                                  className="rounded-md bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground"
+                                  aria-label={`Định dạng tệp: ${item.evidenceType}`}
+                                >
+                                  {item.evidenceType}
+                                </span>
+                                {(safeUrl(item.readUrl) || redactions.has(item)) && ["JPG", "PNG"].includes(item.evidenceType) && (
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(redactingEvidence || attachmentUpload.editingId)}
+                                    onClick={() => setRedactingEvidence(item)}
+                                    className={cn(
+                                      buttonClass,
+                                      "relative z-10 bg-sky-700 px-3 text-xs text-white hover:bg-sky-800 dark:bg-sky-300 dark:text-sky-950 dark:hover:bg-sky-200"
+                                    )}
+                                  >
+                                    <ShieldCheck size={16} aria-hidden="true" />
+                                    {redactions.has(item) || restores.has(item) ? "Đã chỉnh sửa" : "Chỉnh sửa thêm"}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  disabled={Boolean(redactingEvidence || attachmentUpload.editingId)}
-                                  onClick={() => setRedactingEvidence(item)}
+                                  disabled={Boolean(redactingEvidence)}
+                                  onClick={() => {
+                                    setEvidence(
+                                      evidence.filter((_, i) => i !== index)
+                                    )
+                                    setEvidenceChanged(true)
+                                    removeRedaction(item)
+                                    setRestores((current) => {
+                                      if (!current.has(item)) return current
+                                      const next = new Set(current)
+                                      next.delete(item)
+                                      return next
+                                    })
+                                  }}
                                   className={cn(
-                                    buttonClass,
-                                    "relative z-10 bg-sky-700 px-3 text-xs text-white hover:bg-sky-800 dark:bg-sky-300 dark:text-sky-950 dark:hover:bg-sky-200"
+                                    dangerButton,
+                                    "relative z-10 min-h-8 px-3 py-1 text-xs"
                                   )}
                                 >
-                                  <ShieldCheck size={16} aria-hidden="true" />
-                                  {redactions.has(item) ? "Che thêm thông tin" : "Che thông tin nhạy cảm"}
+                                  Bỏ tệp
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                disabled={Boolean(redactingEvidence)}
-                                onClick={() => {
-                                  setEvidence(
-                                    evidence.filter((_, i) => i !== index)
-                                  )
-                                  setEvidenceChanged(true)
-                                  setRedactions((current) => {
-                                    const next = new Map(current)
-                                    next.delete(item)
-                                    return next
-                                  })
-                                }}
-                                className={cn(
-                                  dangerButton,
-                                  "relative z-10 min-h-8 px-3 py-1 text-xs"
-                                )}
-                              >
-                                Bỏ tệp
-                              </button>
+                              </div>
                             </div>
-                          </div>
-                        ))}
-                        {redactingEvidence && (!redactionFile || redactionPreview?.file === redactionFile) && (
+                          )
+                        })}
+                        {redactingEvidence && (
                           <EvidenceImageEditor
                             onRestoreOriginal={safeUrl(redactingEvidence.originalReadUrl) && !restores.has(redactingEvidence)
                               ? async () => {
@@ -693,13 +896,13 @@ export function OwnReportDetailView({
                               : undefined}
                             source={restores.has(redactingEvidence)
                               ? safeUrl(redactingEvidence.originalReadUrl)!
-                              : redactionFile ? redactionPreview!.url : safeUrl(redactingEvidence.readUrl)!}
+                              : redactionEntry ? redactionEntry.url : safeUrl(redactingEvidence.readUrl)!}
                             fileName={`${redactingEvidence.fileName?.replace(/\.[^.]+$/, "") || "minh-chung"}.${redactingEvidence.evidenceType === "PNG" ? "png" : "jpg"}`}
                             onApplyOriginal={restores.has(redactingEvidence) ? () => setRedactingEvidence(null) : undefined}
-                            saveLabel="Áp dụng vùng che"
+                            saveLabel="Lưu"
                             onSave={(file) => {
                               setRestores(current => new Set([...current].filter(item => item !== redactingEvidence)))
-                              setRedactions((current) => new Map(current).set(redactingEvidence, file))
+                              setRedaction(redactingEvidence, file)
                               setRedactingEvidence(null)
                             }}
                             onCancel={() => {
@@ -846,6 +1049,105 @@ export function OwnReportDetailView({
         )
       )}
       <dialog
+        ref={saveConfirmDialog}
+        aria-labelledby="save-report-confirm-title"
+        aria-describedby="save-report-confirm-description"
+        onCancel={(event) => {
+          if (busy) event.preventDefault()
+        }}
+        onClick={(event) => {
+          if (event.target === saveConfirmDialog.current && !busy) {
+            saveConfirmDialog.current.close()
+          }
+        }}
+        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border bg-card p-6 text-foreground shadow-xl backdrop:bg-black/50"
+      >
+        {(() => {
+          const changes: string[] = []
+          if (report) {
+            if (description.trim() !== (report.description ?? "").trim()) {
+              changes.push("Cập nhật mô tả hành vi")
+            }
+            if (categoryId !== (report.categoryId?.toString() ?? "")) {
+              changes.push("Thay đổi danh mục thủ đoạn")
+            }
+            if (region !== (report.regionCode ?? "")) {
+              changes.push("Thay đổi tỉnh/thành xảy ra sự việc")
+            }
+            const removedCount = Math.max(0, report.evidences.length - evidence.length)
+            if (removedCount > 0) {
+              changes.push(`Bỏ ${removedCount} tệp minh chứng`)
+            }
+            const editedCount = [...redactions.keys()].filter((item) => !restores.has(item)).length
+            if (editedCount > 0) {
+              changes.push(`Thay thế ${editedCount} ảnh đã chỉnh sửa`)
+            }
+            if (restores.size > 0) {
+              changes.push(`Khôi phục ảnh gốc cho ${restores.size} minh chứng`)
+            }
+            if (files.length > 0) {
+              changes.push(`Thêm ${files.length} tệp minh chứng mới`)
+            }
+          }
+          return (
+            <div className="space-y-4">
+              <div className="flex items-start gap-3">
+                <span className={sectionIconClass}>
+                  <Check size={19} weight="bold" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 space-y-1">
+                  <h2 id="save-report-confirm-title" className="font-heading text-lg leading-snug font-bold">
+                    Xác nhận lưu thay đổi?
+                  </h2>
+                  <p id="save-report-confirm-description" className="text-sm leading-relaxed text-muted-foreground">
+                    Nội dung và tệp minh chứng mới sẽ được cập nhật cho báo cáo này.
+                  </p>
+                </div>
+              </div>
+              <div className="rounded-xl border border-border bg-muted/35 px-3.5 py-3">
+                {changes.length > 0 ? (
+                  <ul className="space-y-1.5 text-sm text-foreground">
+                    {changes.map((label) => (
+                      <li key={label} className="flex items-center gap-2">
+                        <span className="size-1.5 shrink-0 rounded-full bg-sky-600 dark:bg-sky-300" aria-hidden="true" />
+                        <span>{label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Chưa có thay đổi nào so với bản hiện tại.
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => saveConfirmDialog.current?.close()}
+                  className={secondaryButton}
+                >
+                  Kiểm tra lại
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void save()}
+                  className={primaryButton}
+                >
+                  {busy ? (
+                    <CircleNotch size={17} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Check size={17} aria-hidden="true" />
+                  )}
+                  {busy ? "Đang lưu…" : "Xác nhận lưu"}
+                </button>
+              </div>
+            </div>
+          )
+        })()}
+      </dialog>
+      <dialog
         ref={discardEditDialog}
         role="alertdialog"
         aria-labelledby="discard-report-edit-title"
@@ -867,7 +1169,7 @@ export function OwnReportDetailView({
             onClick={() => {
               discardEditDialog.current?.close()
               attachmentUpload.clear()
-              setRedactions(new Map())
+              clearRedactions()
               setRestores(new Set())
               setRedactingEvidence(null)
               setEditing(false)
