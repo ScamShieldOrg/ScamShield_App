@@ -1,5 +1,6 @@
 "use client"
 
+import { memo } from "react"
 import { Cpu, Database } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import {
@@ -12,7 +13,7 @@ interface ScamTwoTierBarProps {
   className?: string
 }
 
-export function ScamTwoTierBar({
+export const ScamTwoTierBar = memo(function ScamTwoTierBar({
   theme = SCAM_CHECK_THEMES["shield-emerald"],
   className,
 }: ScamTwoTierBarProps) {
@@ -55,4 +56,4 @@ export function ScamTwoTierBar({
       </span>
     </div>
   )
-}
+})

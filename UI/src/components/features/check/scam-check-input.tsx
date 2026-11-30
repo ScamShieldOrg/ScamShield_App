@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import {
   ArrowCounterClockwise,
@@ -115,19 +115,27 @@ export function ScamCheckInput({
   } | null>(null)
 
   const content = drafts[activeTab] ?? ""
+  const deferredContent = useDeferredValue(content)
   const trimmedContent = content.trim()
   const tabMeta = CHECK_TAB_META[activeTab]
   const ActiveIcon = TAB_ICONS[activeTab]
+  const lastHeightRef = useRef<number>(0)
 
-  // Auto-resize textarea cleanly like Claude Web (compact dock: 42-140px, hero: 72-220px)
+  // Auto-resize textarea cleanly inside rAF to avoid forced synchronous layout per keystroke
   useEffect(() => {
-    const el = textareaRef.current
-    if (!el) return
-    el.style.height = "auto"
-    const minHeight = compact ? 42 : 72
-    const maxHeight = compact ? 140 : 220
-    const nextHeight = Math.min(maxHeight, Math.max(minHeight, el.scrollHeight))
-    el.style.height = `${nextHeight}px`
+    const rafId = window.requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (!el) return
+      const minHeight = compact ? 42 : 72
+      const maxHeight = compact ? 140 : 220
+      el.style.height = "auto"
+      const nextHeight = Math.min(maxHeight, Math.max(minHeight, el.scrollHeight))
+      if (nextHeight !== lastHeightRef.current) {
+        lastHeightRef.current = nextHeight
+      }
+      el.style.height = `${nextHeight}px`
+    })
+    return () => window.cancelAnimationFrame(rafId)
   }, [content, activeTab, compact])
 
   // Auto-expire Undo bar
@@ -170,8 +178,8 @@ export function ScamCheckInput({
   }, [focusSignal])
 
   const entities = useMemo(
-    () => (activeTab === "TEXT" ? countMessageEntities(content) : null),
-    [activeTab, content]
+    () => (activeTab === "TEXT" ? countMessageEntities(deferredContent) : null),
+    [activeTab, deferredContent]
   )
 
   const inlineFormatError = useMemo(

@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
@@ -24,6 +25,7 @@ import java.util.Optional;
 @Slf4j
 public class ScamCheckQuotaService {
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final String KEY_SEPARATOR = "|";
     private final IQuotaCounterService counters;
     private final QuotaPolicyRepository policies;
     private final Clock applicationClock;
@@ -38,8 +40,12 @@ public class ScamCheckQuotaService {
             throw exhausted();
         }
         ZonedDateTime now = ZonedDateTime.now(applicationClock.withZone(VIETNAM));
+        String date = now.toLocalDate().toString();
         String key = "quota:" + (user == null ? "guest:" + guest.getId() : "user:" + user.getId())
-                + ":" + now.toLocalDate();
+                + ":" + date;
+        String ipKey = (user == null && guest != null && StringUtils.hasText(guest.getIpHash()))
+                ? "quota:guest:ip:" + guest.getIpHash() + ":" + date
+                : null;
         Duration ttl = Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay(VIETNAM));
         long used;
         try {
@@ -52,15 +58,39 @@ public class ScamCheckQuotaService {
         }
         if (used > limit) {
             log.warn("Scam check quota exhausted: ownerType={}, limit={}", user == null ? "GUEST" : "USER", limit);
-            release(key);
+            releaseSingleKey(key);
             throw exhausted();
+        }
+        if (ipKey != null) {
+            long ipUsed;
+            try {
+                ipUsed = counters.incrementAndGet(ipKey, ttl);
+            } catch (RuntimeException ex) {
+                releaseSingleKey(key);
+                log.error("Unable to reserve a guest IP quota slot", ex);
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Chưa thể kiểm tra hạn mức. Vui lòng thử lại sau.");
+            }
+            if (ipUsed > limit) {
+                log.warn("Guest IP scam-check quota exhausted: ipKey={}, used={}, limit={}", ipKey, ipUsed, limit);
+                releaseSingleKey(ipKey);
+                releaseSingleKey(key);
+                throw exhausted();
+            }
+            log.info("Scam check quota reserved: ownerType=GUEST, sessionUsed={}, ipUsed={}, limit={}", used, ipUsed, limit);
+            return key + KEY_SEPARATOR + ipKey;
         }
         log.info("Scam check quota reserved: ownerType={}, used={}, limit={}", user == null ? "GUEST" : "USER", used, limit);
         return key;
     }
 
-    public void releaseReservation(String key) {
-        release(key);
+    public void releaseReservation(String reservation) {
+        if (!StringUtils.hasText(reservation)) return;
+        for (String key : reservation.split("\\|")) {
+            if (StringUtils.hasText(key)) {
+                releaseSingleKey(key);
+            }
+        }
     }
 
     public UserScamCheckQuotaResponse getUserQuota(User user) {
@@ -94,7 +124,7 @@ public class ScamCheckQuotaService {
         return policy.map(QuotaPolicy::getMaxChecksPerDay).orElse(user == null ? 5 : registeredDailyLimit);
     }
 
-    private void release(String key) {
+    private void releaseSingleKey(String key) {
         try {
             counters.decrement(key);
         } catch (RuntimeException ex) {

@@ -1,31 +1,70 @@
 "use client"
 
-import { useCallback, useRef, type RefObject } from "react"
+import { useCallback, useEffect, useRef, type RefObject } from "react"
 import { cn } from "@/lib/utils"
 import type { ScamCheckThemeConfig } from "@/components/features/check/scam-check-theme"
 
-const CHROME_GRAIN_DATA_URI =
-  "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")"
+const CHROME_ORB_HALF = 180
 
 export function useChromePointerGlow() {
   const glowLayerRef = useRef<HTMLDivElement>(null)
+  const rectRef = useRef<DOMRect | null>(null)
+  const rafRef = useRef<number | null>(null)
+  const pendingCoordsRef = useRef<{ x: number; y: number } | null>(null)
+
+  useEffect(() => {
+    const invalidate = () => {
+      rectRef.current = null
+    }
+    window.addEventListener("scroll", invalidate, { passive: true })
+    window.addEventListener("resize", invalidate, { passive: true })
+    return () => {
+      window.removeEventListener("scroll", invalidate)
+      window.removeEventListener("resize", invalidate)
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current)
+      }
+    }
+  }, [])
 
   const handlePointerMove = useCallback(
     (event: React.PointerEvent<HTMLElement>) => {
       if (event.pointerType !== "mouse") return
-      const layer = glowLayerRef.current
-      if (!layer) return
-      const rect = event.currentTarget.getBoundingClientRect()
-      const x = event.clientX - rect.left
-      const y = event.clientY - rect.top
-      layer.style.setProperty("--chrome-x", `${x}px`)
-      layer.style.setProperty("--chrome-y", `${y}px`)
-      layer.style.opacity = "1"
+      const rect = rectRef.current ?? event.currentTarget.getBoundingClientRect()
+      rectRef.current = rect
+      pendingCoordsRef.current = {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
+      }
+      if (rafRef.current === null) {
+        rafRef.current = window.requestAnimationFrame(() => {
+          rafRef.current = null
+          const layer = glowLayerRef.current
+          const coords = pendingCoordsRef.current
+          if (!layer || !coords) return
+          const orb = layer.firstElementChild as HTMLElement | null
+          if (orb) {
+            orb.style.transform = `translate3d(${coords.x - CHROME_ORB_HALF}px, ${coords.y - CHROME_ORB_HALF}px, 0)`
+          }
+          const edgeEl = layer.children[1] as HTMLElement | undefined
+          if (edgeEl) {
+            const axis = edgeEl.dataset.edgeAxis
+            edgeEl.style.transform =
+              axis === "y"
+                ? `translate3d(0, ${coords.y - CHROME_ORB_HALF}px, 0)`
+                : `translate3d(${coords.x - CHROME_ORB_HALF}px, 0, 0)`
+          }
+          if (layer.style.opacity !== "1") {
+            layer.style.opacity = "1"
+          }
+        })
+      }
     },
     []
   )
 
   const handlePointerLeave = useCallback(() => {
+    rectRef.current = null
     const layer = glowLayerRef.current
     if (layer) {
       layer.style.opacity = "0"
@@ -51,35 +90,45 @@ export function ChromeAmbientOverlay({
   theme,
   edge = "none",
 }: ChromeAmbientOverlayProps) {
+  const isVerticalEdge = edge === "left" || edge === "right"
+
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 overflow-hidden"
+      className="pointer-events-none absolute inset-0 overflow-hidden [contain:layout_style_paint]"
     >
-      {/* Subtle tactile matte grain so Light Mode chrome never looks flat */}
-      <div
-        style={{ backgroundImage: CHROME_GRAIN_DATA_URI }}
-        className="absolute inset-0 opacity-[0.028] mix-blend-multiply dark:opacity-[0.04] dark:mix-blend-screen"
-      />
-
-      {/* Subtle micro dot-grid texture */}
+      {/* Subtle static micro dot-grid texture */}
       <div className="absolute inset-0 opacity-[0.35] [background-image:radial-gradient(rgba(15,23,42,0.14)_1px,transparent_1px)] [background-size:18px_18px] dark:opacity-[0.18] dark:[background-image:radial-gradient(rgba(255,255,255,0.18)_1px,transparent_1px)]" />
 
-      {/* Pointer-tracking ambient wash + optional hairline edge glow (zero re-renders) */}
+      {/* GPU-only pointer-tracking ambient orb + optional specular hairline (translate3d, zero repaint) */}
       <div
         ref={glowLayerRef}
         style={{ opacity: 0 }}
         className="absolute inset-0 transition-opacity duration-300 motion-reduce:hidden"
       >
-        <div className={cn("absolute inset-0", theme.chromeGlow)} />
+        <div
+          style={{
+            transform: "translate3d(-9999px, -9999px, 0)",
+            willChange: "transform",
+          }}
+          className={cn(
+            "absolute top-0 left-0 size-[360px] rounded-full",
+            theme.chromeGlow
+          )}
+        />
         {edge !== "none" && (
           <div
+            data-edge-axis={isVerticalEdge ? "y" : "x"}
+            style={{
+              transform: "translate3d(-9999px, -9999px, 0)",
+              willChange: "transform",
+            }}
             className={cn(
               "absolute",
-              edge === "top" && "inset-x-0 top-0 h-[1.5px]",
-              edge === "bottom" && "inset-x-0 bottom-0 h-[1.5px]",
-              edge === "right" && "inset-y-0 right-0 w-[1.5px]",
-              edge === "left" && "inset-y-0 left-0 w-[1.5px]",
+              edge === "top" && "top-0 left-0 h-[1.5px] w-[360px]",
+              edge === "bottom" && "bottom-0 left-0 h-[1.5px] w-[360px]",
+              edge === "right" && "top-0 right-0 h-[360px] w-[1.5px]",
+              edge === "left" && "top-0 left-0 h-[360px] w-[1.5px]",
               theme.chromeEdgeGlow
             )}
           />

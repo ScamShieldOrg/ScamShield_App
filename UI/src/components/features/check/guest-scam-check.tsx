@@ -1,7 +1,14 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { AnimatePresence, MotionConfig, motion } from "motion/react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "motion/react"
 import { LockSimple } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { useScamCheckTheme } from "./scam-check-theme"
@@ -53,6 +60,7 @@ export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
   const {
     phase,
     quota,
+    quotaLoading,
     result,
     error,
     quotaError,
@@ -64,15 +72,17 @@ export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
     clearResult,
   } = useGuestScamCheck(inputType)
 
-  const busy = phase !== "idle" && phase !== "initializing"
-  const quotaLoading = phase === "initializing" || phase === "quota"
+  const busy = phase === "scanning" || phase === "updating"
   const exhausted = quota?.remaining === 0 && !quotaError
 
-  const handleDraftChange = (type: CheckType, value: string) => {
+  const handleDraftChange = useCallback((type: CheckType, value: string) => {
     setDrafts((previous) => ({ ...previous, [type]: value }))
-  }
+  }, [])
 
-  const draftMap: Record<CheckType, string> = { ...EMPTY_DRAFTS, ...drafts }
+  const draftMap = useMemo<Record<CheckType, string>>(
+    () => ({ ...EMPTY_DRAFTS, ...drafts }),
+    [drafts]
+  )
 
   const handleAnalyze = async (content: string, type: CheckType) => {
     setActiveTab(type)
@@ -262,48 +272,50 @@ export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
             )}
 
             {/* Composer: Centered when idle, smoothly slides down into Sticky Dock when active */}
-            <motion.div
-              layout="position"
-              transition={{ type: "spring", stiffness: 360, damping: 32 }}
-              className={cn(
-                "space-y-3",
-                hasActiveView && "sticky bottom-4 z-30 mt-auto pt-2"
-              )}
-            >
-              <ScamQuotaStrip mode="guest" quota={quota} error={quotaError} />
+            <LayoutGroup id="guest-composer-dock">
+              <motion.div
+                layout="position"
+                transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                className={cn(
+                  "space-y-3",
+                  hasActiveView && "sticky bottom-4 z-30 mt-auto pt-2"
+                )}
+              >
+                <ScamQuotaStrip mode="guest" quota={quota} error={quotaError} />
 
-              <ScamCheckInput
-                activeTab={activeTab}
-                onTabChange={setActiveTab}
-                drafts={draftMap}
-                onDraftChange={handleDraftChange}
-                onAnalyze={handleAnalyze}
-                isLoading={busy}
-                quotaExhausted={exhausted}
-                focusSignal={focusSignal}
-                quota={quota}
-                quotaLoading={quotaLoading}
-                quotaError={quotaError}
-                onRefreshQuota={() => void refreshQuota()}
-                showStarterChips={!hasActiveView}
-                compact={hasActiveView}
-                theme={theme}
-              />
+                <ScamCheckInput
+                  activeTab={activeTab}
+                  onTabChange={setActiveTab}
+                  drafts={draftMap}
+                  onDraftChange={handleDraftChange}
+                  onAnalyze={handleAnalyze}
+                  isLoading={busy}
+                  quotaExhausted={exhausted}
+                  focusSignal={focusSignal}
+                  quota={quota}
+                  quotaLoading={quotaLoading}
+                  quotaError={quotaError}
+                  onRefreshQuota={() => void refreshQuota()}
+                  showStarterChips={!hasActiveView}
+                  compact={hasActiveView}
+                  theme={theme}
+                />
 
-              {!hasActiveView && !quotaError && (
-                <p className="flex items-center justify-center gap-2 pt-0.5 text-center text-xs text-muted-foreground">
-                  <LockSimple
-                    aria-hidden="true"
-                    size={13}
-                    weight="bold"
-                    className="shrink-0"
-                  />
-                  <span>
-                    Không cần đăng nhập · Tự nhận diện loại nội dung khi dán
-                  </span>
-                </p>
-              )}
-            </motion.div>
+                {!hasActiveView && !quotaError && (
+                  <p className="flex items-center justify-center gap-2 pt-0.5 text-center text-xs text-muted-foreground">
+                    <LockSimple
+                      aria-hidden="true"
+                      size={13}
+                      weight="bold"
+                      className="shrink-0"
+                    />
+                    <span>
+                      Không cần đăng nhập · Tự nhận diện loại nội dung khi dán
+                    </span>
+                  </p>
+                )}
+              </motion.div>
+            </LayoutGroup>
 
             {/* Slim 2-Tier Protection Bar (Idle Only) */}
             {!hasActiveView && (

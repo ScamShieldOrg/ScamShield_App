@@ -18,7 +18,9 @@ import type {
   GuestInputType,
 } from "../types/guest-check.types"
 
-type Phase = "initializing" | "idle" | "quota" | "scanning" | "updating"
+type Phase = "initializing" | "idle" | "scanning" | "updating"
+
+const VISIBILITY_REFRESH_COOLDOWN_MS = 60_000
 
 type ResultMap = Partial<Record<GuestInputType, GuestCheckResult | null>>
 type ErrorMap = Partial<Record<GuestInputType, string | null>>
@@ -59,6 +61,7 @@ function errorMessage(error: unknown): string {
 export function useGuestScamCheck(inputType: GuestInputType) {
   const [phase, setPhase] = useState<Phase>("initializing")
   const [quota, setQuota] = useState<GuestQuota | null>(null)
+  const [quotaRefreshing, setQuotaRefreshing] = useState(false)
   const [results, setResults] = useState<ResultMap>({})
   const [errors, setErrors] = useState<ErrorMap>({})
   const [elapsedByType, setElapsedByType] = useState<ElapsedMap>({})
@@ -76,7 +79,17 @@ export function useGuestScamCheck(inputType: GuestInputType) {
   const lastSubmittedContent = submittedByType[resultType] ?? ""
 
   const locked = useRef(false)
+  const quotaRefreshLocked = useRef(false)
   const token = useRef<string | null>(null)
+  const lastQuotaFetchedAt = useRef(0)
+  const quotaRef = useRef<GuestQuota | null>(null)
+
+  const updateQuota = useCallback((next: GuestQuota) => {
+    quotaRef.current = next
+    lastQuotaFetchedAt.current = Date.now()
+    setQuota(next)
+    setQuotaError(null)
+  }, [])
 
   const writeResult = useCallback(
     (type: GuestInputType, value: GuestCheckResult | null) => {
@@ -93,21 +106,34 @@ export function useGuestScamCheck(inputType: GuestInputType) {
   )
 
   const refreshQuota = useCallback(async () => {
-    if (locked.current) return
-    locked.current = true
-    setPhase("quota")
+    if (locked.current || quotaRefreshLocked.current) return
+    quotaRefreshLocked.current = true
+    setQuotaRefreshing(true)
     try {
-      const session = await restoreGuestSession()
-      token.current = session.sessionToken
-      setQuota(await getGuestQuota(session.sessionToken))
-      setQuotaError(null)
+      let activeToken = token.current
+      if (!activeToken) {
+        const session = await restoreGuestSession()
+        activeToken = session.sessionToken
+        token.current = activeToken
+      }
+      try {
+        updateQuota(await getGuestQuota(activeToken))
+      } catch (err) {
+        if (isAxiosError(err) && err.response?.status === 401) {
+          const session = await restoreGuestSession()
+          token.current = session.sessionToken
+          updateQuota(await getGuestQuota(session.sessionToken))
+        } else {
+          throw err
+        }
+      }
     } catch (err) {
       setQuotaError(errorMessage(err))
     } finally {
-      locked.current = false
-      setPhase("idle")
+      quotaRefreshLocked.current = false
+      setQuotaRefreshing(false)
     }
-  }, [])
+  }, [updateQuota])
 
   useEffect(() => {
     let active = true
@@ -118,8 +144,7 @@ export function useGuestScamCheck(inputType: GuestInputType) {
         const initialQuota = await getGuestQuota(session.sessionToken)
         if (active) {
           token.current = session.sessionToken
-          setQuota(initialQuota)
-          setQuotaError(null)
+          updateQuota(initialQuota)
         }
       } catch (err) {
         if (active) setQuotaError(errorMessage(err))
@@ -134,12 +159,26 @@ export function useGuestScamCheck(inputType: GuestInputType) {
     return () => {
       active = false
     }
-  }, [])
+  }, [updateQuota])
 
   useEffect(() => {
-    const onFocus = () => void refreshQuota()
-    window.addEventListener("focus", onFocus)
-    return () => window.removeEventListener("focus", onFocus)
+    const onVisibilityChange = () => {
+      if (document.hidden || locked.current || quotaRefreshLocked.current) return
+      const currentTime = Date.now()
+      const resetsAtMs = quotaRef.current?.resetsAt
+        ? Date.parse(quotaRef.current.resetsAt)
+        : Number.NaN
+      const crossedReset =
+        Number.isFinite(resetsAtMs) && currentTime >= resetsAtMs
+      const stale =
+        currentTime - lastQuotaFetchedAt.current >= VISIBILITY_REFRESH_COOLDOWN_MS
+      if (crossedReset || stale) {
+        void refreshQuota()
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange)
   }, [refreshQuota])
 
   const submit = async (request: GuestCheckRequest) => {
@@ -156,14 +195,17 @@ export function useGuestScamCheck(inputType: GuestInputType) {
     if (validationError) return
     locked.current = true
     writeResult(submittedType, null)
-    setPhase("quota")
+    setPhase("scanning")
     let attemptedScan = false
     try {
-      const session = await restoreGuestSession()
-      token.current = session.sessionToken
-      const currentQuota = await getGuestQuota(session.sessionToken)
-      setQuota(currentQuota)
-      setQuotaError(null)
+      let activeToken = token.current
+      if (!activeToken) {
+        const session = await restoreGuestSession()
+        activeToken = session.sessionToken
+        token.current = activeToken
+      }
+      const currentQuota = await getGuestQuota(activeToken)
+      updateQuota(currentQuota)
       if (currentQuota.remaining <= 0) {
         writeError(
           submittedType,
@@ -171,10 +213,9 @@ export function useGuestScamCheck(inputType: GuestInputType) {
         )
         return
       }
-      setPhase("scanning")
       attemptedScan = true
       const startedAt = now()
-      const scanResult = await submitGuestCheck(session.sessionToken, payload)
+      const scanResult = await submitGuestCheck(activeToken, payload)
       const durationMs = now() - startedAt
       setElapsedByType((previous) => ({
         ...previous,
@@ -202,8 +243,7 @@ export function useGuestScamCheck(inputType: GuestInputType) {
       if (attemptedScan && token.current) {
         setPhase("updating")
         try {
-          setQuota(await getGuestQuota(token.current))
-          setQuotaError(null)
+          updateQuota(await getGuestQuota(token.current))
         } catch {
           setQuotaError(
             "Chưa cập nhật được lượt còn lại. Vui lòng thử làm mới lại."
@@ -223,6 +263,7 @@ export function useGuestScamCheck(inputType: GuestInputType) {
   return {
     phase,
     quota,
+    quotaLoading: phase === "initializing" || quotaRefreshing,
     result,
     error,
     quotaError,
