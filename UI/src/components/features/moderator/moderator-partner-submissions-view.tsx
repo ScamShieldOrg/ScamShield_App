@@ -1,7 +1,5 @@
 "use client"
 
-import { IncidentPublicationFields } from "@/components/features/moderator/incident-publication-fields"
-import type { IncidentPublication } from "@/features/partner/types/partner-incident.types"
 import { ModeratorDashboard } from "@/components/features/moderator/moderator-dashboard"
 
 import { useState, useCallback } from "react"
@@ -28,10 +26,6 @@ import {
 import { cn } from "@/lib/utils"
 
 export function ModeratorPartnerSubmissionsView() {
-  const [publication, setPublication] = useState<IncidentPublication>({
-    publicReason: "",
-    publicEvidenceSummary: "",
-  })
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [currentTab, setCurrentTab] = useState("ALL")
   const [searchQuery, setSearchQuery] = useState("")
@@ -85,18 +79,9 @@ export function ModeratorPartnerSubmissionsView() {
   // Handle Verify Decision
   async function handleVerify() {
     if (!selectedId) return
-    if (
-      publication.impersonatedPartnerId &&
-      (!publication.publicReason.trim() ||
-        !publication.publicEvidenceSummary.trim())
-    ) {
-      toast.warning("Nhập lý do công khai và tóm tắt bằng chứng an toàn.")
-      return
-    }
     setIsSubmittingDecision(true)
     try {
       await submitModeratorPartnerDecision(selectedId, {
-        ...publication,
         decision: "VERIFY",
         reason:
           "Xác nhận đúng là mối đe dọa / chiến dịch mạo danh thương hiệu.",
@@ -285,10 +270,6 @@ export function ModeratorPartnerSubmissionsView() {
                     key={item.id}
                     onClick={() => {
                       setSelectedId(item.id)
-                      setPublication({
-                        publicReason: "",
-                        publicEvidenceSummary: "",
-                      })
                     }}
                     className={cn(
                       "cursor-pointer rounded-xl border p-4 text-left transition-all",
@@ -523,14 +504,6 @@ export function ModeratorPartnerSubmissionsView() {
               </div>
 
               {/* Verdict Actions */}
-              {selectedDetail.status === "PENDING" && (
-                <IncidentPublicationFields
-                  suggestionContext={{ partnerSubmissionId: selectedDetail.id }}
-                  value={publication}
-                  onChange={setPublication}
-                  disabled={isSubmittingDecision}
-                />
-              )}
               {selectedDetail.status === "PENDING" ? (
                 <div className="flex flex-col items-center justify-end gap-3 border-t border-slate-100 pt-4 sm:flex-row dark:border-slate-800">
                   <button
