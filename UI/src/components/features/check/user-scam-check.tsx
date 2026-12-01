@@ -195,7 +195,10 @@ export function UserScamCheck() {
                     exit={{ opacity: 0, y: -12 }}
                     transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                   >
-                    <ScamHeroHeader theme={theme} />
+                    <ScamHeroHeader
+                      theme={theme}
+                      infoText="Tự nhận diện Tin nhắn / URL / SĐT / Tài khoản khi dán · Lịch sử kiểm tra được lưu tự động"
+                    />
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -233,7 +236,6 @@ export function UserScamCheck() {
                   quotaError={quotaError}
                   onRefreshQuota={() => void refreshQuota()}
                   hasActiveView={hasActiveView}
-                  hintText="Tự nhận diện Tin nhắn / URL / SĐT / Tài khoản khi dán · Lịch sử kiểm tra được lưu tự động"
                   theme={theme}
                 />
               </motion.div>

@@ -2,7 +2,6 @@
 
 import type { RefObject } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { LockSimple } from "@phosphor-icons/react"
 import type {
   CheckScanResponse,
   CheckType,
@@ -163,7 +162,6 @@ export interface ScamCheckComposerBlockProps {
   quotaError: string | null
   onRefreshQuota: () => void
   hasActiveView: boolean
-  hintText: string
   theme: ScamCheckThemeConfig
 }
 
@@ -182,7 +180,6 @@ export function ScamCheckComposerBlock({
   quotaError,
   onRefreshQuota,
   hasActiveView,
-  hintText,
   theme,
 }: ScamCheckComposerBlockProps) {
   return (
@@ -206,18 +203,6 @@ export function ScamCheckComposerBlock({
         compact={hasActiveView}
         theme={theme}
       />
-
-      {!hasActiveView && !quotaError && (
-        <p className="flex items-center justify-center gap-2 pt-0.5 text-center text-xs text-muted-foreground">
-          <LockSimple
-            aria-hidden="true"
-            size={13}
-            weight="bold"
-            className="shrink-0"
-          />
-          <span>{hintText}</span>
-        </p>
-      )}
     </>
   )
 }

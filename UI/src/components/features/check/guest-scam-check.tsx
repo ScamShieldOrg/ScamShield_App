@@ -181,7 +181,10 @@ export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
                   exit={{ opacity: 0, y: -12 }}
                   transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                 >
-                  <ScamHeroHeader theme={theme} />
+                  <ScamHeroHeader
+                    theme={theme}
+                    infoText="Không cần đăng nhập · Tự nhận diện loại nội dung khi dán"
+                  />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -224,7 +227,6 @@ export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
                   quotaError={quotaError}
                   onRefreshQuota={() => void refreshQuota()}
                   hasActiveView={hasActiveView}
-                  hintText="Không cần đăng nhập · Tự nhận diện loại nội dung khi dán"
                   theme={theme}
                 />
               </motion.div>
