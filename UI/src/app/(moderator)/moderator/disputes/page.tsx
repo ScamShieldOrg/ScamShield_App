@@ -32,10 +32,7 @@ function findMatchingDisputeId(
   return match ? match.id : null
 }
 
-function ModeratorDisputesWorkspace() {
-  const searchParams = useSearchParams()
-  const requestedId = searchParams.get("id")?.trim() ?? ""
-
+function ModeratorDisputesWorkspace({ requestedId }: { requestedId: string }) {
   const [items, setItems] = useState<ModeratorDisputeItem[]>([])
   const [selectedId, setSelectedId] = useState<string>(requestedId)
   const [selectedDetail, setSelectedDetail] = useState<ModeratorDisputeItem | null>(null)
@@ -47,12 +44,6 @@ function ModeratorDisputesWorkspace() {
   const [hasPrevious, setHasPrevious] = useState<boolean>(false)
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0)
-
-  useEffect(() => {
-    if (requestedId) {
-      setSelectedId(requestedId)
-    }
-  }, [requestedId])
 
   // Fetch disputes queue & server pending count with pagination
   useEffect(() => {
@@ -102,18 +93,7 @@ function ModeratorDisputesWorkspace() {
 
   // Fetch detailed dispute information whenever selectedId changes
   useEffect(() => {
-    if (!selectedId) {
-      setSelectedDetail(null)
-      return
-    }
-
-    const currentItem =
-      items.find(
-        (i) =>
-          i.id === selectedId ||
-          (i.rawId != null && String(i.rawId) === selectedId)
-      ) || null
-    setSelectedDetail(currentItem)
+    if (!selectedId) return
 
     let isCancelled = false
     getModeratorDisputeById(selectedId)
@@ -132,7 +112,19 @@ function ModeratorDisputesWorkspace() {
     return () => {
       isCancelled = true
     }
-  }, [selectedId, items])
+  }, [selectedId])
+
+  const displayedDetail = !selectedId
+    ? null
+    : selectedDetail &&
+        (selectedDetail.id === selectedId ||
+          (selectedDetail.rawId != null && String(selectedDetail.rawId) === selectedId))
+      ? selectedDetail
+      : (items.find(
+          (i) =>
+            i.id === selectedId ||
+            (i.rawId != null && String(i.rawId) === selectedId)
+        ) ?? null)
 
   // Handle verdict submit
   const handleVerdictSubmitted = async (payload: DisputeVerdictPayload) => {
@@ -222,7 +214,7 @@ function ModeratorDisputesWorkspace() {
       {/* Right Column: Dispute Workspace Detail */}
       <section className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950">
         {!selectedId ? <ModeratorDashboard /> : <DisputeDetailView
-          item={selectedDetail}
+          item={displayedDetail}
           onVerdictSubmitted={handleVerdictSubmitted}
         />}
       </section>
@@ -230,10 +222,16 @@ function ModeratorDisputesWorkspace() {
   )
 }
 
+function ModeratorDisputesWithParams() {
+  const searchParams = useSearchParams()
+  const requestedId = searchParams.get("id")?.trim() ?? ""
+  return <ModeratorDisputesWorkspace key={requestedId} requestedId={requestedId} />
+}
+
 export default function ModeratorDisputesPage() {
   return (
     <Suspense fallback={<div className="flex-1 bg-slate-50 dark:bg-slate-950" />}>
-      <ModeratorDisputesWorkspace />
+      <ModeratorDisputesWithParams />
     </Suspense>
   )
 }
