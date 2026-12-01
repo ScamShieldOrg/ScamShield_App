@@ -6,6 +6,7 @@ import {
   normalizeScamCheckRequest,
   validateScamCheck,
 } from "../utils/check-validation"
+import { findGuestQuickDemo } from "../utils/guest-quick-demo"
 import {
   getGuestQuota,
   restoreGuestSession,
@@ -193,6 +194,16 @@ export function useGuestScamCheck(inputType: GuestInputType) {
     const validationError = validateScamCheck(payload)
     writeError(submittedType, validationError)
     if (validationError) return
+    const demoResult = findGuestQuickDemo(submittedType, payload.content)
+    if (demoResult) {
+      const startedAt = now()
+      setElapsedByType((previous) => ({
+        ...previous,
+        [submittedType]: Math.max(1, Math.round(now() - startedAt)),
+      }))
+      writeResult(submittedType, demoResult)
+      return
+    }
     locked.current = true
     writeResult(submittedType, null)
     setPhase("scanning")

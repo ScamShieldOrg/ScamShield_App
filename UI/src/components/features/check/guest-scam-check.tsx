@@ -24,6 +24,7 @@ import { ScamActionBar } from "./scam-action-bar"
 import { ScamTwoTierBar } from "./scam-two-tier-bar"
 import { useGuestScamCheck } from "@/features/check/hooks/use-guest-scam-check"
 import { mapBackendDtoToScanResponse } from "@/features/check/services/check.service"
+import { isGuestQuickDemo } from "@/features/check/utils/guest-quick-demo"
 import type {
   CheckScanResponse,
   CheckType,
@@ -118,6 +119,7 @@ export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
     resultInputType === "MESSAGE" ? null : lastSubmittedContent || null
 
   const activeDraft = (draftMap[activeTab] ?? "").trim()
+  const isDemoDraft = isGuestQuickDemo(inputType, activeDraft)
   const isResultStale = Boolean(
     mappedResult &&
       toGuestInputType(activeTab) === resultInputType &&
@@ -291,7 +293,7 @@ export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
                   onDraftChange={handleDraftChange}
                   onAnalyze={handleAnalyze}
                   isLoading={busy}
-                  quotaExhausted={exhausted}
+                  quotaExhausted={exhausted && !isDemoDraft}
                   focusSignal={focusSignal}
                   quota={quota}
                   quotaLoading={quotaLoading}
