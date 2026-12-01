@@ -28,6 +28,7 @@ import com.be.scamshield.repository.PartnerProfileRepository;
 import com.be.scamshield.repository.UserRepository;
 import com.be.scamshield.repository.WhitelistEntryRepository;
 import com.be.scamshield.service.AdminPartnerRegistrationService;
+import com.be.scamshield.service.PartnerDomainVerificationService;
 import com.be.scamshield.service.PartnerPasswordSetupService;
 import com.be.scamshield.service.PartnerEmailService;
 import java.time.Clock;
@@ -61,6 +62,7 @@ public class AdminPartnerRegistrationServiceImpl implements AdminPartnerRegistra
     private final PartnerPasswordSetupService passwordSetupService;
     private final PartnerEmailService emailService;
     private final PartnerDocumentStorageService documentStorage;
+    private final PartnerDomainVerificationService domainVerification;
 
     @Override
     public PaginatedResponse<AdminPartnerRegistrationItemResponse> list(String search,
@@ -227,6 +229,6 @@ public class AdminPartnerRegistrationServiceImpl implements AdminPartnerRegistra
                 profile.getVerificationStatus(), profile.getCreatedAt(), profile.getVerifiedAt(),
                 profile.getVerifiedByUser() == null ? null : profile.getVerifiedByUser().getFullName(), reason,
                 profile.getPasswordLinkEmailStatus(), profile.getPasswordSetupCompletedAt(),
-                verification, profile.getDocumentVerificationStatus(), documentGroups);
+                verification, profile.getDocumentVerificationStatus(), documentGroups, domainVerification.evidence(profile.getId()));
     }
 }

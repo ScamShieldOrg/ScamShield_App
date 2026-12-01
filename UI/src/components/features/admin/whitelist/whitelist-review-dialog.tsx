@@ -26,6 +26,7 @@ import {
 } from "@/features/admin/services/admin-partner-registrations"
 import { WhitelistStatusBadge } from "./whitelist-status-badge"
 import { BusinessVerificationPanel } from "./business-verification-panel"
+import { DomainVerificationEvidence } from "./domain-verification-evidence"
 
 const documentLabels: Record<string, string> = {
   BUSINESS_LICENSE: "Giấy phép kinh doanh",
@@ -101,6 +102,13 @@ export function WhitelistReviewDialog({
       active = false
     }
   }, [open, item.id, detailRevision])
+
+  const safetyStatus = detail?.domainVerification?.safeBrowsing.status
+  useEffect(() => {
+    if (!open || (safetyStatus !== "QUEUED" && safetyStatus !== "RUNNING")) return
+    const timer = window.setTimeout(() => setDetailRevision(value => value + 1), 5000)
+    return () => window.clearTimeout(timer)
+  }, [open, safetyStatus, detailRevision])
 
   function handleOpenChange(next: boolean) {
     if (saving) return
@@ -455,6 +463,10 @@ export function WhitelistReviewDialog({
                   documentStatus={detail.documentVerificationStatus}
                 />
               </div>
+
+              <DomainVerificationEvidence
+                verification={detail.domainVerification}
+              />
 
               <section
                 aria-label="Tài liệu đính kèm"

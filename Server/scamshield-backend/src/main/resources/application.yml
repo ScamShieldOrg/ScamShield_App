@@ -101,6 +101,7 @@ app:
     retention-cleanup-enabled: ${SCAM_CHECK_RETENTION_CLEANUP_ENABLED:true}
     retention-cleanup-cron: ${SCAM_CHECK_RETENTION_CLEANUP_CRON:0 0 1 * * *}
   partner-business-verification:
+    # DNS configuration is independent of the Xinvoice comparison below.
     connect-timeout-seconds: ${PARTNER_VERIFICATION_CONNECT_TIMEOUT_SECONDS:5}
     read-timeout-seconds: ${PARTNER_VERIFICATION_READ_TIMEOUT_SECONDS:30}
     total-budget-seconds: ${PARTNER_VERIFICATION_TOTAL_BUDGET_SECONDS:60}
@@ -128,6 +129,11 @@ app:
     phone-expiration-ms: ${PHONE_OTP_EXPIRATION_MS:300000}
   contact-verification:
     expiration-ms: ${CONTACT_VERIFICATION_EXPIRATION_MS:600000}
+  domain-verification:
+    cookie-secure: ${app.auth.cookie.secure}
+    cookie-same-site: ${app.auth.cookie.same-site}
+    safe-browsing-enabled: ${SAFE_BROWSING_ENABLED:true}
+    safe-browsing-api-key: ${SAFE_BROWSING_API_KEY:}
   jwt:
     secret: ${JWT_SECRET}
     expiration-ms: ${JWT_EXPIRATION_MS:3600000}

@@ -2,9 +2,13 @@ package com.be.scamshield.controller;
 
 import com.be.scamshield.constant.PartnerVerificationStatus;
 import com.be.scamshield.dto.response.PartnerRegistrationResponse;
+import com.be.scamshield.dto.response.PartnerDomainAvailabilityResponse;
+import com.be.scamshield.exception.PartnerDomainConflictException;
 import com.be.scamshield.dto.response.PartnerRegistrationPrecheckResponse;
 import com.be.scamshield.dto.response.PartnerRegistrationStatusResponse;
 import com.be.scamshield.config.SecurityConfig;
+import com.be.scamshield.config.DomainVerificationProperties;
+import com.be.scamshield.security.DomainVerificationCookies;
 import com.be.scamshield.security.JwtTokenProvider;
 import com.be.scamshield.security.JwtAuthenticationEntryPoint;
 import com.be.scamshield.security.CustomAccessDeniedHandler;
@@ -32,6 +36,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockPart;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.TestPropertySource;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -44,10 +49,44 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
 
 @WebMvcTest(PartnerRegistrationController.class)
-@Import({SecurityConfig.class, PartnerMultipartConfig.class, JwtAuthenticationEntryPoint.class, CustomAccessDeniedHandler.class})
+@TestPropertySource(properties = {"AUTH_COOKIE_SECURE=true", "AUTH_COOKIE_SAME_SITE=None"})
+@Import({DomainVerificationProperties.class, DomainVerificationCookies.class, SecurityConfig.class, PartnerMultipartConfig.class, JwtAuthenticationEntryPoint.class, CustomAccessDeniedHandler.class})
 class PartnerRegistrationControllerTest {
+    @Test
+    void guestCanCheckDomainBeforeOtpWithoutApplicantDetails() throws Exception {
+        when(service.domainAvailability("example.com.vn"))
+                .thenReturn(new PartnerDomainAvailabilityResponse("example.com.vn", false));
+        mvc.perform(get(URL + "/domain-availability").param("domain", "example.com.vn"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.available").value(false))
+                .andExpect(jsonPath("$.data.registrationId").doesNotExist())
+                .andExpect(header().string("Cache-Control", "no-store"));
+    }
+
+    @Test
+    void domainConflictReturnsTyped409ForFormField() throws Exception {
+        when(service.finalizeRegistration("draft-token")).thenThrow(new PartnerDomainConflictException());
+        mvc.perform(post(URL + "/finalize").contentType(MediaType.APPLICATION_JSON).content("{\"draftToken\":\"draft-token\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.data.code").value("DOMAIN_ALREADY_REGISTERED"))
+                .andExpect(jsonPath("$.data.field").value("officialDomains"));
+    }
+    @Test
+    void initialFinalizeSetsHttpOnlyCookieWithoutLeakingCapabilityInJson() throws Exception {
+        var result = new PartnerRegistrationResponse(42L, 7L, PartnerVerificationStatus.PENDING, LocalDateTime.of(2026, 12, 1, 10, 0));
+        result.setDomainAccessToken("s".repeat(43));
+        when(service.finalizeRegistration("draft-token")).thenReturn(result);
+        mvc.perform(post(URL + "/finalize").contentType(MediaType.APPLICATION_JSON).content("{\"draftToken\":\"draft-token\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Set-Cookie",
+                        allOf(containsString("HttpOnly"),
+                                containsString("Max-Age=604800"), containsString("Path=/api/partners"),
+                                containsString("; Secure"), containsString("SameSite=None"))))
+                .andExpect(jsonPath("$.data.domainAccessToken").doesNotExist());
+    }
     private static final String URL = "/api/partners/registrations";
     private static final String VALID_JSON = """
             {"legalName":"Công ty Example", "taxCode":"0100112437",

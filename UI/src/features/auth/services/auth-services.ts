@@ -56,6 +56,17 @@ export interface RegisterPartnerResponseData {
     submittedAt: string;
 }
 
+export class PartnerDomainUnavailableError extends Error {
+    constructor() {
+        super("Tên miền đã có hồ sơ đang chờ duyệt hoặc đã được phê duyệt. Vui lòng sử dụng tên miền khác.")
+    }
+}
+
+function isPartnerDomainConflict(error: unknown): boolean {
+    return axios.isAxiosError(error) && error.response?.status === 409
+        && error.response.data?.data?.code === "DOMAIN_ALREADY_REGISTERED"
+}
+
 export class PartnerRegistrationOutcomeUnknownError extends Error {
     constructor(message: string, public readonly draftToken: string) {
         super(message);
@@ -146,6 +157,21 @@ function extractErrorMessage(error: unknown, fallback: string): string {
 }
 
 export const authServices = {
+    checkPartnerDomain: async function (domain: string): Promise<void> {
+        try {
+            const response = await publicApi.get("/partners/registrations/domain-availability", {
+                params: { domain: domain.trim() },
+            })
+            const result = response.data?.data
+            if (!response.data?.isSuccess || typeof result?.available !== "boolean") {
+                throw new Error("Chưa kiểm tra được tên miền. Vui lòng thử lại.")
+            }
+            if (!result.available) throw new PartnerDomainUnavailableError()
+        } catch (error) {
+            if (error instanceof PartnerDomainUnavailableError) throw error
+            throw new Error(extractErrorMessage(error, "Chưa kiểm tra được tên miền. Vui lòng thử lại."))
+        }
+    },
     setupPartnerPassword: async function (token: string, newPassword: string) {
         try {
             const response = await publicApi.post("/auth/partner-password/setup", { token, newPassword })
@@ -453,6 +479,7 @@ export const authServices = {
                     );
                     return finalized.data?.data;
                 } catch (error) {
+                    if (isPartnerDomainConflict(error)) throw error;
                     if (
                         attempt === 2 ||
                         !axios.isAxiosError(error) ||
@@ -503,6 +530,7 @@ export const authServices = {
                     draftToken
                 );
             }
+            if (isPartnerDomainConflict(error)) throw new PartnerDomainUnavailableError();
             throw new Error(
                 extractErrorMessage(error, "Đăng ký đối tác thất bại.")
             );

@@ -134,6 +134,15 @@ public class OtpServiceImpl implements IOtpService {
 
     @Override
     public void sendPhoneOtp(String phoneNumber, String recaptchaToken) {
+        sendPhoneOtp(phoneNumber, recaptchaToken, OtpType.PHONE);
+    }
+
+    @Override
+    public void sendDomainRecoveryOtp(String phoneNumber, String recaptchaToken) {
+        sendPhoneOtp(phoneNumber, recaptchaToken, OtpType.PARTNER_DOMAIN_PHONE);
+    }
+
+    private void sendPhoneOtp(String phoneNumber, String recaptchaToken, OtpType type) {
         String nationalPhone = VietnamPhoneNumbers.nationalMobile(phoneNumber);
         if (recaptchaToken == null || recaptchaToken.isBlank() || recaptchaToken.length() > 8192) {
             throw new BadRequestException("Vui lòng xác thực reCAPTCHA mới cho mỗi lần gửi OTP SMS");
@@ -141,7 +150,8 @@ public class OtpServiceImpl implements IOtpService {
         firebasePhoneClient.requireConfigured();
         OtpEntry reservation;
         try {
-            reservation = smsReservationService.reserve(nationalPhone);
+            reservation = type == OtpType.PHONE ? smsReservationService.reserve(nationalPhone)
+                    : smsReservationService.reserve(nationalPhone, type);
         } catch (DataIntegrityViolationException | ConcurrencyFailureException ex) {
             // A rejected reservation must never reach Firebase, including serialization conflicts.
             throw new SmsProviderException("Không thể đặt lượt gửi SMS lúc này; vui lòng thử lại sau");
@@ -199,7 +209,7 @@ public class OtpServiceImpl implements IOtpService {
         }
         otp.setVerified(true);
         String sessionInfo = otp.getProviderSessionInfo();
-        if (otp.getType() == OtpType.PHONE) {
+        if (otp.getType().isPhone()) {
             otp.setProviderSessionInfo(null);
         }
 
@@ -222,7 +232,7 @@ public class OtpServiceImpl implements IOtpService {
     }
 
     private OtpEntry validateOtp(String target, String otpCode, OtpType type) {
-        if (type == OtpType.PHONE) {
+        if (type.isPhone()) {
             target = VietnamPhoneNumbers.nationalMobile(target);
         } else if (type == OtpType.EMAIL) {
             target = normalizeEmail(target);
@@ -243,7 +253,7 @@ public class OtpServiceImpl implements IOtpService {
                 throw new IllegalArgumentException("Vui lòng gửi yêu cầu lấy mã OTP mới");
             }
 
-            if (type == OtpType.PHONE && (otpCode == null || !otpCode.matches("^[0-9]{6}$"))) {
+            if (type.isPhone() && (otpCode == null || !otpCode.matches("^[0-9]{6}$"))) {
                 throw new IllegalArgumentException("OTP SMS phải gồm 6 chữ số");
             }
 
@@ -252,7 +262,7 @@ public class OtpServiceImpl implements IOtpService {
                 throw new IllegalArgumentException("Mã OTP đã bị vô hiệu hóa do nhập sai quá 5 lần. Vui lòng yêu cầu mã mới.");
             }
 
-            if (type == OtpType.PHONE) {
+            if (type.isPhone()) {
                 if (!"FIREBASE".equals(otpEntry.getProvider()) || otpEntry.getProviderSessionInfo() == null) {
                     throw new IllegalArgumentException("Phiên SMS chưa sẵn sàng; vui lòng yêu cầu OTP mới");
                 }

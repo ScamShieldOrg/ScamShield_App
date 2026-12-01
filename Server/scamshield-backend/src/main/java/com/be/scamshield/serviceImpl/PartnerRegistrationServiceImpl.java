@@ -16,6 +16,8 @@ import com.be.scamshield.entity.Role;
 import com.be.scamshield.entity.User;
 import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.exception.RegistrationConflictException;
+import com.be.scamshield.exception.PartnerDomainConflictException;
+import com.be.scamshield.dto.response.PartnerDomainAvailabilityResponse;
 import com.be.scamshield.exception.PartnerBusinessVerificationException;
 import com.be.scamshield.external.PartnerDocumentStorageService;
 import com.be.scamshield.dto.response.PartnerBusinessVerificationResponse.Outcome;
@@ -24,6 +26,7 @@ import com.be.scamshield.repository.PartnerProfileRepository;
 import com.be.scamshield.repository.RoleRepository;
 import com.be.scamshield.repository.UserRepository;
 import com.be.scamshield.service.IPartnerRegistrationService;
+import com.be.scamshield.service.PartnerDomainVerificationService;
 import com.be.scamshield.util.VietnamPhoneNumbers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -62,6 +65,23 @@ public class PartnerRegistrationServiceImpl implements IPartnerRegistrationServi
     private final ObjectMapper objectMapper;
     private final PartnerRegistrationDraftStore draftStore;
     private final PartnerDocumentStorageService documentStorage;
+    private final PartnerDomainVerificationService domainVerification;
+
+    private static final List<PartnerVerificationStatus> DOMAIN_RESERVING_STATUSES =
+            List.of(PartnerVerificationStatus.PENDING, PartnerVerificationStatus.VERIFIED);
+
+    @Override
+    public PartnerDomainAvailabilityResponse domainAvailability(String value) {
+        String domain = normalizeDomain(value);
+        return new PartnerDomainAvailabilityResponse(domain,
+                !profileRepository.existsActiveDomain(domain, DOMAIN_RESERVING_STATUSES));
+    }
+
+    private void requireAvailableDomain(String domain) {
+        if (profileRepository.existsActiveDomain(domain, DOMAIN_RESERVING_STATUSES)) {
+            throw new PartnerDomainConflictException();
+        }
+    }
 
     @Override
     public PartnerRegistrationStatusResponse status(String draftToken) {
@@ -101,7 +121,7 @@ public class PartnerRegistrationServiceImpl implements IPartnerRegistrationServi
         }
         String taxCode = request.getTaxCode().replace("-", "");
         if (profileRepository.existsByTaxCode(taxCode)) throw duplicateRegistration();
-        normalizeSingleValue(request.getOfficialDomains(), this::normalizeDomain);
+        requireAvailableDomain(normalizeSingleValue(request.getOfficialDomains(), this::normalizeDomain));
         normalizeSingleValue(request.getOfficialHotlines(), value -> normalizePhone(value, 6));
         normalizeSingleValue(request.getSmsBrandNames(), this::normalizeBrandName);
         String email = contactVerificationService.normalizeEmail(request.getCorporateEmail());
@@ -179,6 +199,7 @@ public class PartnerRegistrationServiceImpl implements IPartnerRegistrationServi
         String email = contactVerificationService.normalizeEmail(request.getCorporateEmail());
         String taxCode = request.getTaxCode().replace("-", "");
         // The phone proof was consumed when this server-side draft was created.
+        requireAvailableDomain(normalizeSingleValue(request.getOfficialDomains(), this::normalizeDomain));
         if (profileRepository.existsByTaxCode(taxCode)) throw duplicateRegistration();
         if (userRepository.existsByEmailIgnoreCase(email) || userRepository.findByPhoneNumber(phone).isPresent()) {
             throw new RegistrationConflictException("Email hoặc số điện thoại đã được dùng cho một tài khoản");
@@ -307,6 +328,7 @@ public class PartnerRegistrationServiceImpl implements IPartnerRegistrationServi
         }
 
         String domain = normalizeSingleValue(request.getOfficialDomains(), this::normalizeDomain);
+        requireAvailableDomain(domain);
         String hotline = normalizeSingleValue(request.getOfficialHotlines(), value -> normalizePhone(value, 6));
         String smsBrandName = normalizeSingleValue(request.getSmsBrandNames(), this::normalizeBrandName);
         String email = contactVerificationService.normalizeEmail(request.getCorporateEmail());
@@ -414,6 +436,9 @@ public class PartnerRegistrationServiceImpl implements IPartnerRegistrationServi
                                                             List<PartnerDocument> documents, Role partnerRole,
                                                             String passwordHash, PartnerBusinessVerificationResponse businessVerification,
                                                             List<String> promotedKeys) {
+        // Preflight is advisory only. Lock and recheck before any account/profile write.
+        profileRepository.lockOfficialDomain("URL:" + profile.getOfficialDomain());
+        requireAvailableDomain(profile.getOfficialDomain());
         LocalDateTime now = LocalDateTime.now(applicationClock);
         if (profile.getRegistrationToken() == null) {
             contactVerificationService.consume(request.getVerificationToken(), profile.getContactPhone());
@@ -449,7 +474,9 @@ public class PartnerRegistrationServiceImpl implements IPartnerRegistrationServi
             throw ex;
         }
         documentRepository.saveAll(documents);
-        return new PartnerRegistrationResponse(profile.getId(), user.getId(), profile.getVerificationStatus(), now, businessVerification);
+        PartnerRegistrationResponse response = new PartnerRegistrationResponse(profile.getId(), user.getId(), profile.getVerificationStatus(), now, businessVerification);
+        response.setDomainAccessToken(domainVerification.createForRegistration(profile.getId()));
+        return response;
     }
 
     private void requireRegistryMatch(PartnerBusinessVerificationResponse verification) {
@@ -477,6 +504,7 @@ public class PartnerRegistrationServiceImpl implements IPartnerRegistrationServi
     }
 
     private String normalizeDomain(String value) {
+        if (value == null || value.isBlank()) throw new BadRequestException("Cần nhập tên miền doanh nghiệp");
         String domain;
         try {
             domain = IDN.toASCII(value.trim(), IDN.USE_STD3_ASCII_RULES).toLowerCase(Locale.ROOT);
