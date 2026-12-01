@@ -18,12 +18,13 @@ export function PageInfoTooltip({
   const [open, setOpen] = useState(false)
   const [pinned, setPinned] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const tooltipId = useId()
 
   useEffect(() => {
-    if (!pinned) return
+    if (!open) return
     function handlePointerDown(event: MouseEvent) {
-      if (!containerRef.current?.contains(event.target as Node)) {
+      if (pinned && !containerRef.current?.contains(event.target as Node)) {
         setPinned(false)
         setOpen(false)
       }
@@ -34,13 +35,15 @@ export function PageInfoTooltip({
         setOpen(false)
       }
     }
-    document.addEventListener("mousedown", handlePointerDown)
+    if (pinned) {
+      document.addEventListener("mousedown", handlePointerDown)
+    }
     document.addEventListener("keydown", handleKeyDown)
     return () => {
       document.removeEventListener("mousedown", handlePointerDown)
       document.removeEventListener("keydown", handleKeyDown)
     }
-  }, [pinned])
+  }, [open, pinned])
 
   return (
     <div
@@ -48,10 +51,13 @@ export function PageInfoTooltip({
       className={cn("relative inline-flex shrink-0 items-center", className)}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => {
-        if (!pinned) setOpen(false)
+        if (!pinned && document.activeElement !== triggerRef.current) {
+          setOpen(false)
+        }
       }}
     >
       <button
+        ref={triggerRef}
         type="button"
         aria-label={label}
         aria-expanded={open}
@@ -73,12 +79,14 @@ export function PageInfoTooltip({
       </button>
 
       {open && (
-        <div
-          id={tooltipId}
-          role="tooltip"
-          className="absolute top-full left-1/2 z-50 mt-2 w-72 -translate-x-1/2 rounded-xl border border-black/10 bg-popover px-3.5 py-2.5 text-xs leading-relaxed font-normal text-popover-foreground shadow-lg sm:left-0 sm:w-80 sm:translate-x-0 dark:border-white/12"
-        >
-          {text}
+        <div className="absolute top-full left-0 z-50 pt-2">
+          <div
+            id={tooltipId}
+            role="tooltip"
+            className="w-[min(18rem,calc(100vw-2rem))] rounded-xl border border-black/10 bg-popover px-3.5 py-2.5 text-xs leading-relaxed font-normal text-popover-foreground shadow-lg sm:w-80 dark:border-white/12"
+          >
+            {text}
+          </div>
         </div>
       )}
     </div>

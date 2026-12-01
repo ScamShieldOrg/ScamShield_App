@@ -161,21 +161,22 @@ export function DisputeEvidenceSection({
       </div>
 
       {/* Upload Dropzone */}
-      <div
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept=".pdf,.jpg,.jpeg,.png"
+        onChange={(e) => {
+          onFileChange(e)
+          e.target.value = ""
+        }}
+        className="hidden"
+      />
+      <button
+        type="button"
         onClick={() => fileInputRef.current?.click()}
-        className="cursor-pointer rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/50 p-6 text-center transition-colors hover:border-blue-500 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-blue-400"
+        className="w-full cursor-pointer rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/50 p-6 text-center transition-colors hover:border-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-blue-400"
       >
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept=".pdf,.jpg,.jpeg,.png"
-          onChange={(e) => {
-            onFileChange(e)
-            e.target.value = ""
-          }}
-          className="hidden"
-        />
         <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
           <UploadSimple weight="bold" className="text-2xl" />
         </div>
@@ -186,7 +187,7 @@ export function DisputeEvidenceSection({
           Hỗ trợ định dạng <strong>PDF, JPG, PNG</strong>. Dung lượng tối đa{" "}
           <strong>5MB</strong> mỗi tệp (tối đa {maxFiles} tệp).
         </p>
-      </div>
+      </button>
 
       {/* Selected files list */}
       {files.length > 0 && (

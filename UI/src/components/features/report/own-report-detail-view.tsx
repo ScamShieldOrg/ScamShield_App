@@ -495,7 +495,7 @@ export function OwnReportDetailView({
             <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5">
               <div className="@container min-w-0 space-y-4 sm:space-y-5">
                 {editing ? (
-                  <form onSubmit={save} className={cn(themedCardClass, "space-y-5")}>
+                  <form onSubmit={requestSave} className={cn(themedCardClass, "space-y-5")}>
                     <h2 className={sectionHeadingClass}>
                       <span className={sectionIconClass}><PencilSimple size={19} aria-hidden="true" /></span>
                       Chỉnh sửa báo cáo

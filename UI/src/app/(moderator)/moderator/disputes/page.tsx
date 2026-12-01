@@ -43,7 +43,16 @@ function ModeratorDisputesWorkspace({ requestedId }: { requestedId: string }) {
   const [hasNext, setHasNext] = useState<boolean>(false)
   const [hasPrevious, setHasPrevious] = useState<boolean>(false)
   const [isLoading, setIsLoading] = useState<boolean>(true)
+  const [settledDetailKey, setSettledDetailKey] = useState<string>("")
+  const [detailErrorState, setDetailErrorState] = useState<{
+    key: string
+    message: string
+  } | null>(null)
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0)
+  const detailKey = selectedId ? `${selectedId}:${refreshTrigger}` : ""
+  const isDetailLoading = Boolean(detailKey) && settledDetailKey !== detailKey
+  const detailError =
+    detailErrorState?.key === detailKey ? detailErrorState.message : ""
 
   // Fetch disputes queue & server pending count with pagination
   useEffect(() => {
@@ -91,28 +100,41 @@ function ModeratorDisputesWorkspace({ requestedId }: { requestedId: string }) {
     }
   }, [page, refreshTrigger, requestedId])
 
-  // Fetch detailed dispute information whenever selectedId changes
+  // Fetch detailed dispute information whenever selectedId or refreshTrigger changes
   useEffect(() => {
     if (!selectedId) return
 
     let isCancelled = false
+    const currentKey = `${selectedId}:${refreshTrigger}`
     getModeratorDisputeById(selectedId)
       .then((detail) => {
         if (!isCancelled && detail) {
           setSelectedDetail(detail)
+          setDetailErrorState(null)
           if (detail.id && detail.id !== selectedId) {
             setSelectedId(detail.id)
           }
         }
       })
       .catch((err) => {
-        console.warn("Could not fetch fresh dispute detail, using queue item:", err)
+        if (!isCancelled) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Không thể tải chi tiết hồ sơ kháng nghị."
+          setDetailErrorState({ key: currentKey, message: msg })
+        }
+      })
+      .finally(() => {
+        if (!isCancelled) {
+          setSettledDetailKey(currentKey)
+        }
       })
 
     return () => {
       isCancelled = true
     }
-  }, [selectedId])
+  }, [selectedId, refreshTrigger])
 
   const displayedDetail = !selectedId
     ? null
@@ -213,10 +235,30 @@ function ModeratorDisputesWorkspace({ requestedId }: { requestedId: string }) {
 
       {/* Right Column: Dispute Workspace Detail */}
       <section className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950">
-        {!selectedId ? <ModeratorDashboard /> : <DisputeDetailView
-          item={displayedDetail}
-          onVerdictSubmitted={handleVerdictSubmitted}
-        />}
+        {!selectedId ? (
+          <ModeratorDashboard />
+        ) : !displayedDetail && isDetailLoading ? (
+          <div className="flex min-h-64 items-center justify-center p-6 text-sm text-slate-500 dark:text-slate-400">
+            Đang tải chi tiết kháng nghị...
+          </div>
+        ) : !displayedDetail && detailError ? (
+          <div className="m-6 rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+            <p className="font-semibold">Không thể tải chi tiết kháng nghị</p>
+            <p className="mt-1 text-xs opacity-90">{detailError}</p>
+            <button
+              type="button"
+              onClick={() => setRefreshTrigger((prev) => prev + 1)}
+              className="mt-3 inline-flex items-center rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300"
+            >
+              Thử lại
+            </button>
+          </div>
+        ) : (
+          <DisputeDetailView
+            item={displayedDetail}
+            onVerdictSubmitted={handleVerdictSubmitted}
+          />
+        )}
       </section>
     </div>
   )

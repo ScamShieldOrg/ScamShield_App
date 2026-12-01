@@ -85,6 +85,11 @@ export function ScamAmbientBackdrop({
 
   const handlePointerLeave = useCallback(() => {
     rectRef.current = null
+    pendingCoordsRef.current = null
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+    }
     if (spotlightRef.current) {
       spotlightRef.current.style.opacity = "0"
     }

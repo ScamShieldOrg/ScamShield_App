@@ -363,8 +363,8 @@ export function ResourcesDirectory({
           </AnimatePresence>
 
           {/* Directory Results Card */}
-          <ScamTactileSurface className="scroll-mt-24 overflow-hidden">
-            <div ref={resultsAnchorRef}>
+          <ScamTactileSurface className="overflow-hidden">
+            <div ref={resultsAnchorRef} className="scroll-mt-24">
             {isLoading ? (
               <ResourcesListSkeleton />
             ) : activeCount === 0 && !activeError ? (
