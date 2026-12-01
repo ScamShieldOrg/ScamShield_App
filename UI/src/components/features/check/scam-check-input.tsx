@@ -8,13 +8,11 @@ import {
   Bank,
   CaretDown,
   ChatText,
-  Check,
   CircleNotch,
   ClipboardText,
   Info,
   Link as LinkIcon,
   Phone,
-  Sparkle,
   Trash,
   WarningCircle,
 } from "@phosphor-icons/react"
@@ -22,8 +20,6 @@ import { cn } from "@/lib/utils"
 import type { CheckType } from "@/features/check/types/check.types"
 import {
   CHECK_TAB_META,
-  CHECK_TAB_ORDER,
-  QUICK_SCENARIOS,
   countMessageEntities,
   getInlineFormatError,
   inferCheckTypeFromContent,
@@ -34,6 +30,10 @@ import {
   SCAM_CHECK_THEMES,
   type ScamCheckThemeConfig,
 } from "./scam-check-theme"
+import {
+  ScamCheckModePopover,
+  ScamCheckStarterPills,
+} from "./scam-check-input-extras"
 
 export interface ScamCheckInputProps {
   /** Effective check type (auto-detected by default, or manually pinned). */
@@ -66,13 +66,6 @@ const TAB_ICONS: Record<CheckType, typeof ChatText> = {
   URL: LinkIcon,
   PHONE: Phone,
   BANK_ACCOUNT: Bank,
-}
-
-const MODE_DESCRIPTIONS: Record<CheckType, string> = {
-  TEXT: "Phân tích ngữ cảnh SMS, Zalo, email bằng AI",
-  URL: "Kiểm tra tên miền giả mạo & liên kết độc hại",
-  PHONE: "Tra cứu số di động & tổng đài trong danh bạ",
-  BANK_ACCOUNT: "Đối chiếu số tài khoản trong danh sách cảnh báo",
 }
 
 const UNDO_TIMEOUT_MS = 7000
@@ -578,105 +571,15 @@ export function ScamCheckInput({
                 </button>
 
                 {/* Spring Mode Selector Popover (opens upward when docked at bottom) */}
-                <AnimatePresence>
-                  {modeMenuOpen && (
-                    <motion.div
-                      id={menuId}
-                      role="listbox"
-                      aria-label="Chọn loại nội dung kiểm tra"
-                      initial={{ opacity: 0, y: compact ? 6 : -6, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: compact ? 4 : -4, scale: 0.98 }}
-                      transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-                      className={cn(
-                        "absolute left-0 z-40 w-72 overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg dark:border-white/12",
-                        compact ? "bottom-full mb-2" : "top-full mt-2"
-                      )}
-                    >
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={!manualModePinned}
-                        onClick={() => handleSelectMode("AUTO")}
-                        className={cn(
-                          "flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors duration-120 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
-                          !manualModePinned && "bg-muted/70"
-                        )}
-                      >
-                        <div className="flex items-center gap-2">
-                          <Sparkle
-                            aria-hidden="true"
-                            size={15}
-                            weight="fill"
-                            className="text-sky-600 dark:text-sky-400"
-                          />
-                          <div>
-                            <p className="font-semibold text-foreground">
-                              Tự động nhận diện
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              Tự phân loại khi bạn dán nội dung
-                            </p>
-                          </div>
-                        </div>
-                        {!manualModePinned && (
-                          <Check
-                            aria-hidden="true"
-                            size={14}
-                            weight="bold"
-                            className="shrink-0 text-primary"
-                          />
-                        )}
-                      </button>
-
-                      <div className="my-1 h-px bg-border/80 dark:bg-white/10" />
-
-                      {CHECK_TAB_ORDER.map((type) => {
-                        const Icon = TAB_ICONS[type]
-                        const meta = CHECK_TAB_META[type]
-                        const selected = manualModePinned && activeTab === type
-                        return (
-                          <button
-                            key={type}
-                            type="button"
-                            role="option"
-                            aria-selected={selected}
-                            onClick={() => handleSelectMode(type)}
-                            className={cn(
-                              "flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors duration-120 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
-                              selected && "bg-muted/70"
-                            )}
-                          >
-                            <div className="flex items-center gap-2">
-                              <Icon
-                                aria-hidden="true"
-                                size={15}
-                                weight={selected ? "fill" : "regular"}
-                                className="shrink-0 text-muted-foreground"
-                              />
-                              <div>
-                                <p className="font-semibold text-foreground">
-                                  {meta.label}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  {MODE_DESCRIPTIONS[type]}
-                                </p>
-                              </div>
-                            </div>
-                            {selected && (
-                              <Check
-                                aria-hidden="true"
-                                size={14}
-                                weight="bold"
-                                className="shrink-0 text-primary"
-                              />
-                            )}
-                          </button>
-                        )
-                      })}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                <ScamCheckModePopover
+                  menuId={menuId}
+                  open={modeMenuOpen}
+                  compact={compact}
+                  manualModePinned={manualModePinned}
+                  activeTab={activeTab}
+                  tabIcons={TAB_ICONS}
+                  onSelectMode={handleSelectMode}
+                />
               </div>
 
               <button
@@ -820,53 +723,12 @@ export function ScamCheckInput({
       </div>
 
       {/* Compact 1-Click Starter Pills (Classic Pill Layout, Idle Only) */}
-      <AnimatePresence initial={false}>
-        {showStarterChips && !compact && !trimmedContent && !isLoading && (
-          <motion.div
-            key="starter-chips"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="flex flex-wrap items-center justify-center gap-2"
-          >
-            <span className="text-xs font-medium text-muted-foreground">
-              Thử nhanh:
-            </span>
-            {QUICK_SCENARIOS.map((scenario, idx) => {
-              const Icon = TAB_ICONS[scenario.type]
-              return (
-                <motion.button
-                  key={scenario.id}
-                  type="button"
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: 0.16,
-                    delay: idx * 0.03,
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
-                  whileHover={{ y: -1 }}
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => handleSelectScenario(scenario)}
-                  className={cn(
-                    "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-black/10 bg-white/85 px-3.5 py-1.5 text-xs font-medium text-foreground/80 shadow-2xs transition-[border-color,color,background-color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/12 dark:bg-card/85 dark:text-foreground/85",
-                    theme.pillHover
-                  )}
-                >
-                  <Icon
-                    aria-hidden="true"
-                    size={14}
-                    weight="bold"
-                    className={cn("shrink-0", theme.pillIcon)}
-                  />
-                  <span className="whitespace-nowrap">{scenario.label}</span>
-                </motion.button>
-              )
-            })}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <ScamCheckStarterPills
+        visible={showStarterChips && !compact && !trimmedContent && !isLoading}
+        tabIcons={TAB_ICONS}
+        theme={theme}
+        onSelectScenario={handleSelectScenario}
+      />
     </div>
   )
 }

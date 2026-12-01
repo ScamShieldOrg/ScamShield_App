@@ -28,6 +28,7 @@ import {
 import type { Icon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
 import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 
 // --- Mock Data ---
@@ -98,12 +99,15 @@ function PageHeader() {
           Cổng Người Dùng / Đóng Góp &amp; Thành Tích /{" "}
           <span className="text-foreground">Huy Hiệu &amp; Đổi Thưởng</span>
         </div>
-        <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-foreground sm:text-3xl">
-          Huy hiệu &amp; Đổi thưởng
-        </h1>
-        <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
-          Tích lũy điểm uy tín và mở khóa đặc quyền bảo vệ an toàn số.
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-foreground sm:text-3xl">
+            Huy hiệu &amp; Đổi thưởng
+          </h1>
+          <PageInfoTooltip
+            label="Thông tin trang huy hiệu"
+            text="Tích lũy điểm uy tín và mở khóa đặc quyền bảo vệ an toàn số."
+          />
+        </div>
       </div>
       <div className="flex items-center gap-2">
         <button
@@ -272,7 +276,7 @@ function BadgesSection() {
   )
 
   return (
-    <ScamTactileSurface className="lg:col-span-8" innerClassName="p-6">
+    <ScamTactileSurface className="lg:col-span-8 p-6">
       <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-foreground">
           <Medal aria-hidden="true" weight="bold" className={theme.pillIcon} /> Huy hiệu đạt được

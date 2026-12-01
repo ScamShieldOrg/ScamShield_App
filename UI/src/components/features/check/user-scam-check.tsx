@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react"
 import { AnimatePresence, MotionConfig, motion } from "motion/react"
 import {
   ClockCounterClockwise,
-  LockSimple,
   SidebarSimple,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
@@ -12,16 +11,13 @@ import { useUserScamCheck } from "@/features/check/hooks/use-user-scam-check"
 import { useScamCheckTheme } from "./scam-check-theme"
 import { ScamAmbientBackdrop } from "./scam-ambient-backdrop"
 import { ScamHeroHeader } from "./scam-hero-header"
-import { ScamSubmittedBubble } from "./scam-submitted-bubble"
-import { ScamCheckInput } from "./scam-check-input"
-import { ScamQuotaStrip } from "./scam-quota-strip"
 import { ScamErrorCallout } from "./scam-error-callout"
-import { Tier2LoadingIndicator } from "./tier2-loading-indicator"
-import { ScamVerdictBanner } from "./scam-verdict-banner"
-import { ScamEvidenceCard } from "./scam-evidence-card"
-import { ScamActionBar } from "./scam-action-bar"
 import { ScamTwoTierBar } from "./scam-two-tier-bar"
 import { UserRecentChecksSidebar } from "./user-recent-checks-sidebar"
+import {
+  ScamCheckActiveStage,
+  ScamCheckComposerBlock,
+} from "./scam-check-workspace"
 
 const RIGHT_SIDEBAR_STORAGE_KEY = "scamshield.check-recent-sidebar-collapsed"
 
@@ -157,96 +153,26 @@ export function UserScamCheck() {
           {/* Center Stage Container */}
           <div className="relative mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 pb-5 sm:px-6 lg:px-8">
             {/* Active Result Stage ABOVE the Composer (Single Result Dock) */}
-            <AnimatePresence mode="wait">
-              {hasActiveView && (
-                <motion.div
-                  key="user-active-stage"
-                  ref={resultAnchorRef}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex-1 space-y-4 pt-3 pb-8"
-                >
-                  <ScamSubmittedBubble
-                    inputType={resultType}
-                    content={lastSubmittedContent}
-                    onBackToHome={handleReset}
-                    isLoading={isLoading}
-                  />
-
-                  <AnimatePresence mode="wait">
-                    {isLoading && (
-                      <Tier2LoadingIndicator
-                        key="user-loading"
-                        inputType={resultType}
-                      />
-                    )}
-
-                    {!isLoading && activeError && (
-                      <ScamErrorCallout
-                        key="user-error"
-                        title={
-                          error
-                            ? "Chưa thể hoàn tất kiểm tra"
-                            : "Chưa thể tải hạn mức kiểm tra"
-                        }
-                        message={activeError}
-                        preserveDraftHint={Boolean(error)}
-                        onRetry={error ? retry : undefined}
-                        onRefreshQuota={
-                          quotaError ? () => void refreshQuota() : undefined
-                        }
-                        isBusy={isLoading || quotaLoading}
-                      />
-                    )}
-
-                    {result && !isLoading && (
-                      <div
-                        key={result.scan_id}
-                        aria-live="polite"
-                        className="space-y-4"
-                      >
-                        <ScamVerdictBanner
-                          verdict={result.verdict}
-                          provenance={result.execution_provenance}
-                          executionTimeMs={result.execution_time_ms}
-                          modelName={result.engine_details?.model_name}
-                          features={result.deterministic_features}
-                          targetBank={result.target_bank}
-                          inputType={result.input_type}
-                          matchedIndicator={result.matched_indicator}
-                          decidedByStage={result.decided_by_stage}
-                          mode="user"
-                          checkedContent={lastSubmittedContent}
-                          actionableSteps={
-                            result.actionable_steps ||
-                            result.recommendations ||
-                            []
-                          }
-                          scanId={result.scan_id}
-                          isStale={isResultStale}
-                        />
-
-                        <ScamEvidenceCard data={result} />
-
-                        <ScamActionBar
-                          scanId={result.scan_id}
-                          checkId={result.check_id}
-                          mode="user"
-                          inputType={result.input_type}
-                          targetIdentifier={targetIdentifier}
-                          reportedMessage={lastSubmittedContent || null}
-                          description={result.verdict.summary}
-                          riskLevel={result.verdict.risk_level}
-                          onReset={handleReset}
-                        />
-                      </div>
-                    )}
-                  </AnimatePresence>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <ScamCheckActiveStage
+              mode="user"
+              hasActiveView={hasActiveView}
+              resultAnchorRef={resultAnchorRef}
+              className="flex-1 space-y-4 pt-3 pb-8"
+              resultInputType={resultType}
+              lastSubmittedContent={lastSubmittedContent}
+              busy={isLoading}
+              activeError={activeError}
+              error={error}
+              quotaError={quotaError}
+              showErrorCallout={Boolean(activeError)}
+              result={result}
+              isResultStale={isResultStale}
+              targetIdentifier={targetIdentifier}
+              quotaLoading={quotaLoading}
+              onReset={handleReset}
+              onRetry={retry}
+              onRefreshQuota={() => void refreshQuota()}
+            />
 
             {/* Centered Idle Block OR Bottom Sticky Dock (non-sticky when quota exhausted so notice never overlaps results) */}
             <div
@@ -292,9 +218,8 @@ export function UserScamCheck() {
                 transition={{ type: "spring", stiffness: 360, damping: 32 }}
                 className="space-y-3"
               >
-                <ScamQuotaStrip mode="user" quota={quota} error={quotaError} />
-
-                <ScamCheckInput
+                <ScamCheckComposerBlock
+                  mode="user"
                   activeTab={inputType}
                   onTabChange={changeType}
                   drafts={drafts}
@@ -307,25 +232,10 @@ export function UserScamCheck() {
                   quotaLoading={quotaLoading}
                   quotaError={quotaError}
                   onRefreshQuota={() => void refreshQuota()}
-                  showStarterChips={!hasActiveView}
-                  compact={hasActiveView}
+                  hasActiveView={hasActiveView}
+                  hintText="Tự nhận diện Tin nhắn / URL / SĐT / Tài khoản khi dán · Lịch sử kiểm tra được lưu tự động"
                   theme={theme}
                 />
-
-                {!hasActiveView && !quotaError && (
-                  <p className="flex items-center justify-center gap-2 pt-0.5 text-center text-xs text-muted-foreground">
-                    <LockSimple
-                      aria-hidden="true"
-                      size={13}
-                      weight="bold"
-                      className="shrink-0"
-                    />
-                    <span>
-                      Tự nhận diện Tin nhắn / URL / SĐT / Tài khoản khi dán ·
-                      Lịch sử kiểm tra được lưu tự động
-                    </span>
-                  </p>
-                )}
               </motion.div>
             </div>
 

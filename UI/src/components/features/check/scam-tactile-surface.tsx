@@ -7,7 +7,6 @@ import { useScamCheckTheme } from "./scam-check-theme"
 interface ScamTactileSurfaceProps {
   children: ReactNode
   className?: string
-  innerClassName?: string
   /** Applies the active theme focus ring when any nested input is focused. */
   focusable?: boolean
 }
@@ -19,7 +18,6 @@ interface ScamTactileSurfaceProps {
 export function ScamTactileSurface({
   children,
   className,
-  innerClassName,
   focusable = false,
 }: ScamTactileSurfaceProps) {
   const { theme } = useScamCheckTheme()
@@ -30,8 +28,7 @@ export function ScamTactileSurface({
         "overflow-hidden rounded-2xl border text-card-foreground transition-[background-color,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
         theme.surfaceCard,
         focusable && theme.composerFocus,
-        className,
-        innerClassName
+        className
       )}
     >
       {children}

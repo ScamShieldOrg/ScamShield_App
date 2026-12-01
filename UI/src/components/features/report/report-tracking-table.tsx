@@ -156,7 +156,7 @@ export function ReportTrackingTable({
   return (
     <div className="space-y-4">
       {/* Search Bar & Dropdown Filters (Tactile Bezel) */}
-      <ScamTactileSurface focusable innerClassName="p-3 sm:p-4">
+      <ScamTactileSurface focusable className="p-3 sm:p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
         {/* Search */}
         <div className="relative sm:col-span-12 lg:col-span-6">

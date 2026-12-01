@@ -82,9 +82,9 @@ export const SCAM_CHECK_THEMES: Record<ScamCheckThemeId, ScamCheckThemeConfig> =
       radialTop:
         "bg-[radial-gradient(ellipse_80%_62%_at_50%_0%,rgba(16,185,129,0.26)_0%,rgba(6,182,212,0.10)_42%,transparent_76%)] dark:bg-[radial-gradient(ellipse_80%_64%_at_50%_0%,rgba(16,185,129,0.28)_0%,rgba(6,182,212,0.12)_45%,transparent_76%)]",
       dotGrid:
-        "opacity-[0.85] [background-image:radial-gradient(rgba(15,23,42,0.28)_1.35px,transparent_1.35px)] dark:opacity-[0.55] dark:[background-image:radial-gradient(rgba(148,163,184,0.42)_1.35px,transparent_1.35px)]",
+        "opacity-[0.44] [background-image:radial-gradient(rgba(15,23,42,0.16)_1.1px,transparent_1.1px)] dark:opacity-[0.28] dark:[background-image:radial-gradient(rgba(148,163,184,0.24)_1.1px,transparent_1.1px)]",
       spotlightDots:
-        "[background-image:radial-gradient(rgba(5,150,105,0.88)_1.85px,transparent_1.85px)] dark:[background-image:radial-gradient(rgba(52,211,153,0.92)_1.85px,transparent_1.85px)]",
+        "[background-image:radial-gradient(rgba(5,150,105,0.78)_1.7px,transparent_1.7px)] dark:[background-image:radial-gradient(rgba(52,211,153,0.82)_1.7px,transparent_1.7px)]",
       chromeGlow:
         "bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.18)_0%,rgba(6,182,212,0.06)_45%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(52,211,153,0.18)_0%,rgba(6,182,212,0.07)_45%,transparent_72%)]",
       chromeEdgeGlow:
@@ -156,9 +156,9 @@ export const SCAM_CHECK_THEMES: Record<ScamCheckThemeId, ScamCheckThemeConfig> =
       radialTop:
         "bg-[radial-gradient(ellipse_80%_62%_at_50%_0%,rgba(225,29,72,0.24)_0%,rgba(245,158,11,0.09)_44%,transparent_76%)] dark:bg-[radial-gradient(ellipse_80%_64%_at_50%_0%,rgba(244,63,94,0.28)_0%,rgba(245,158,11,0.10)_45%,transparent_76%)]",
       dotGrid:
-        "opacity-[0.82] [background-image:radial-gradient(rgba(28,25,23,0.28)_1.35px,transparent_1.35px)] dark:opacity-[0.52] dark:[background-image:radial-gradient(rgba(251,113,133,0.40)_1.35px,transparent_1.35px)]",
+        "opacity-[0.42] [background-image:radial-gradient(rgba(28,25,23,0.16)_1.1px,transparent_1.1px)] dark:opacity-[0.26] dark:[background-image:radial-gradient(rgba(251,113,133,0.24)_1.1px,transparent_1.1px)]",
       spotlightDots:
-        "[background-image:radial-gradient(rgba(225,29,72,0.88)_1.85px,transparent_1.85px)] dark:[background-image:radial-gradient(rgba(251,113,133,0.92)_1.85px,transparent_1.85px)]",
+        "[background-image:radial-gradient(rgba(225,29,72,0.78)_1.7px,transparent_1.7px)] dark:[background-image:radial-gradient(rgba(251,113,133,0.82)_1.7px,transparent_1.7px)]",
       chromeGlow:
         "bg-[radial-gradient(circle_at_center,rgba(225,29,72,0.15)_0%,rgba(245,158,11,0.05)_45%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(251,113,133,0.18)_0%,rgba(245,158,11,0.06)_45%,transparent_72%)]",
       chromeEdgeGlow:
@@ -230,9 +230,9 @@ export const SCAM_CHECK_THEMES: Record<ScamCheckThemeId, ScamCheckThemeConfig> =
       radialTop:
         "bg-[radial-gradient(ellipse_80%_62%_at_50%_0%,rgba(37,99,235,0.26)_0%,rgba(99,102,241,0.11)_44%,transparent_76%)] dark:bg-[radial-gradient(ellipse_80%_64%_at_50%_0%,rgba(59,130,246,0.30)_0%,rgba(99,102,241,0.14)_45%,transparent_76%)]",
       dotGrid:
-        "opacity-[0.85] [background-image:radial-gradient(rgba(30,58,138,0.28)_1.35px,transparent_1.35px)] dark:opacity-[0.55] dark:[background-image:radial-gradient(rgba(96,165,250,0.42)_1.35px,transparent_1.35px)]",
+        "opacity-[0.44] [background-image:radial-gradient(rgba(30,58,138,0.16)_1.1px,transparent_1.1px)] dark:opacity-[0.28] dark:[background-image:radial-gradient(rgba(96,165,250,0.24)_1.1px,transparent_1.1px)]",
       spotlightDots:
-        "[background-image:radial-gradient(rgba(37,99,235,0.90)_1.85px,transparent_1.85px)] dark:[background-image:radial-gradient(rgba(96,165,250,0.95)_1.85px,transparent_1.85px)]",
+        "[background-image:radial-gradient(rgba(37,99,235,0.78)_1.7px,transparent_1.7px)] dark:[background-image:radial-gradient(rgba(96,165,250,0.82)_1.7px,transparent_1.7px)]",
       chromeGlow:
         "bg-[radial-gradient(circle_at_center,rgba(37,99,235,0.17)_0%,rgba(99,102,241,0.06)_45%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(96,165,250,0.19)_0%,rgba(99,102,241,0.08)_45%,transparent_72%)]",
       chromeEdgeGlow:

@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { DisputeTrackingView } from "@/components/features/dispute/dispute-tracking-view"
 import { DisputeSubmissionForm } from "@/components/features/dispute/dispute-submission-form"
+import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
 
 type DisputeAction = "progress" | "submit"
 
@@ -61,14 +62,14 @@ function UserDisputesContent() {
             • Thẩm định độc lập A05/NCSC
           </span>
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-foreground sm:text-3xl">
             Khiếu nại &amp; Gỡ nhãn sai
           </h1>
-          <p className="max-w-[65ch] text-sm leading-relaxed text-muted-foreground">
-            Hỗ trợ xác minh chính chủ và giải tỏa các số điện thoại, tên miền
-            hoặc số tài khoản bị gán nhãn nhầm vào Blacklist.
-          </p>
+          <PageInfoTooltip
+            label="Thông tin trang khiếu nại"
+            text="Hỗ trợ xác minh chính chủ và giải tỏa các số điện thoại, tên miền hoặc số tài khoản bị gán nhãn nhầm vào Blacklist."
+          />
         </div>
       </div>
 

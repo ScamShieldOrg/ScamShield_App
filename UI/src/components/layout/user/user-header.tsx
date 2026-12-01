@@ -48,7 +48,7 @@ export function UserHeader({ onToggleMobileMenu }: UserHeaderProps) {
         {/* Breadcrumb path */}
         <nav aria-label="Đường dẫn trang" className="flex min-w-0 items-center gap-2 text-xs font-semibold">
           <Link
-            href="/"
+            href="/user/check"
             className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <House size={16} weight="bold" aria-hidden="true" />

@@ -4,7 +4,6 @@ import React, { useState, useEffect } from "react"
 import {
   FileText,
   Clock,
-  SealCheck,
   Phone,
   Bank,
   Globe,
@@ -24,6 +23,7 @@ import {
 import { cn } from "@/lib/utils"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
+import { CompactStatsStrip } from "@/components/shared/compact-stats-strip"
 import {
   DisputeListItem,
   DisputeSummary,
@@ -210,86 +210,31 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
   const rejectedCount = summary?.rejected ?? 0
 
   return (
-    <div className="space-y-6">
-      {/* 3 Metric Cards (Two-Layer Tactile Bezel) */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {/* Card 1: Total Submitted */}
-        <ScamTactileSurface innerClassName="flex h-full flex-col justify-between p-5">
-          <div className="mb-2 flex items-start justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Hồ sơ đã nộp
-            </span>
-            <div
-              className={cn(
-                "flex size-9 items-center justify-center rounded-lg border",
-                theme.tier1Icon
-              )}
-            >
-              <FileText aria-hidden="true" size={18} weight="fill" />
-            </div>
-          </div>
-          <div className="flex items-end gap-2">
-            <span className="font-heading text-3xl leading-none font-bold text-foreground tabular-nums">
-              {String(totalCount).padStart(2, "0")}
-            </span>
-            <span className="mb-0.5 text-xs font-semibold text-muted-foreground">
-              đơn
-            </span>
-          </div>
-          <p className="mt-2 text-xs font-medium text-muted-foreground tabular-nums">
-            {approvedCount} đã gỡ <span className="mx-1 opacity-50">•</span>{" "}
-            {inProgressCount} đang xử lý
-          </p>
-        </ScamTactileSurface>
-
-        {/* Card 2: Average Resolution Time */}
-        <ScamTactileSurface innerClassName="flex h-full flex-col justify-between p-5">
-          <div className="mb-2 flex items-start justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Thời gian trung bình
-            </span>
-            <div className="flex size-9 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground">
-              <Clock aria-hidden="true" size={18} weight="fill" />
-            </div>
-          </div>
-          <div className="flex items-end gap-2">
-            <span className="font-heading text-3xl leading-none font-bold text-foreground tabular-nums">
-              {summary?.averageResolutionHours != null
-                ? summary.averageResolutionHours
-                : "--"}
-            </span>
-            <span className="mb-0.5 text-xs font-semibold text-muted-foreground">
-              giờ
-            </span>
-          </div>
-          <p className="mt-2 flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-            <Info aria-hidden="true" size={14} weight="fill" /> Cam kết giải quyết ≤ 48 giờ
-          </p>
-        </ScamTactileSurface>
-
-        {/* Card 3: Restoration Rate */}
-        <ScamTactileSurface innerClassName="flex h-full flex-col justify-between p-5">
-          <div className="mb-2 flex items-start justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Tỷ lệ khôi phục
-            </span>
-            <div className="flex size-9 items-center justify-center rounded-lg border border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300">
-              <SealCheck aria-hidden="true" size={18} weight="fill" />
-            </div>
-          </div>
-          <div className="flex items-end gap-2">
-            <span className="font-heading text-3xl leading-none font-bold text-foreground tabular-nums">
-              {summary?.restorationRate != null ? `${summary.restorationRate}%` : "--"}
-            </span>
-            <span className="mb-0.5 rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground">
-              TRUSTSEAL
-            </span>
-          </div>
-          <p className="mt-2 text-xs font-medium text-muted-foreground">
-            Gỡ hoàn toàn khỏi Blacklist
-          </p>
-        </ScamTactileSurface>
-      </div>
+    <div className="space-y-5">
+      <CompactStatsStrip
+        items={[
+          {
+            label: "Hồ sơ đã nộp",
+            value: String(totalCount),
+            subtext: `${approvedCount} đã gỡ · ${inProgressCount} đang xử lý`,
+          },
+          {
+            label: "Thời gian TB",
+            value:
+              summary?.averageResolutionHours != null
+                ? `${summary.averageResolutionHours} giờ`
+                : "-- giờ",
+          },
+          {
+            label: "Tỷ lệ khôi phục",
+            value:
+              summary?.restorationRate != null
+                ? `${summary.restorationRate}%`
+                : "--",
+            valueClassName: "text-emerald-700 dark:text-emerald-400",
+          },
+        ]}
+      />
 
       {/* Filter Bar & Header */}
       <div className="flex flex-col justify-between gap-4 pt-1 md:flex-row md:items-center">
@@ -348,7 +293,7 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
 
       {/* List Items */}
       {isLoading ? (
-        <ScamTactileSurface innerClassName="flex flex-col items-center justify-center space-y-3 py-16 text-muted-foreground">
+        <ScamTactileSurface className="flex flex-col items-center justify-center space-y-3 py-16 text-muted-foreground">
           <ArrowClockwise
             size={28}
             weight="bold"
@@ -357,7 +302,7 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
           <p className="text-xs font-medium">Đang tải danh sách khiếu nại...</p>
         </ScamTactileSurface>
       ) : disputes.length === 0 ? (
-        <ScamTactileSurface innerClassName="flex flex-col items-center justify-center p-12 text-center">
+        <ScamTactileSurface className="flex flex-col items-center justify-center p-12 text-center">
           <div className="mb-4 flex size-14 items-center justify-center rounded-2xl border border-black/10 bg-muted/50 text-muted-foreground dark:border-white/10">
             <FileText aria-hidden="true" weight="duotone" size={28} />
           </div>

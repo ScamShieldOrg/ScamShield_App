@@ -26,7 +26,7 @@ function HistoryDetailSkeleton() {
       aria-label="Đang tải chi tiết kết quả kiểm tra"
       className="space-y-4"
     >
-      <ScamTactileSurface innerClassName="p-6">
+      <ScamTactileSurface className="p-6">
         <div className="motion-safe:animate-pulse space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-2">
@@ -47,7 +47,7 @@ function HistoryDetailSkeleton() {
         </div>
       </ScamTactileSurface>
 
-      <ScamTactileSurface innerClassName="p-5">
+      <ScamTactileSurface className="p-5">
         <div className="motion-safe:animate-pulse space-y-3">
           <div className="flex gap-2">
             <div className="h-9 w-28 rounded-lg bg-muted" />

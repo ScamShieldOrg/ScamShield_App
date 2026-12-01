@@ -12,23 +12,15 @@ import { dashboardService } from "@/features/dashboard/services/dashboard.servic
 import type { DashboardRegionOption } from "@/features/dashboard/types/dashboard.types"
 import { Suspense, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { ReportSubmissionError } from "./report-submission-error"
 import { ReportAttachmentPrivacyNotice } from "./report-privacy-notice"
 import { toast } from "react-toastify"
-import type { ReactNode } from "react"
 import {
   Phone,
   Globe,
   Bank,
   CaretDown,
-  ShieldCheck,
-  PaperPlaneTilt,
   Shield,
-  CircleNotch,
-  CheckCircle,
-  Medal,
   MapPin,
-  WarningCircle,
 } from "@phosphor-icons/react"
 import { ReportThreatTypeSelector } from "./report-threat-type-selector"
 import { ReportFileUpload } from "./report-file-upload"
@@ -41,106 +33,22 @@ import {
 import { getScamCheckResult } from "@/features/check/services/check.service"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { cn } from "@/lib/utils"
-
-/** Keep in sync with `REPORT_PREFILL_KEY` in the check action bar. */
-const REPORT_PREFILL_KEY = "scamshield.report-prefill"
-
-const INPUT_TYPE_TO_THREAT_TYPE: Record<string, ReportThreatType> = {
-  URL: "WEBSITE",
-  PHONE: "PHONE",
-  BANK_ACCOUNT: "BANK_ACCOUNT",
-}
-
-/** Draft written by the check result action bar before navigating here. */
-interface ReportPrefillDraft {
-  scanId?: string | null
-  checkId?: number | null
-  inputType?: string | null
-  targetIdentifier?: string | null
-  reportedMessage?: string | null
-  description?: string | null
-}
-
-/**
- * Reads the draft without consuming it, so the form can seed its fields during
- * the first render. `clearReportPrefill` drops it once the form has mounted.
- */
-function peekReportPrefill(): ReportPrefillDraft | null {
-  try {
-    const raw = window.sessionStorage.getItem(REPORT_PREFILL_KEY)
-    if (!raw) return null
-    const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== "object") return null
-    return parsed as ReportPrefillDraft
-  } catch {
-    return null
-  }
-}
-
-/** One-shot hand-off: never re-apply stale context on a later visit. */
-function clearReportPrefill() {
-  try {
-    window.sessionStorage.removeItem(REPORT_PREFILL_KEY)
-  } catch {
-    // Private mode or a blocked storage API: there is nothing to clear.
-  }
-}
-
-function threatTypeFromInputType(value: string | null | undefined) {
-  if (!value) return null
-  return INPUT_TYPE_TO_THREAT_TYPE[value] ?? null
-}
-
-function parseCheckId(value: string | number | null | undefined) {
-  const numeric = typeof value === "number" ? value : Number(value)
-  return Number.isInteger(numeric) && numeric > 0 ? numeric : null
-}
-
-function extractTrailingDigits(value: string) {
-  const match = /(\d+)\s*$/.exec(value)
-  return match ? match[1] : null
-}
-
-function truncateText(value: string, maxLength: number) {
-  const trimmed = value.trim()
-  return trimmed.length <= maxLength
-    ? trimmed
-    : `${trimmed.slice(0, maxLength - 3).trimEnd()}...`
-}
-
 import { getReportCategories } from "@/features/report/services/report.service"
-
-const reportControlClass =
-  "w-full scroll-mt-24 rounded-lg border border-input bg-background text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/25 focus:outline-hidden aria-invalid:border-destructive dark:bg-muted/20 sm:text-sm"
-const reportInputClass = `${reportControlClass} min-h-11 py-2.5 pr-3 pl-10`
-const reportSectionClass =
-  "min-w-0 scroll-mt-24 space-y-4 rounded-2xl border border-border bg-card p-4 shadow-xs sm:space-y-5 sm:p-6"
-
-function ReportSectionHeading({
-  number,
-  id,
-  children,
-}: {
-  number: number
-  id: string
-  children: ReactNode
-}) {
-  const { theme } = useScamCheckTheme()
-  return (
-    <h2 id={id} className="flex items-center gap-3 font-heading text-lg font-bold text-foreground sm:text-xl">
-      <span
-        aria-hidden="true"
-        className={cn(
-          "grid size-8 shrink-0 place-items-center rounded-full border text-sm font-bold tabular-nums",
-          theme.tier1Icon
-        )}
-      >
-        {number}
-      </span>
-      {children}
-    </h2>
-  )
-}
+import {
+  clearReportPrefill,
+  extractTrailingDigits,
+  parseCheckId,
+  peekReportPrefill,
+  reportControlClass,
+  reportInputClass,
+  reportSectionClass,
+  threatTypeFromInputType,
+  truncateText,
+} from "./report-form-helpers"
+import {
+  ReportConfirmationSection,
+  ReportSectionHeading,
+} from "./report-confirmation-section"
 
 interface ReportFormProps {
   onSubmit: (payload: CreateReportPayload) => Promise<void>
@@ -753,136 +661,18 @@ function ReportFormContent({
           </div>
         </section>
 
-        <section id="report-confirmation" tabIndex={-1} aria-labelledby="report-confirmation-heading" className={themedSectionClass}>
-          <ReportSectionHeading number={3} id="report-confirmation-heading">Xác nhận và gửi</ReportSectionHeading>
-
-          <div className="space-y-2 rounded-lg bg-muted/35 p-3.5 text-xs">
-            <div className="flex items-start gap-2 text-emerald-800 dark:text-emerald-300">
-              <ShieldCheck
-                aria-hidden="true"
-                size={16}
-                weight="fill"
-                className="mt-0.5 shrink-0"
-              />
-              <span>
-                Báo cáo sẽ được kiểm duyệt độc lập trước khi cảnh báo cộng đồng.
-              </span>
-            </div>
-            <div className="flex items-start gap-2 text-muted-foreground">
-              <Medal
-                aria-hidden="true"
-                size={16}
-                weight="fill"
-                className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400"
-              />
-              <span>
-                Báo cáo được xác thực giúp bạn nhận{" "}
-                <strong className="font-semibold text-foreground">
-                  50 điểm uy tín
-                </strong>{" "}
-                và nâng thứ hạng.
-              </span>
-            </div>
-          </div>
-
-          <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm font-semibold text-foreground has-[:checked]:border-primary/50">
-            <input
-              ref={confirmationRef}
-              type="checkbox"
-              required
-              aria-invalid={confirmationMissing}
-              aria-describedby={
-                confirmationMissing ? "report-confirmation-error" : undefined
-              }
-              checked={isConfirmed}
-              onChange={(e) => setIsConfirmed(e.target.checked)}
-              className="size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            />
-            <span>Tôi xác nhận thông tin cung cấp là trung thực.</span>
-          </label>
-          {confirmationMissing && (
-            <p
-              id="report-confirmation-error"
-              className="text-xs font-medium text-rose-700 dark:text-rose-300"
-            >
-              Vui lòng xác nhận thông tin cung cấp là trung thực.
-            </p>
-          )}
-
-          {submitError && (
-            <div
-              role="alert"
-              className="flex items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-600 bg-red-50 px-3 py-3.5 text-red-950 dark:border-red-900 dark:border-l-red-400 dark:bg-red-950/40 dark:text-red-100 sm:px-4"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-red-100 text-red-700 dark:bg-red-900/70 dark:text-red-200">
-                <WarningCircle size={21} weight="fill" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 text-sm leading-relaxed">
-                <p className="font-bold">Không thể gửi báo cáo</p>
-                <p className="mt-0.5 [overflow-wrap:anywhere]">
-                  <ReportSubmissionError message={submitError} />
-                </p>
-              </div>
-            </div>
-          )}
-          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4 sm:justify-end">
-            <button
-              type="submit"
-              disabled={isBusy}
-              className={cn(
-                "inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold transition-[background-color,color,opacity,transform] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:w-auto",
-                theme.ctaButton
-              )}
-            >
-              {isBusy ? (
-                <>
-                  <CircleNotch size={16} aria-hidden="true" className="motion-safe:animate-spin" />
-                  <span>Đang gửi báo cáo...</span>
-                </>
-              ) : (
-                <>
-                  <PaperPlaneTilt aria-hidden="true" size={16} weight="fill" />
-                  <span>Gửi báo cáo</span>
-                </>
-              )}
-            </button>
-
-            {isSuccess && (
-              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-                <CheckCircle aria-hidden="true" size={18} weight="fill" />
-                <span>Gửi báo cáo thành công!</span>
-              </span>
-            )}
-          </div>
-
-          {isBusy && attachments.length > 0 && (
-            <div
-              role="status"
-              className="space-y-1.5 text-xs text-muted-foreground tabular-nums"
-            >
-              <span>
-                {uploadProgress < 100
-                  ? `Đang tải tệp đính kèm: ${uploadProgress}%`
-                  : "Đã tải tệp. Đang lưu báo cáo, vui lòng chờ..."}
-              </span>
-              <div
-                role="progressbar"
-                aria-label="Tiến độ tải tệp đính kèm"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={uploadProgress}
-                className="h-1.5 overflow-hidden rounded-full bg-muted"
-              >
-                <div
-                  className="h-full origin-left rounded-full bg-primary transition-transform duration-150"
-                  style={{
-                    transform: `scaleX(${Math.min(100, Math.max(0, uploadProgress)) / 100})`,
-                  }}
-                />
-              </div>
-            </div>
-          )}
-        </section>
+        <ReportConfirmationSection
+          sectionClassName={themedSectionClass}
+          confirmationRef={confirmationRef}
+          confirmationMissing={confirmationMissing}
+          isConfirmed={isConfirmed}
+          onConfirmChange={setIsConfirmed}
+          submitError={submitError}
+          isBusy={isBusy}
+          isSuccess={isSuccess}
+          hasAttachments={attachments.length > 0}
+          uploadProgress={uploadProgress}
+        />
       </fieldset>
     </form>
   )

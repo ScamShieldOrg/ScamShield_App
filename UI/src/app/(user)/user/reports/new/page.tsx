@@ -9,6 +9,7 @@ import { RecentReportsTable } from "@/components/features/report/recent-reports-
 import { ScamErrorCallout } from "@/components/features/check/scam-error-callout"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
+import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
 import { cn } from "@/lib/utils"
 import {
   submitScamReport,
@@ -92,13 +93,14 @@ export default function UserReportsNewPage() {
       {/* Clean Page Header (aligned with /user/history and /user/reports) */}
       <header className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-foreground sm:text-3xl">
               Báo cáo đối tượng lừa đảo
             </h1>
-            <p className="max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
-              Cung cấp thông tin và minh chứng để kiểm duyệt viên xác minh.
-            </p>
+            <PageInfoTooltip
+              label="Thông tin trang báo cáo"
+              text="Cung cấp thông tin và minh chứng để kiểm duyệt viên xác minh."
+            />
           </div>
 
           <a
@@ -170,8 +172,12 @@ export default function UserReportsNewPage() {
             onRetry={() => setReportsRevision((v) => v + 1)}
           />
         )}
-        <ScamTactileSurface innerClassName="p-4 sm:p-5">
-          <RecentReportsTable items={reports} isLoading={isLoadingReports} />
+        <ScamTactileSurface className="p-4 sm:p-5">
+          <RecentReportsTable
+            items={reports}
+            isLoading={isLoadingReports}
+            compact
+          />
         </ScamTactileSurface>
       </div>
     </div>

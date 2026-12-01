@@ -13,6 +13,7 @@ import { toast } from "react-toastify"
 import { cn } from "@/lib/utils"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
+import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
 import {
   getNotifications,
   markAllNotificationsAsRead,
@@ -154,13 +155,15 @@ export default function UserNotificationsPage() {
             Cổng Người Dùng / Giám Sát &amp; Phòng Vệ Số /{" "}
             <span className="text-foreground">Trung Tâm Thông Báo</span>
           </div>
-          <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-foreground sm:text-3xl">
-            Thông báo hệ thống
-          </h1>
-          <p className="max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
-            Cập nhật kết quả phê duyệt báo cáo, tiến trình khiếu nại và cảnh báo
-            từ hệ thống.
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-foreground sm:text-3xl">
+              Thông báo hệ thống
+            </h1>
+            <PageInfoTooltip
+              label="Thông tin trang thông báo"
+              text="Cập nhật kết quả phê duyệt báo cáo, tiến trình khiếu nại và cảnh báo từ hệ thống."
+            />
+          </div>
         </div>
 
         <div className="flex items-center gap-2">

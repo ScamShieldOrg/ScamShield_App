@@ -19,6 +19,7 @@ export function ScamAmbientBackdrop({
 }: ScamAmbientBackdropProps) {
   const containerRef = useRef<HTMLElement>(null)
   const spotlightRef = useRef<HTMLDivElement>(null)
+  const spotlightDotsRef = useRef<HTMLDivElement>(null)
   const rectRef = useRef<DOMRect | null>(null)
   const rafRef = useRef<number | null>(null)
   const pendingCoordsRef = useRef<{ x: number; y: number } | null>(null)
@@ -53,18 +54,28 @@ export function ScamAmbientBackdrop({
       const rect = rectRef.current ?? el.getBoundingClientRect()
       rectRef.current = rect
       pendingCoordsRef.current = {
-        x: event.clientX - rect.left - SPOTLIGHT_HALF_SIZE,
-        y: event.clientY - rect.top - SPOTLIGHT_HALF_SIZE,
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
       }
       if (rafRef.current === null) {
         rafRef.current = window.requestAnimationFrame(() => {
           rafRef.current = null
           const spot = spotlightRef.current
+          const dots = spotlightDotsRef.current
           const coords = pendingCoordsRef.current
-          if (!spot || !coords) return
-          spot.style.transform = `translate3d(${coords.x}px, ${coords.y}px, 0)`
-          if (spot.style.opacity !== "1") {
-            spot.style.opacity = "1"
+          if (!coords) return
+          if (spot) {
+            spot.style.transform = `translate3d(${coords.x - SPOTLIGHT_HALF_SIZE}px, ${coords.y - SPOTLIGHT_HALF_SIZE}px, 0)`
+            if (spot.style.opacity !== "1") {
+              spot.style.opacity = "1"
+            }
+          }
+          if (dots) {
+            dots.style.setProperty("--spot-x", `${coords.x}px`)
+            dots.style.setProperty("--spot-y", `${coords.y}px`)
+            if (dots.style.opacity !== "1") {
+              dots.style.opacity = "1"
+            }
           }
         })
       }
@@ -74,9 +85,11 @@ export function ScamAmbientBackdrop({
 
   const handlePointerLeave = useCallback(() => {
     rectRef.current = null
-    const spot = spotlightRef.current
-    if (spot) {
-      spot.style.opacity = "0"
+    if (spotlightRef.current) {
+      spotlightRef.current.style.opacity = "0"
+    }
+    if (spotlightDotsRef.current) {
+      spotlightDotsRef.current.style.opacity = "0"
     }
   }, [])
 
@@ -109,7 +122,21 @@ export function ScamAmbientBackdrop({
           )}
         />
 
-        {/* 3. GPU-only Pointer-Tracking Spotlight Orb (translate3d, zero repaint/reflow) */}
+        {/* 3. GPU-only Pointer-Tracking Spotlight Orb & Prominent Hover Dots */}
+        <div
+          ref={spotlightDotsRef}
+          style={{
+            opacity: 0,
+            WebkitMaskImage:
+              "radial-gradient(240px circle at var(--spot-x, -9999px) var(--spot-y, -9999px), #000 0%, rgba(0,0,0,0.45) 45%, transparent 75%)",
+            maskImage:
+              "radial-gradient(240px circle at var(--spot-x, -9999px) var(--spot-y, -9999px), #000 0%, rgba(0,0,0,0.45) 45%, transparent 75%)",
+          }}
+          className={cn(
+            "absolute inset-0 [background-size:22px_22px] transition-opacity duration-200 motion-reduce:hidden",
+            theme.spotlightDots
+          )}
+        />
         <div
           ref={spotlightRef}
           style={{

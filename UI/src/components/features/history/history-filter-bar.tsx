@@ -11,6 +11,7 @@ import {
 import { cn } from "@/lib/utils"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
+import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
 
 interface HistoryFilterBarProps {
   searchQuery: string
@@ -41,19 +42,19 @@ export function HistoryFilterBar({
     <div className="space-y-5">
       {/* Header Row: Title + Single Primary CTA */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-foreground">
             Lịch sử kiểm tra
           </h1>
-          <p className="max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
-            Tra cứu lại kết quả phân tích trước đây, đối chiếu cập nhật hồi tố
-            và quản lý nhật ký cá nhân.
-            {typeof totalItems === "number" && (
-              <span className="ml-1.5 font-medium text-foreground tabular-nums">
-                ({totalItems} bản ghi)
-              </span>
-            )}
-          </p>
+          <PageInfoTooltip
+            label="Thông tin trang lịch sử kiểm tra"
+            text="Tra cứu lại kết quả phân tích trước đây, đối chiếu cập nhật hồi tố và quản lý nhật ký cá nhân."
+          />
+          {typeof totalItems === "number" && (
+            <span className="rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-foreground tabular-nums">
+              {totalItems} bản ghi
+            </span>
+          )}
         </div>
 
         <Link
@@ -69,7 +70,7 @@ export function HistoryFilterBar({
       </div>
 
       {/* Filter Surface (Two-Layer Tactile Bezel matching Scam Check) */}
-      <ScamTactileSurface focusable innerClassName="p-3 sm:p-4">
+      <ScamTactileSurface focusable className="p-3 sm:p-4">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
           {/* Search Input */}
           <div className="relative md:col-span-6">
