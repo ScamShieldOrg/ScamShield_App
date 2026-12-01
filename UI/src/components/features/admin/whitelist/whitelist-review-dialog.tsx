@@ -2,7 +2,19 @@
 
 import { useEffect, useState } from "react"
 import { Dialog } from "@base-ui/react/dialog"
-import { ArrowRight, CheckCircle, FileText, X } from "@phosphor-icons/react"
+import {
+  ArrowClockwise,
+  ArrowRight,
+  Buildings,
+  CalendarBlank,
+  ChatCircleText,
+  CheckCircle,
+  EnvelopeSimple,
+  FileText,
+  Globe,
+  Phone,
+  X,
+} from "@phosphor-icons/react"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
 import {
@@ -298,81 +310,144 @@ export function WhitelistReviewDialog({
             </div>
           ) : (
             <div className="mt-5 space-y-5 text-xs">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/20 px-4 py-2.5">
                 <WhitelistStatusBadge status={detail.verificationStatus} />
-                <span className="text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  <CalendarBlank size={14} aria-hidden="true" />
                   Gửi {formatDate(detail.createdAt)}
                 </span>
               </div>
-              <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+
+              <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
                 <section
                   aria-labelledby="partner-info-title"
-                  className="min-w-0 rounded-lg border border-border bg-muted/20 p-4"
+                  className="flex h-full min-w-0 flex-col rounded-xl border border-border bg-muted/15 p-4 sm:p-5"
                 >
-                  <h3
-                    id="partner-info-title"
-                    className="font-heading text-sm font-bold"
-                  >
-                    Thông tin doanh nghiệp
-                  </h3>
-                  <dl className="mt-4 grid gap-y-3 sm:grid-cols-2 sm:gap-x-8">
-                    <div>
-                      <dt className="text-muted-foreground">Tên pháp nhân</dt>
-                      <dd className="mt-0.5 font-semibold">
-                        {detail.legalName}
-                      </dd>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
+                    <div className="flex items-center gap-2">
+                      <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        <Buildings
+                          size={16}
+                          weight="duotone"
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <h3
+                        id="partner-info-title"
+                        className="font-heading text-sm font-bold text-foreground"
+                      >
+                        Thông tin doanh nghiệp
+                      </h3>
                     </div>
-                    <div>
-                      <dt className="text-muted-foreground">Mã số thuế</dt>
-                      <dd className="mt-0.5 font-mono font-semibold">
-                        {detail.taxCode}
-                      </dd>
+                    <span className="rounded-md border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      Hồ sơ đăng ký
+                    </span>
+                  </div>
+
+                  <div className="mt-4 flex flex-1 flex-col gap-3.5">
+                    <dl className="grid gap-3 rounded-xl border border-border/80 bg-background p-3.5 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <dt className="text-[11px] font-medium text-muted-foreground">
+                          Tên pháp nhân
+                        </dt>
+                        <dd className="mt-0.5 text-sm font-bold break-words text-foreground">
+                          {detail.legalName || "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[11px] font-medium text-muted-foreground">
+                          Mã số thuế
+                        </dt>
+                        <dd className="mt-0.5 font-mono text-sm font-semibold text-foreground tabular-nums">
+                          {detail.taxCode || "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[11px] font-medium text-muted-foreground">
+                          Đại diện pháp luật
+                        </dt>
+                        <dd className="mt-0.5 font-semibold text-foreground">
+                          {detail.legalRepresentative ? "Có" : "Được ủy quyền"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[11px] font-medium text-muted-foreground">
+                          Người đăng ký
+                        </dt>
+                        <dd className="mt-0.5 font-semibold text-foreground">
+                          {detail.representativeNameAndTitle || "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[11px] font-medium text-muted-foreground">
+                          Số điện thoại liên hệ
+                        </dt>
+                        <dd className="mt-0.5 font-mono font-medium text-foreground tabular-nums">
+                          {detail.contactPhone || "—"}
+                        </dd>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <dt className="text-[11px] font-medium text-muted-foreground">
+                          Email doanh nghiệp
+                        </dt>
+                        <dd className="mt-0.5 flex items-center gap-1.5 font-medium break-words text-foreground">
+                          <EnvelopeSimple
+                            size={14}
+                            className="shrink-0 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                          <span>{detail.corporateEmail || "—"}</span>
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <div className="mt-auto space-y-2 rounded-xl border border-border/80 bg-background p-3.5">
+                      <h4 className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
+                        Chỉ báo chính thức đăng ký
+                      </h4>
+                      <dl className="grid gap-2.5 sm:grid-cols-2">
+                        <div className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2 sm:col-span-2">
+                          <dt className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <Globe
+                              size={13}
+                              className="text-primary"
+                              aria-hidden="true"
+                            />
+                            <span>Tên miền</span>
+                          </dt>
+                          <dd className="mt-0.5 font-mono text-xs font-semibold break-all text-foreground">
+                            {detail.officialDomain || "—"}
+                          </dd>
+                        </div>
+                        <div className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2">
+                          <dt className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <Phone
+                              size={13}
+                              className="text-primary"
+                              aria-hidden="true"
+                            />
+                            <span>Hotline</span>
+                          </dt>
+                          <dd className="mt-0.5 font-mono text-xs font-semibold text-foreground tabular-nums">
+                            {detail.officialHotline || "—"}
+                          </dd>
+                        </div>
+                        <div className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2">
+                          <dt className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <ChatCircleText
+                              size={13}
+                              className="text-primary"
+                              aria-hidden="true"
+                            />
+                            <span>SMS Brandname</span>
+                          </dt>
+                          <dd className="mt-0.5 font-mono text-xs font-semibold break-words text-foreground">
+                            {detail.smsBrandName || "—"}
+                          </dd>
+                        </div>
+                      </dl>
                     </div>
-                    <div>
-                      <dt className="text-muted-foreground">Người đăng ký</dt>
-                      <dd className="mt-0.5 font-semibold">
-                        {detail.representativeNameAndTitle}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">
-                        Đại diện pháp luật
-                      </dt>
-                      <dd className="mt-0.5">
-                        {detail.legalRepresentative ? "Có" : "Được ủy quyền"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Email</dt>
-                      <dd className="mt-0.5 break-all">
-                        {detail.corporateEmail}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">
-                        Số điện thoại liên hệ
-                      </dt>
-                      <dd className="mt-0.5">{detail.contactPhone}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Tên miền</dt>
-                      <dd className="mt-0.5 font-mono break-all">
-                        {detail.officialDomain}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Hotline</dt>
-                      <dd className="mt-0.5 font-mono">
-                        {detail.officialHotline}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">SMS Brandname</dt>
-                      <dd className="mt-0.5 font-mono">
-                        {detail.smsBrandName}
-                      </dd>
-                    </div>
-                  </dl>
+                  </div>
                 </section>
 
                 <BusinessVerificationPanel
@@ -381,62 +456,71 @@ export function WhitelistReviewDialog({
                 />
               </div>
 
-              <section aria-label="Tài liệu đính kèm">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mb-2"
-                  onClick={() => setDetailRevision((value) => value + 1)}
-                >
-                  Làm mới trạng thái
-                </Button>
-                <p className="mb-2 text-muted-foreground">
-                  Đối soát tài liệu:{" "}
-                  {detail.documentVerificationStatus === "PENDING_OCR" ||
-                  detail.documentVerificationStatus === "RUNNING_OCR"
-                    ? "Đang xử lý OCR"
-                    : detail.documentVerificationStatus === "PASSED"
-                      ? "Đã đối soát"
-                      : detail.documentVerificationStatus === "FLAGGED"
-                        ? "Cần quản trị viên kiểm tra"
-                        : "Không yêu cầu OCR"}
-                </p>
-                <h3 className="font-heading text-sm font-bold">
-                  Tài liệu đính kèm (
-                  {getDocumentGroups(detail).reduce(
-                    (count, group) => count + group.documents.length,
-                    0
-                  )}
-                  )
-                </h3>
-                <div className="mt-3 space-y-4">
+              <section
+                aria-label="Tài liệu đính kèm"
+                className="space-y-3 rounded-xl border border-border bg-muted/15 p-4 sm:p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h3 className="font-heading text-sm font-bold text-foreground">
+                      Tài liệu đính kèm (
+                      {getDocumentGroups(detail).reduce(
+                        (count, group) => count + group.documents.length,
+                        0
+                      )}
+                      )
+                    </h3>
+                    <span className="rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      Đối soát tài liệu:{" "}
+                      {detail.documentVerificationStatus === "PENDING_OCR" ||
+                      detail.documentVerificationStatus === "RUNNING_OCR"
+                        ? "Đang xử lý OCR"
+                        : detail.documentVerificationStatus === "PASSED"
+                          ? "Đã đối soát"
+                          : detail.documentVerificationStatus === "FLAGGED"
+                            ? "Cần quản trị viên kiểm tra"
+                            : "Không yêu cầu OCR"}
+                    </span>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDetailRevision((value) => value + 1)}
+                    className="h-8 gap-1.5 bg-background text-xs"
+                  >
+                    <ArrowClockwise size={13} aria-hidden="true" />
+                    Làm mới trạng thái
+                  </Button>
+                </div>
+
+                <div className="space-y-3">
                   {getDocumentGroups(detail).map((group) => (
                     <div
                       key={group.documentType}
-                      className="rounded-xl border border-border bg-muted/20 p-4"
+                      className="rounded-xl border border-border/80 bg-background p-3.5"
                     >
-                      <h4 className="border-b border-border pb-2 font-heading text-sm font-semibold">
+                      <h4 className="border-b border-border/70 pb-2 font-heading text-xs font-bold tracking-wide text-foreground uppercase">
                         {documentLabels[group.documentType] ||
                           group.documentType}{" "}
                         ({group.documents.length})
                       </h4>
                       {group.documents.length === 0 ? (
-                        <p className="mt-2 text-muted-foreground">
+                        <p className="mt-2.5 text-xs text-muted-foreground italic">
                           Chưa có tài liệu.
                         </p>
                       ) : (
-                        <ul className="mt-2 space-y-2">
+                        <ul className="mt-2.5 space-y-2">
                           {group.documents.map((document) => (
                             <li
                               key={document.id}
-                              className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3 py-2"
+                              className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/20 px-3 py-2"
                             >
                               <div className="flex min-w-0 items-center gap-2">
                                 <FileText
-                                  size={17}
+                                  size={16}
                                   className="shrink-0 text-primary"
                                 />
-                                <span className="truncate">
+                                <span className="truncate font-medium text-foreground">
                                   {document.fileName}
                                 </span>
                                 {document.storageStatus === "MOVING" && (
@@ -448,6 +532,7 @@ export function WhitelistReviewDialog({
                               <Button
                                 variant="outline"
                                 size="sm"
+                                className="h-8 bg-background text-xs"
                                 disabled={
                                   openingDocument !== null ||
                                   document.storageStatus === "MOVING"

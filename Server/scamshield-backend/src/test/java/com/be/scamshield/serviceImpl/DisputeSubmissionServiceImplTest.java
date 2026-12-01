@@ -25,6 +25,7 @@ import com.be.scamshield.repository.DisputeEvidenceRepository;
 import com.be.scamshield.repository.DisputeRepository;
 import com.be.scamshield.repository.UserRepository;
 import jakarta.validation.Validator;
+import com.be.scamshield.service.IPartnerIncidentService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -79,6 +80,8 @@ class DisputeSubmissionServiceImplTest {
 
         @Mock
         private Clock clock;
+
+        @Mock private IPartnerIncidentService partnerIncidents;
 
         @InjectMocks
         private DisputeSubmissionServiceImpl service;
@@ -710,4 +713,25 @@ class DisputeSubmissionServiceImplTest {
                                 .isInstanceOf(DisputeConflictException.class)
                                 .hasMessageContaining("Hồ sơ đã nộp; không thể chỉnh sửa hoặc gửi lại như bản nháp");
         }
+        @Test
+        void dashboardContextCannotSubmitForAnotherPartnersIncident() {
+                sampleSubmitRequest.setConfirmedIndicatorId(50L);
+                when(confirmedRepository.findForDispute(any(), any())).thenReturn(List.of(sampleConfirmedIndicator));
+                when(partnerIncidents.detail(10L, 50L)).thenThrow(new ResourceNotFoundException("Không tìm thấy vụ việc"));
+                assertThatThrownBy(() -> service.submit(10L, sampleSubmitRequest, List.of(validPdfFile)))
+                        .isInstanceOf(ResourceNotFoundException.class);
+                verify(disputeRepository, never()).saveAndFlush(any());
+                verifyNoInteractions(storage);
+        }
+
+        @Test
+        void dashboardContextCannotTargetDifferentIndicator() {
+                sampleSubmitRequest.setConfirmedIndicatorId(999L);
+                when(confirmedRepository.findForDispute(any(), any())).thenReturn(List.of(sampleConfirmedIndicator));
+                assertThatThrownBy(() -> service.submit(10L, sampleSubmitRequest, List.of(validPdfFile)))
+                        .isInstanceOf(BadRequestException.class);
+                verify(disputeRepository, never()).saveAndFlush(any());
+                verifyNoInteractions(partnerIncidents, storage);
+        }
+
 }

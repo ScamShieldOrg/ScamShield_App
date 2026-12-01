@@ -39,7 +39,8 @@ interface DisputeTrackingViewProps {
   onNavigateToSubmit?: () => void
 }
 
-type FilterOption = "ALL" | "IN_PROGRESS" | "APPROVED" | "NEEDS_INFO" | "REJECTED"
+type FilterOption =
+  "ALL" | "IN_PROGRESS" | "APPROVED" | "NEEDS_INFO" | "REJECTED"
 
 export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewProps) {
   const { theme } = useScamCheckTheme()
@@ -80,7 +81,9 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
         if (!isCancelled) {
           console.error("Lỗi khi tải dữ liệu khiếu nại:", err)
           const message =
-            err instanceof Error ? err.message : "Không thể tải dữ liệu khiếu nại."
+            err instanceof Error
+              ? err.message
+              : "Không thể tải dữ liệu khiếu nại."
           toast.error(message)
         }
       } finally {
@@ -141,35 +144,35 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
     switch (status) {
       case "PENDING":
         return (
-          <div className="flex items-center gap-1.5 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-[10px] font-bold px-3 py-1.5 rounded-full border border-amber-200 dark:border-amber-800">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+          <div className="flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-[10px] font-bold text-amber-700 dark:border-amber-800 dark:bg-amber-900/30 dark:text-amber-400">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500"></span>
             ĐÃ TIẾP NHẬN - CHỜ PHÂN CÔNG
           </div>
         )
       case "IN_REVIEW":
         return (
-          <div className="flex items-center gap-1.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[10px] font-bold px-3 py-1.5 rounded-full border border-blue-200 dark:border-blue-800">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
+          <div className="flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-[10px] font-bold text-blue-600 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-blue-500"></span>
             ĐANG THỤ LÝ ĐỐI SOÁT
           </div>
         )
       case "NEEDS_MORE_INFO":
         return (
-          <div className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 text-[10px] font-bold px-3 py-1.5 rounded-full border border-purple-200 dark:border-purple-800">
+          <div className="flex items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 px-3 py-1.5 text-[10px] font-bold text-purple-600 dark:border-purple-800 dark:bg-purple-900/30 dark:text-purple-400">
             <WarningCircle weight="bold" className="text-sm" />
             CẦN BỔ SUNG MINH CHỨNG
           </div>
         )
       case "APPROVED":
         return (
-          <div className="flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold px-3 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+          <div className="flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[10px] font-bold text-emerald-600 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400">
             <CheckCircle weight="fill" className="text-sm" />
-            ĐÃ GỠ BLACKLIST
+            ĐÃ CHẤP NHẬN
           </div>
         )
       case "REJECTED":
         return (
-          <div className="flex items-center gap-1.5 bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 text-[10px] font-bold px-3 py-1.5 rounded-full border border-rose-200 dark:border-rose-800">
+          <div className="flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-[10px] font-bold text-rose-600 dark:border-rose-800 dark:bg-rose-900/30 dark:text-rose-400">
             <XCircle weight="fill" className="text-sm" />
             TỪ CHỐI GIẢI TỎA
           </div>
@@ -177,7 +180,7 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
       case "DRAFT":
       default:
         return (
-          <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold px-3 py-1.5 rounded-full">
+          <div className="flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             BẢN NHÁP
           </div>
         )
@@ -200,7 +203,9 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
 
   const totalCount = summary?.totalSubmitted ?? 0
   const inProgressCount =
-    (summary?.pending ?? 0) + (summary?.inReview ?? 0) + (summary?.needsMoreInfo ?? 0)
+    (summary?.pending ?? 0) +
+    (summary?.inReview ?? 0) +
+    (summary?.needsMoreInfo ?? 0)
   const approvedCount = summary?.approved ?? 0
   const rejectedCount = summary?.rejected ?? 0
 
@@ -379,7 +384,8 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
       ) : (
         <div className="space-y-4">
           {disputes.map((item) => {
-            const hasAttachments = item.attachments && item.attachments.length > 0
+            const hasAttachments =
+              item.attachments && item.attachments.length > 0
             const isApproved = item.status === "APPROVED"
             const isNeedsMoreInfo = item.status === "NEEDS_MORE_INFO"
 
@@ -387,16 +393,16 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
               <ScamTactileSurface key={item.id}>
                 <div className="p-5 md:p-6 pb-0">
                   {/* Top Bar: Code, Date, Priority, Badge */}
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+                  <div className="mb-5 flex flex-col justify-between gap-3 md:flex-row md:items-center">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                      <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
                         #{item.disputeCode || `DSP-${item.id}`}
                       </span>
-                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mx-1 flex items-center gap-1">
+                      <span className="mx-1 flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                         • Nộp lúc {formatDate(item.createdAt)}
                       </span>
                       {item.priority === "HIGH" && (
-                        <span className="bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold px-2 py-0.5 rounded-md">
+                        <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400">
                           Độ ưu tiên cao (Doanh nghiệp)
                         </span>
                       )}
@@ -405,17 +411,17 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
                   </div>
 
                   {/* Indicators Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+                  <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-3">
                     {/* Indicator Value */}
                     <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         {renderIndicatorIcon(item.indicator?.type)}
                       </div>
                       <div className="overflow-hidden">
-                        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5">
+                        <div className="mb-0.5 text-[10px] font-bold tracking-widest text-slate-500 uppercase">
                           CHỈ SỐ PHÚC KHẢO
                         </div>
-                        <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                        <div className="truncate text-sm font-bold text-slate-900 dark:text-white">
                           {item.indicator?.displayValue || "Chưa rõ"}
                         </div>
                       </div>
@@ -423,11 +429,11 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
 
                     {/* Legal Relationship */}
                     <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         <LockKey weight="fill" />
                       </div>
                       <div>
-                        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5">
+                        <div className="mb-0.5 text-[10px] font-bold tracking-widest text-slate-500 uppercase">
                           TƯ CÁCH KHAI BÁO
                         </div>
                         <div className="text-sm font-bold text-slate-900 dark:text-white">
@@ -438,15 +444,17 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
 
                     {/* Attachments Summary */}
                     <div className="flex items-start gap-3">
-                      <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                         <FileText weight="fill" />
                       </div>
                       <div>
-                        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-0.5">
+                        <div className="mb-0.5 text-[10px] font-bold tracking-widest text-slate-500 uppercase">
                           TÀI LIỆU ĐÍNH KÈM
                         </div>
                         <div className="text-sm font-bold text-slate-900 dark:text-white">
-                          {item.evidenceCount || (item.attachments?.length ?? 0)} tệp minh chứng
+                          {item.evidenceCount ||
+                            (item.attachments?.length ?? 0)}{" "}
+                          tệp minh chứng
                         </div>
                       </div>
                     </div>
@@ -454,21 +462,26 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
 
                   {/* Reason Quote */}
                   {item.reason && (
-                    <div className="mb-4 text-xs bg-slate-50 dark:bg-slate-800/40 p-3 rounded-lg border border-slate-100 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-medium">
-                      <strong className="text-slate-700 dark:text-slate-300">Lý do khiếu nại: </strong>
+                    <div className="mb-4 rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
+                      <strong className="text-slate-700 dark:text-slate-300">
+                        Lý do khiếu nại:{" "}
+                      </strong>
                       {item.reason}
                     </div>
                   )}
 
                   {/* In-Review or General Progress Message */}
                   {item.progressMessage && (
-                    <div className="bg-orange-50/60 dark:bg-orange-900/10 border border-orange-200 dark:border-orange-900/30 rounded-lg p-4 flex gap-3 mb-5">
-                      <Info weight="fill" className="text-orange-500 shrink-0 text-lg mt-0.5" />
+                    <div className="mb-5 flex gap-3 rounded-lg border border-orange-200 bg-orange-50/60 p-4 dark:border-orange-900/30 dark:bg-orange-900/10">
+                      <Info
+                        weight="fill"
+                        className="mt-0.5 shrink-0 text-lg text-orange-500"
+                      />
                       <div>
-                        <h4 className="text-xs font-bold text-slate-900 dark:text-white mb-1">
+                        <h4 className="mb-1 text-xs font-bold text-slate-900 dark:text-white">
                           Tiến trình thẩm định của Hội đồng:
                         </h4>
-                        <p className="text-[13px] text-slate-600 dark:text-slate-400 font-medium leading-relaxed">
+                        <p className="text-[13px] leading-relaxed font-medium text-slate-600 dark:text-slate-400">
                           {item.progressMessage}
                         </p>
                       </div>
@@ -477,18 +490,22 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
 
                   {/* Needs More Info Box */}
                   {isNeedsMoreInfo && item.supplementReason && (
-                    <div className="bg-purple-50/60 dark:bg-purple-900/10 border border-purple-200 dark:border-purple-900/30 rounded-lg p-4 flex gap-3 mb-5">
-                      <WarningCircle weight="fill" className="text-purple-600 shrink-0 text-lg mt-0.5" />
+                    <div className="mb-5 flex gap-3 rounded-lg border border-purple-200 bg-purple-50/60 p-4 dark:border-purple-900/30 dark:bg-purple-900/10">
+                      <WarningCircle
+                        weight="fill"
+                        className="mt-0.5 shrink-0 text-lg text-purple-600"
+                      />
                       <div className="space-y-1">
                         <h4 className="text-xs font-bold text-purple-900 dark:text-purple-200">
                           Yêu cầu bổ sung tài liệu từ Kiểm duyệt viên:
                         </h4>
-                        <p className="text-[13px] text-purple-800 dark:text-purple-300 font-medium leading-relaxed">
+                        <p className="text-[13px] leading-relaxed font-medium text-purple-800 dark:text-purple-300">
                           {item.supplementReason}
                         </p>
                         {item.supplementDeadline && (
-                          <div className="text-xs font-bold text-red-600 dark:text-red-400 pt-1">
-                            Hạn chót bổ sung: {formatDate(item.supplementDeadline)}
+                          <div className="pt-1 text-xs font-bold text-red-600 dark:text-red-400">
+                            Hạn chót bổ sung:{" "}
+                            {formatDate(item.supplementDeadline)}
                           </div>
                         )}
                       </div>
@@ -497,15 +514,18 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
 
                   {/* Approved Resolution Box */}
                   {isApproved && (
-                    <div className="bg-emerald-50/60 dark:bg-emerald-900/10 border border-emerald-200 dark:border-emerald-900/30 rounded-lg p-4 flex gap-3 mb-5">
-                      <CheckCircle weight="fill" className="text-emerald-500 shrink-0 text-lg mt-0.5" />
+                    <div className="mb-5 flex gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4 dark:border-emerald-900/30 dark:bg-emerald-900/10">
+                      <CheckCircle
+                        weight="fill"
+                        className="mt-0.5 shrink-0 text-lg text-emerald-500"
+                      />
                       <div>
-                        <h4 className="text-xs font-bold text-slate-900 dark:text-white mb-1">
+                        <h4 className="mb-1 text-xs font-bold text-slate-900 dark:text-white">
                           Kết luận thẩm định:
                         </h4>
-                        <p className="text-[13px] text-slate-600 dark:text-slate-400 font-medium leading-relaxed">
+                        <p className="text-[13px] leading-relaxed font-medium text-slate-600 dark:text-slate-400">
                           {item.resolutionReason ||
-                            "Hồ sơ khiếu nại đã được chấp thuận. Xác thực Blacklist trong hệ thống đã được thu hồi và khôi phục nhãn an toàn."}
+                            "Hồ sơ phản bác đã được chấp nhận. Xem kết luận xử lý và trạng thái chỉ báo để biết kết quả."}
                         </p>
                       </div>
                     </div>
@@ -514,7 +534,7 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
                   {/* Attachments List */}
                   {hasAttachments && (
                     <div className="pb-4">
-                      <div className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2">
+                      <div className="mb-2 text-[11px] font-bold tracking-widest text-slate-500 uppercase">
                         Tệp chứng cứ đính kèm ({item.attachments.length}):
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -526,17 +546,26 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
                               href={att.fileUrl || "#"}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                             >
                               {isPdf ? (
-                                <FilePdf weight="fill" className="text-red-500 text-base" />
+                                <FilePdf
+                                  weight="fill"
+                                  className="text-base text-red-500"
+                                />
                               ) : (
-                                <FileImage weight="fill" className="text-blue-500 text-base" />
+                                <FileImage
+                                  weight="fill"
+                                  className="text-base text-blue-500"
+                                />
                               )}
                               <span className="max-w-[200px] truncate">
                                 {att.fileName || `Tài liệu #${att.id}`}
                               </span>
-                              <DownloadSimple weight="bold" className="text-slate-400 text-xs" />
+                              <DownloadSimple
+                                weight="bold"
+                                className="text-xs text-slate-400"
+                              />
                             </a>
                           )
                         })}
@@ -546,17 +575,22 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
                 </div>
 
                 {/* Bottom Footer Actions */}
-                <div className="bg-slate-50/80 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 p-4 md:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex flex-col justify-between gap-4 border-t border-slate-100 bg-slate-50/80 p-4 sm:flex-row sm:items-center md:px-6 dark:border-slate-800 dark:bg-slate-800/50">
                   <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
                     {item.estimatedResolutionAt ? (
                       <>
                         <Clock weight="bold" />
-                        <span>Ước tính có kết quả trước: {formatDate(item.estimatedResolutionAt)}</span>
+                        <span>
+                          Ước tính có kết quả trước:{" "}
+                          {formatDate(item.estimatedResolutionAt)}
+                        </span>
                       </>
                     ) : item.resolvedAt ? (
                       <>
                         <Calendar weight="bold" />
-                        <span>Đã hoàn tất ngày: {formatDate(item.resolvedAt)}</span>
+                        <span>
+                          Đã hoàn tất ngày: {formatDate(item.resolvedAt)}
+                        </span>
                       </>
                     ) : (
                       <>
@@ -572,9 +606,10 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
                         href={item.resolutionDocumentUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-[11px] font-bold px-3 py-1.5 rounded-md transition-colors flex items-center gap-1.5"
+                        className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
                       >
-                        <DownloadSimple weight="bold" /> Tải biên bản giải tỏa (.PDF)
+                        <DownloadSimple weight="bold" /> Tải biên bản giải tỏa
+                        (.PDF)
                       </a>
                     )}
                   </div>

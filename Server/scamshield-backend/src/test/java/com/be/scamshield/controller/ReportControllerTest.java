@@ -2,6 +2,8 @@ package com.be.scamshield.controller;
 
 import com.be.scamshield.config.SecurityConfig;
 import com.be.scamshield.dto.request.CreateReportRequest;
+import com.be.scamshield.dto.request.PresignedUrlRequest;
+import com.be.scamshield.dto.response.PresignedUrlResponse;
 import com.be.scamshield.dto.response.ReportResponse;
 import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.exception.ResourceNotFoundException;
@@ -20,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,6 +38,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,6 +54,24 @@ class ReportControllerTest {
             {"threatType":"PHONE","targetIdentifier":"0912345678","category":"OTHER",
              "description":"Nội dung báo cáo","regionCode":"01","isConfirmed":true}
             """;
+
+    @Test
+    void authenticatedReporterCanRequestAnEvidenceUploadUrl() throws Exception {
+        var caller = UserPrincipal.builder().id(1L).username("reporter@example.test")
+                .authorities(List.of(new SimpleGrantedAuthority("ROLE_REGISTERED_USER"))).build();
+        var request = new PresignedUrlRequest("proof.jpg", "image/jpeg");
+        when(reports.createEvidenceUploadUrl(request, caller)).thenReturn(PresignedUrlResponse.builder()
+                .uploadUrl("https://storage.example.test/upload").fileUrl("https://storage.example.test/proof.jpg").build());
+
+        mvc.perform(post("/api/reports/presigned-url").with(user(caller))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fileName":"proof.jpg","contentType":"image/jpeg"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.uploadUrl").value("https://storage.example.test/upload"))
+                .andExpect(jsonPath("$.data.fileUrl").value("https://storage.example.test/proof.jpg"));
+    }
 
     @Test
     void anonymousCannotReadReportDetail() throws Exception {

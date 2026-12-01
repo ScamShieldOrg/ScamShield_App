@@ -140,7 +140,11 @@ export async function getPublishedEvidenceImage(
   }
 }
 
-export async function getEvidenceImageSource(reportId: string | number, evidenceId: number, signal: AbortSignal): Promise<string> {
+export async function getEvidenceImageSource(
+  reportId: string | number,
+  evidenceId: number,
+  signal: AbortSignal
+): Promise<string> {
   try {
     const { data } = await authorizeApi.get<BaseApiResponse<string>>(
       `/moderator/reports/${parseReportNumericId(reportId)}/evidence/${evidenceId}/image-source`,
@@ -164,11 +168,17 @@ export async function submitModerationDecision(
       decision: payload.decision,
       reason: payload.reason.trim() || undefined,
       categoryId: payload.categoryId,
+      impersonatedPartnerId: payload.impersonatedPartnerId,
+      publicReason: payload.publicReason,
+      publicEvidenceSummary: payload.publicEvidenceSummary,
     }
     let body: FormData | typeof request = request
     if (payload.publicImages?.length) {
       const form = new FormData()
-      form.append("request", new Blob([JSON.stringify(request)], { type: "application/json" }))
+      form.append(
+        "request",
+        new Blob([JSON.stringify(request)], { type: "application/json" })
+      )
       form.append("publicImageConfirmed", "true")
       for (const { evidenceId, file } of payload.publicImages) {
         form.append("publicEvidenceId", String(evidenceId))
@@ -190,5 +200,14 @@ export async function submitModerationDecision(
     }
   } catch (e) {
     throw actionError(e)
+  }
+}
+
+/** Enqueue an evidence analysis using the existing moderator endpoint. */
+export async function requestEvidenceAnalysis(reportId: number, evidenceId: number) {
+  try {
+    await authorizeApi.post(`/moderator/reports/${reportId}/evidence/${evidenceId}/analysis`)
+  } catch (error) {
+    throw actionError(error)
   }
 }

@@ -12,6 +12,7 @@ import com.be.scamshield.exception.UnauthorizedException;
 import com.be.scamshield.external.SupabaseStorageService;
 import com.be.scamshield.repository.DisputeEvidenceRepository;
 import com.be.scamshield.repository.DisputeRepository;
+import com.be.scamshield.service.IPartnerIncidentService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,10 +39,11 @@ class DisputeServiceImplTest {
     @Mock private DisputeRepository disputes;
     @Mock private DisputeEvidenceRepository evidence;
     @Mock private SupabaseStorageService storage;
+    @Mock private IPartnerIncidentService partnerIncidents;
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-19T08:00:00Z"), ZoneOffset.UTC);
 
     private DisputeServiceImpl service() {
-        return new DisputeServiceImpl(disputes, evidence, clock, storage);
+        return new DisputeServiceImpl(disputes, evidence, clock, partnerIncidents, storage);
     }
 
     @ParameterizedTest

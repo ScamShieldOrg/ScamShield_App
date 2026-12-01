@@ -16,7 +16,7 @@ import lombok.NoArgsConstructor;
 public class DisputeVerdictRequest {
 
     @NotBlank(message = "Phán quyết không được để trống")
-    @Schema(description = "Phán quyết: RETRACT (Thu hồi chỉ số / Chấp nhận kháng nghị) hoặc UPHOLD (Duy trì quyết định / Từ chối kháng nghị)", example = "RETRACT")
+    @Schema(description = "Phán quyết: RETRACT (thu hồi xác nhận), UPHOLD (duy trì xác nhận)", example = "RETRACT")
     private String verdict;
 
     @NotBlank(message = "Lý do phán quyết không được để trống")

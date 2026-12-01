@@ -2,7 +2,14 @@
 import { useCallback, useEffect, useState, useRef } from "react"
 import Link from "next/link"
 import { ExpandableIconButton } from "@/components/shared/expandable-icon-action"
-import { ArrowRight, ClipboardText, Flag, Gavel, ShieldWarning, UserCircle } from "@phosphor-icons/react"
+import {
+  ArrowRight,
+  ClipboardText,
+  Flag,
+  Gavel,
+  ShieldWarning,
+  UserCircle,
+} from "@phosphor-icons/react"
 import type {
   ModeratorReportItem,
   ModerationDecisionPayload,
@@ -13,14 +20,12 @@ import {
   reportTargetTypeLabel,
   ownsReportReview,
 } from "@/features/moderator/report-review"
+import { ConfirmedIndicatorSummary } from "./confirmed-indicator-summary"
 import { ReportEvidencePreview } from "./report-evidence-preview"
 import { ReportDecisionForm } from "./report-decision-form"
 import { ModeratorEscalateModal } from "./abuse-escalation/moderator-escalate-modal"
 import { formatReportPhoneInput } from "@/features/report/utils/report-phone"
 import { cn } from "@/lib/utils"
-
-const panelSurface =
-  "rounded-xl border border-black/10 bg-card p-5 shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] sm:p-6 dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]"
 
 function contextDate(value: string | null) {
   return value ? new Date(value).toLocaleDateString("vi-VN") : "Chưa có dữ liệu"
@@ -86,9 +91,15 @@ function ReviewContext({
           name: item.reportedBy,
           groups: reporterFields
             ? [
-              { heading: "Hồ sơ và liên hệ", fields: reporterFields.slice(0, 4) },
-              { heading: "Hoạt động gửi báo cáo và khiếu nại", fields: reporterFields.slice(4) },
-            ]
+                {
+                  heading: "Hồ sơ và liên hệ",
+                  fields: reporterFields.slice(0, 4),
+                },
+                {
+                  heading: "Hoạt động gửi báo cáo và khiếu nại",
+                  fields: reporterFields.slice(4),
+                },
+              ]
             : [],
         },
       ].map(({ title, name, groups }, index) => (
@@ -96,16 +107,28 @@ function ReviewContext({
           key={title}
           className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5"
         >
-          <div className={`rounded-xl border px-3 py-3 sm:px-4 ${index === 0 ? "border-sky-200 bg-sky-50 dark:border-sky-900 dark:bg-sky-950/45" : "border-border bg-muted/50"}`}>
+          <div
+            className={`rounded-xl border px-3 py-3 sm:px-4 ${index === 0 ? "border-sky-200 bg-sky-50 dark:border-sky-900 dark:bg-sky-950/45" : "border-border bg-muted/50"}`}
+          >
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               {index === 0 ? (
-                <ClipboardText size={18} className="shrink-0 text-sky-800 dark:text-sky-200" aria-hidden="true" />
+                <ClipboardText
+                  size={18}
+                  className="shrink-0 text-sky-800 dark:text-sky-200"
+                  aria-hidden="true"
+                />
               ) : (
-                <UserCircle size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                <UserCircle
+                  size={18}
+                  className="shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
               )}
               {title}
             </h2>
-            <p className={`mt-1 font-bold wrap-anywhere tracking-tight ${index === 0 ? "text-2xl sm:text-3xl" : "text-xl"}`}>
+            <p
+              className={`mt-1 font-bold tracking-tight wrap-anywhere ${index === 0 ? "text-2xl sm:text-3xl" : "text-xl"}`}
+            >
               {name}
             </p>
             {index === 0 && (
@@ -177,7 +200,9 @@ function ReviewContext({
               <h3 className="text-sm font-semibold">Nội dung báo cáo</h3>
               <dl className="flex flex-wrap gap-x-6 gap-y-2">
                 <div className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">Loại lừa đảo</dt>
+                  <dt className="text-xs text-muted-foreground">
+                    Loại lừa đảo
+                  </dt>
                   <dd className="text-sm font-semibold wrap-anywhere">
                     {item.category}
                   </dd>
@@ -213,7 +238,11 @@ function ReviewContext({
           {index === 1 && (
             <div className="mt-4 rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 dark:border-amber-900/60 dark:bg-amber-950/20">
               <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
-                <ShieldWarning size={17} className="shrink-0" aria-hidden="true" />
+                <ShieldWarning
+                  size={17}
+                  className="shrink-0"
+                  aria-hidden="true"
+                />
                 Dấu hiệu lạm dụng
               </h3>
               {reporter && (
@@ -237,7 +266,11 @@ function ReviewContext({
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-1 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   Xử lý lạm dụng
-                  <ArrowRight size={14} className="shrink-0" aria-hidden="true" />
+                  <ArrowRight
+                    size={14}
+                    className="shrink-0"
+                    aria-hidden="true"
+                  />
                 </Link>
               </div>
             </div>
@@ -264,7 +297,8 @@ export function ReportQueueDetailView({
   const [isEscalateOpen, setIsEscalateOpen] = useState(false)
   const [formDirty, setFormDirty] = useState(false)
   const [imageDraftActive, setImageDraftActive] = useState(false)
-  const [publicImages, setPublicImages] = useState<ModerationDecisionPayload["publicImages"]>()
+  const [publicImages, setPublicImages] =
+    useState<ModerationDecisionPayload["publicImages"]>()
   const updatePublicationDraft = useCallback(
     (active: boolean, images?: ModerationDecisionPayload["publicImages"]) => {
       setImageDraftActive(active)
@@ -323,7 +357,7 @@ export function ReportQueueDetailView({
               type="button"
               disabled={busy}
               onClick={() => void onStartReview()}
-              className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-xs transition-[opacity,transform] duration-120 hover:bg-primary/90 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+              className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-xs transition-[opacity,transform] duration-120 hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98] disabled:opacity-50"
             >
               <Gavel size={16} aria-hidden="true" />
               <span>
@@ -344,7 +378,10 @@ export function ReportQueueDetailView({
           )}
         </div>
       </header>
-      <ReviewContext item={item} onOpenEscalate={() => setIsEscalateOpen(true)} />
+      <ReviewContext
+        item={item}
+        onOpenEscalate={() => setIsEscalateOpen(true)}
+      />
       {pending &&
         !canReview &&
         !(item.status === "Pending" && item.canReview === true) && (
@@ -393,8 +430,17 @@ export function ReportQueueDetailView({
         evidences={item.evidences ?? []}
         completeness={item.evidenceCompleteness}
         busy={busy}
-        onPublicationDraftChange={canReview && !item.whitelisted ? updatePublicationDraft : undefined}
+        onPublicationDraftChange={
+          canReview && !item.whitelisted ? updatePublicationDraft : undefined
+        }
       />
+
+      {item.status === "Approved" && item.confirmedIndicatorId && (
+        <ConfirmedIndicatorSummary
+          key={item.confirmedIndicatorId}
+          id={item.confirmedIndicatorId}
+        />
+      )}
 
       {canReview && item.indicatorContext?.blacklistStatus === "RETRACTED" && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-xs text-amber-950 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-100">
@@ -418,7 +464,6 @@ export function ReportQueueDetailView({
           </div>
         </div>
       )}
-
       {canReview && (
         <div ref={decisionRef} tabIndex={-1} className="scroll-mt-24">
           <ReportDecisionForm

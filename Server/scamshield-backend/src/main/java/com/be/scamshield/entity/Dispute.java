@@ -89,6 +89,9 @@ public class Dispute {
     @Column(name = "resolution_reason")
     private String resolutionReason;
 
+    @Column(name = "resolution_action", length = 30)
+    private String resolutionAction;
+
     @Column(name = "resolution_document_url", length = 2048)
     private String resolutionDocumentUrl;
 

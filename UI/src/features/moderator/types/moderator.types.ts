@@ -44,6 +44,7 @@ export interface QueueEvidence {
 }
 
 export interface ModeratorReportItem {
+  confirmedIndicatorId?: number | null
   indicatorContext?: {
     blacklistStatus: string | null
     reports: number
@@ -117,6 +118,9 @@ export interface ModeratorQueueCounts {
 }
 
 export interface ModerationDecisionPayload {
+  impersonatedPartnerId?: number
+  publicReason?: string
+  publicEvidenceSummary?: string
   reportId: string | number
   rawId?: number
   decision: "APPROVE" | "REJECT"

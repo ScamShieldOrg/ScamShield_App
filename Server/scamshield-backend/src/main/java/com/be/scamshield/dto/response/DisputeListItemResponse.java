@@ -41,7 +41,8 @@ public record DisputeListItemResponse(
         @Schema(description = "Số bằng chứng có fileUrl không trống, tương ứng số tệp đính kèm")
         int evidenceCount,
         @Schema(description = "Các tệp bằng chứng của hồ sơ; không trả fileHash hay thông tin người xử lý")
-        List<Attachment> attachments
+        List<Attachment> attachments,
+        String resolutionAction
 ) {
     public record IndicatorSummary(
             Long id,

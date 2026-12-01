@@ -1,6 +1,8 @@
 package com.be.scamshield.serviceImpl;
 
 import com.be.scamshield.constant.ConfirmedIndicatorStatus;
+import com.be.scamshield.constant.PartnerVerificationStatus;
+import com.be.scamshield.constant.RoleEnum;
 
 import com.be.scamshield.external.SupabaseStorageService;
 
@@ -15,6 +17,7 @@ import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.exception.ResourceNotFoundException;
 import com.be.scamshield.repository.*;
 import com.be.scamshield.service.IModeratorDisputeService;
+import com.be.scamshield.exception.DisputeConflictException;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +53,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
     private final UserRepository userRepository;
     private final AuditLogRepository auditLogRepository;
     private final SupabaseStorageService storageService;
+    private final PartnerProfileRepository partnerProfileRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -87,11 +91,31 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
             evidenceMap.put(dId, evidenceRepository.findByDisputeIdOrderByCreatedAtAscIdAsc(dId));
         }
 
+        List<Long> submitterUserIds = pageResult.getContent().stream()
+                .map(Dispute::getSubmittedByUser)
+                .filter(Objects::nonNull)
+                .map(User::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, PartnerProfile> partnerProfilesByUserId = new HashMap<>();
+        if (!submitterUserIds.isEmpty()) {
+            for (PartnerProfile profile : partnerProfileRepository.findByUserIdIn(submitterUserIds)) {
+                if (profile.getUser() != null && profile.getUser().getId() != null) {
+                    partnerProfilesByUserId.put(profile.getUser().getId(), profile);
+                }
+            }
+        }
+
         List<ModeratorDisputeResponse> items = pageResult.getContent().stream()
-                .map(dispute -> mapToModeratorDisputeResponse(
-                        dispute,
-                        evidenceMap.getOrDefault(dispute.getId(), Collections.emptyList())
-                ))
+                .map(dispute -> {
+                    Long submitterId = dispute.getSubmittedByUser() != null ? dispute.getSubmittedByUser().getId() : null;
+                    return mapToModeratorDisputeResponse(
+                            dispute,
+                            evidenceMap.getOrDefault(dispute.getId(), Collections.emptyList()),
+                            submitterId != null ? partnerProfilesByUserId.get(submitterId) : null
+                    );
+                })
                 .toList();
 
         return ModeratorDisputeQueueResponse.builder()
@@ -149,7 +173,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
     @Transactional
     public ModeratorDisputeResponse makeDecision(String idOrCode, DisputeVerdictRequest request, String currentModeratorUsername) {
         Long disputeId = parseDisputeId(idOrCode);
-        Dispute dispute = disputeRepository.findById(disputeId)
+        Dispute dispute = disputeRepository.findLockedById(disputeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hồ sơ khiếu nại với mã/ID: " + idOrCode));
 
         if (dispute.getStatus() == DisputeStatus.APPROVED 
@@ -165,7 +189,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
         } else if ("UPHOLD".equals(rawVerdict) || "REJECTED".equals(rawVerdict) || "REJECT".equals(rawVerdict)) {
             isRetract = false;
         } else {
-            throw new BadRequestException("Phán quyết không hợp lệ: " + request.getVerdict() + ". Giá trị cho phép: RETRACT (Thu hồi chỉ số) hoặc UPHOLD (Duy trì quyết định).");
+            throw new BadRequestException("Phán quyết không hợp lệ: " + request.getVerdict() + ". Giá trị cho phép: RETRACT (Thu hồi chỉ số) UPHOLD (Duy trì quyết định).");
         }
 
         User moderator = null;
@@ -181,13 +205,18 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
             // Retract scam indicator from blacklist
             dispute.setStatus(DisputeStatus.APPROVED);
             if (dispute.getConfirmedIndicator() != null) {
-                ConfirmedIndicator confirmed = dispute.getConfirmedIndicator();
-                confirmed.setStatus(ConfirmedIndicatorStatus.RETRACTED);
-                confirmed.setRetractedAt(now);
-                confirmed.setRetractionReason(request.getReason());
-                confirmedIndicatorRepository.save(confirmed);
-                log.info("Moderator {} retracted confirmed indicator ID {} via dispute {}",
-                        currentModeratorUsername, confirmed.getId(), disputeId);
+                ConfirmedIndicator confirmed = confirmedIndicatorRepository.findLockedById(dispute.getConfirmedIndicator().getId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chỉ báo"));
+                if (confirmed.getStatus() == ConfirmedIndicatorStatus.ACTIVE) {
+                    confirmed.setStatus(ConfirmedIndicatorStatus.RETRACTED);
+                    confirmed.setRetractedAt(now);
+                    confirmed.setRetractionReason(request.getReason());
+                    confirmedIndicatorRepository.save(confirmed);
+                    log.info("Moderator {} retracted confirmed indicator ID {} via dispute {}",
+                            currentModeratorUsername, confirmed.getId(), disputeId);
+                } else if (confirmed.getStatus() != ConfirmedIndicatorStatus.RETRACTED) {
+                    throw new DisputeConflictException("Trạng thái chỉ báo không hợp lệ");
+                }
             }
         } else {
             // Uphold original verdict (reject dispute)
@@ -196,6 +225,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
                     currentModeratorUsername, disputeId);
         }
 
+        dispute.setResolutionAction(isRetract ? "RETRACT" : "UPHOLD");
         dispute.setResolvedByUser(moderator);
         dispute.setResolvedAt(now);
         dispute.setResolutionReason(request.getReason());
@@ -307,6 +337,18 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
     }
 
     private ModeratorDisputeResponse mapToModeratorDisputeResponse(Dispute dispute, List<DisputeEvidence> evidences) {
+        PartnerProfile partnerProfile = null;
+        if (dispute.getSubmittedByUser() != null && dispute.getSubmittedByUser().getId() != null) {
+            partnerProfile = partnerProfileRepository.findByUserId(dispute.getSubmittedByUser().getId()).orElse(null);
+        }
+        return mapToModeratorDisputeResponse(dispute, evidences, partnerProfile);
+    }
+
+    private ModeratorDisputeResponse mapToModeratorDisputeResponse(
+            Dispute dispute,
+            List<DisputeEvidence> evidences,
+            PartnerProfile partnerProfile
+    ) {
         int year = dispute.getCreatedAt() != null ? dispute.getCreatedAt().getYear() : 2024;
         String formattedDisputeId = String.format("AP-%d-%04d", year, dispute.getId());
 
@@ -375,9 +417,22 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
         String assignedTo = dispute.getAssignedToUser() != null ? dispute.getAssignedToUser().getFullName() : null;
         String resolvedBy = dispute.getResolvedByUser() != null ? dispute.getResolvedByUser().getFullName() : null;
 
+        User submitter = dispute.getSubmittedByUser();
+        boolean hasBusinessPartnerRole = submitter != null
+                && submitter.getRole() != null
+                && RoleEnum.BUSINESS_PARTNER.name().equalsIgnoreCase(submitter.getRole().getName());
+        boolean hasVerifiedPartnerProfile = partnerProfile != null
+                && partnerProfile.getVerificationStatus() == PartnerVerificationStatus.VERIFIED;
+        boolean isPartnerDispute = hasBusinessPartnerRole || hasVerifiedPartnerProfile;
+        String partnerName = isPartnerDispute && partnerProfile != null ? partnerProfile.getLegalName() : null;
+
         return ModeratorDisputeResponse.builder()
                 .id(formattedDisputeId)
                 .rawId(dispute.getId())
+                .resolutionAction(dispute.getResolutionAction())
+                .confirmedIndicatorId(dispute.getConfirmedIndicator() == null ? null : dispute.getConfirmedIndicator().getId())
+                .partnerDispute(isPartnerDispute)
+                .partnerName(partnerName)
                 .originalReportId(originalReportId)
                 .targetIdentifier(targetIdentifier)
                 .targetType(targetType)

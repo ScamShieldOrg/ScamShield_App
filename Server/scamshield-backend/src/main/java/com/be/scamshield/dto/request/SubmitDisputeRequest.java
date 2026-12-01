@@ -15,6 +15,10 @@ import java.util.List;
 @Data
 @Schema(description = "Thông tin đầy đủ để gửi khiếu nại; gửi JSON trong multipart part request")
 public class SubmitDisputeRequest {
+    @Positive(message = "ID vụ việc không hợp lệ")
+    @Schema(description = "Ngữ cảnh gửi từ dashboard partner; backend kiểm tra vụ việc thuộc đối tác đã xác minh và khớp chỉ báo")
+    private Long confirmedIndicatorId;
+
 
     @NotNull(message = "Vui lòng chọn loại chỉ số cần khiếu nại")
     @Schema(example = "PHONE")
