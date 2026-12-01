@@ -154,7 +154,10 @@ function indicatorTypeFromInputType(value: string | null | undefined) {
   return INPUT_TYPE_TO_INDICATOR[value] ?? null
 }
 
-export function DisputeSubmissionForm({ onSuccess }: DisputeSubmissionFormProps) {
+export function DisputeSubmissionForm({
+  onSuccess,
+  incident,
+}: DisputeSubmissionFormProps) {
   const { theme } = useScamCheckTheme()
   // The check action bar hands a one-shot draft over in `sessionStorage`. It is
   // read during the first render - never inside an effect - so the fields are

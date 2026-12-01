@@ -999,8 +999,9 @@ export function OwnReportDetailView({
                                   <span className="mt-1 block text-xs font-normal text-muted-foreground">
                                     {item.evidenceType} · Mở tệp
                                   </span>
-                                  <ArrowSquareOut size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
-                                </a>
+                                </span>
+                                <ArrowSquareOut size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+                              </a>
                               ) : (
                                 <div className="rounded-xl border border-border bg-muted/20 p-3 text-sm">
                                   <p className="font-semibold [overflow-wrap:anywhere]">{name}</p>
@@ -1013,7 +1014,6 @@ export function OwnReportDetailView({
                       </ul>
                     )}
                   </section>
-                )}
               </div>
               <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-history-title">
                 <h2 id="report-history-title" className={sectionHeadingClass}>
@@ -1140,7 +1140,7 @@ export function OwnReportDetailView({
                   type="button"
                   disabled={busy}
                   onClick={() => void save()}
-                  className={primaryButton}
+                  className={themedPrimaryButton}
                 >
                   {busy ? (
                     <CircleNotch size={17} className="animate-spin" aria-hidden="true" />
