@@ -13,6 +13,9 @@ import { ScamVerdictBanner } from "@/components/features/check/scam-verdict-bann
 import { ScamEvidenceCard } from "@/components/features/check/scam-evidence-card"
 import { ScamActionBar } from "@/components/features/check/scam-action-bar"
 import { ScamErrorCallout } from "@/components/features/check/scam-error-callout"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
+import { cn } from "@/lib/utils"
 import { formatHistoryDateTime } from "./history-helpers"
 
 function HistoryDetailSkeleton() {
@@ -23,7 +26,7 @@ function HistoryDetailSkeleton() {
       aria-label="Đang tải chi tiết kết quả kiểm tra"
       className="space-y-4"
     >
-      <div className="rounded-xl border border-black/10 bg-card p-6 shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]">
+      <ScamTactileSurface innerClassName="p-6">
         <div className="motion-safe:animate-pulse space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-2">
@@ -42,9 +45,9 @@ function HistoryDetailSkeleton() {
             </div>
           </div>
         </div>
-      </div>
+      </ScamTactileSurface>
 
-      <div className="rounded-xl border border-black/10 bg-card p-5 dark:border-white/10">
+      <ScamTactileSurface innerClassName="p-5">
         <div className="motion-safe:animate-pulse space-y-3">
           <div className="flex gap-2">
             <div className="h-9 w-28 rounded-lg bg-muted" />
@@ -53,7 +56,7 @@ function HistoryDetailSkeleton() {
           </div>
           <div className="h-24 w-full rounded-lg bg-muted/50" />
         </div>
-      </div>
+      </ScamTactileSurface>
     </div>
   )
 }
@@ -65,6 +68,7 @@ export function UserHistoryDetail({
   checkId: number
   backHref?: string
 }) {
+  const { theme } = useScamCheckTheme()
   const isValidId = Number.isSafeInteger(checkId) && checkId > 0
   const [retryKey, setRetryKey] = useState(0)
   const [result, setResult] = useState<ScamCheckResult | null>(null)
@@ -131,7 +135,10 @@ export function UserHistoryDetail({
         <header className="space-y-3">
           <Link
             href={backHref}
-            className="inline-flex min-h-10 items-center gap-2 rounded-full border border-black/10 bg-card px-4 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
+            className={cn(
+              "inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-xs font-semibold transition-[background-color,border-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              theme.secondaryButton
+            )}
           >
             <ArrowLeft aria-hidden="true" size={15} weight="bold" />
             <span>Quay lại</span>

@@ -39,6 +39,8 @@ import {
   CreateReportPayload,
 } from "@/features/report/types/report.types"
 import { getScamCheckResult } from "@/features/check/services/check.service"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { cn } from "@/lib/utils"
 
 /** Keep in sync with `REPORT_PREFILL_KEY` in the check action bar. */
 const REPORT_PREFILL_KEY = "scamshield.report-prefill"
@@ -114,10 +116,25 @@ const reportInputClass = `${reportControlClass} min-h-11 py-2.5 pr-3 pl-10`
 const reportSectionClass =
   "min-w-0 scroll-mt-24 space-y-4 rounded-2xl border border-border bg-card p-4 shadow-xs sm:space-y-5 sm:p-6"
 
-function ReportSectionHeading({ number, id, children }: { number: number; id: string; children: ReactNode }) {
+function ReportSectionHeading({
+  number,
+  id,
+  children,
+}: {
+  number: number
+  id: string
+  children: ReactNode
+}) {
+  const { theme } = useScamCheckTheme()
   return (
     <h2 id={id} className="flex items-center gap-3 font-heading text-lg font-bold text-foreground sm:text-xl">
-      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-sky-100 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+      <span
+        aria-hidden="true"
+        className={cn(
+          "grid size-8 shrink-0 place-items-center rounded-full border text-sm font-bold tabular-nums",
+          theme.tier1Icon
+        )}
+      >
         {number}
       </span>
       {children}
@@ -152,6 +169,8 @@ function ReportFormContent({
   isLoading,
   uploadProgress = 0,
 }: ReportFormProps) {
+  const { theme } = useScamCheckTheme()
+  const themedSectionClass = cn(reportSectionClass, theme.surfaceCard)
   const searchParams = useSearchParams()
   const scanIdParam = searchParams.get("scanId")?.trim() ?? ""
   const checkIdParam = searchParams.get("checkId")?.trim() ?? ""
@@ -418,7 +437,7 @@ function ReportFormContent({
       className="min-w-0"
     >
       <fieldset disabled={isBusy} className="min-w-0 space-y-4">
-        <section id="report-target" tabIndex={-1} aria-labelledby="report-target-heading" ref={threatGroupRef} className={reportSectionClass}>
+        <section id="report-target" tabIndex={-1} aria-labelledby="report-target-heading" ref={threatGroupRef} className={themedSectionClass}>
           <ReportSectionHeading number={1} id="report-target-heading">Đối tượng báo cáo</ReportSectionHeading>
           <ReportThreatTypeSelector
             selectedType={threatType}
@@ -512,7 +531,7 @@ function ReportFormContent({
           </div>
         </section>
 
-        <section id="report-evidence" tabIndex={-1} aria-labelledby="report-evidence-heading" className={reportSectionClass}>
+        <section id="report-evidence" tabIndex={-1} aria-labelledby="report-evidence-heading" className={themedSectionClass}>
           <ReportSectionHeading number={2} id="report-evidence-heading">Thông tin và minh chứng</ReportSectionHeading>
 
           <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
@@ -737,7 +756,7 @@ function ReportFormContent({
           </div>
         </section>
 
-        <section id="report-confirmation" tabIndex={-1} aria-labelledby="report-confirmation-heading" className={reportSectionClass}>
+        <section id="report-confirmation" tabIndex={-1} aria-labelledby="report-confirmation-heading" className={themedSectionClass}>
           <ReportSectionHeading number={3} id="report-confirmation-heading">Xác nhận và gửi</ReportSectionHeading>
 
           <div className="space-y-2 rounded-lg bg-muted/35 p-3.5 text-xs">
@@ -813,7 +832,10 @@ function ReportFormContent({
             <button
               type="submit"
               disabled={isBusy}
-              className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:w-auto"
+              className={cn(
+                "inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold transition-[background-color,color,opacity,transform] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:w-auto",
+                theme.ctaButton
+              )}
             >
               {isBusy ? (
                 <>

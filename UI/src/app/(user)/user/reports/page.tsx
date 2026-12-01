@@ -8,7 +8,9 @@ import { toast } from "react-toastify"
 import { ReportMetricsCards } from "@/components/features/report/report-metrics-cards"
 import { ReportTrackingTable } from "@/components/features/report/report-tracking-table"
 import { ScamErrorCallout } from "@/components/features/check/scam-error-callout"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { ExpandableIconButton } from "@/components/shared/expandable-icon-action"
+import { cn } from "@/lib/utils"
 import {
   getReportSummaryMetrics,
   getReportStatusCounts,
@@ -27,6 +29,7 @@ import {
 } from "@/features/report/types/report.types"
 
 export default function UserReportsPage() {
+  const { theme } = useScamCheckTheme()
   const [metrics, setMetrics] = useState<ReportSummaryMetrics>(
     DEFAULT_SUMMARY_METRICS
   )
@@ -209,7 +212,10 @@ export default function UserReportsPage() {
 
             <Link
               href="/user/reports/new"
-              className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground shadow-xs transition-[opacity,transform] duration-120 hover:bg-primary/90 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className={cn(
+                "inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full px-5 py-2 text-sm font-semibold transition-[background-color,color,opacity,transform] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                theme.ctaButton
+              )}
             >
               <Plus aria-hidden="true" size={16} weight="bold" />
               <span>Gửi báo cáo mới</span>

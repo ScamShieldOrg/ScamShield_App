@@ -19,6 +19,7 @@ import {
 } from "@phosphor-icons/react"
 import { toast } from "react-toastify"
 import { cn } from "@/lib/utils"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import {
   DisputeIndicatorType,
   DisputeLegalRelationship,
@@ -149,6 +150,7 @@ function indicatorTypeFromInputType(value: string | null | undefined) {
 }
 
 export function DisputeSubmissionForm({ onSuccess }: DisputeSubmissionFormProps) {
+  const { theme } = useScamCheckTheme()
   // The check action bar hands a one-shot draft over in `sessionStorage`. It is
   // read during the first render - never inside an effect - so the fields are
   // seeded without cascading re-renders.
@@ -311,7 +313,10 @@ export function DisputeSubmissionForm({ onSuccess }: DisputeSubmissionFormProps)
   return (
     <form
       onSubmit={handleSubmitDispute}
-      className="space-y-8 bg-white dark:bg-slate-900 rounded-xl p-6 md:p-8 border border-slate-200 dark:border-slate-800 shadow-sm"
+      className={cn(
+        "space-y-8 rounded-2xl border p-6 md:p-8",
+        theme.surfaceCard
+      )}
     >
       {/* Eligibility & Intro alert */}
       <div className="bg-blue-50/70 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800/40 rounded-xl p-5 space-y-3">
@@ -662,32 +667,38 @@ export function DisputeSubmissionForm({ onSuccess }: DisputeSubmissionFormProps)
       </div>
 
       {/* Buttons */}
-      <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+      <div className="flex flex-col-reverse items-center justify-end gap-3 border-t border-border/70 pt-4 sm:flex-row">
         <button
           type="button"
           disabled={isSavingDraft || isSubmitting}
           onClick={handleSaveDraft}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors"
+          className={cn(
+            "inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border px-5 text-xs font-semibold transition-[background-color,border-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto",
+            theme.secondaryButton
+          )}
         >
           {isSavingDraft ? (
-            <CircleNotch className="animate-spin text-base" />
+            <CircleNotch className="motion-safe:animate-spin text-base" />
           ) : (
             <FloppyDisk weight="bold" className="text-base" />
           )}
-          <span>Lưu Bản Nháp</span>
+          <span>Lưu bản nháp</span>
         </button>
 
         <button
           type="submit"
           disabled={isSubmitting || isSavingDraft}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-xs shadow-sm transition-colors disabled:opacity-50"
+          className={cn(
+            "inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-xs font-semibold transition-[background-color,color,opacity,transform] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto",
+            theme.ctaButton
+          )}
         >
           {isSubmitting ? (
-            <CircleNotch className="animate-spin text-base" />
+            <CircleNotch className="motion-safe:animate-spin text-base" />
           ) : (
             <PaperPlaneRight weight="bold" className="text-base" />
           )}
-          <span>Nộp Đơn Khiếu Nại & Phản Chứng</span>
+          <span>Nộp đơn khiếu nại &amp; phản chứng</span>
         </button>
       </div>
     </form>

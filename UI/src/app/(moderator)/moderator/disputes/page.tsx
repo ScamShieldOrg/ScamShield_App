@@ -2,7 +2,8 @@
 
 import { ModeratorDashboard } from "@/components/features/moderator/moderator-dashboard"
 
-import { useState, useEffect } from "react"
+import { Suspense, useState, useEffect } from "react"
+import { useSearchParams } from "next/navigation"
 import { toast } from "react-toastify"
 import { CaretLeft, CaretRight } from "@phosphor-icons/react"
 import {
@@ -17,9 +18,26 @@ import {
 import { DisputeQueueItemCard } from "@/components/features/moderator/dispute-queue-item-card"
 import { DisputeDetailView } from "@/components/features/moderator/dispute-detail-view"
 
-export default function ModeratorDisputesPage() {
+function findMatchingDisputeId(
+  items: ModeratorDisputeItem[],
+  requestedId: string
+): string | null {
+  if (!requestedId) return null
+  const normalized = requestedId.trim()
+  const match = items.find(
+    (item) =>
+      item.id === normalized ||
+      (item.rawId != null && String(item.rawId) === normalized)
+  )
+  return match ? match.id : null
+}
+
+function ModeratorDisputesWorkspace() {
+  const searchParams = useSearchParams()
+  const requestedId = searchParams.get("id")?.trim() ?? ""
+
   const [items, setItems] = useState<ModeratorDisputeItem[]>([])
-  const [selectedId, setSelectedId] = useState<string>("")
+  const [selectedId, setSelectedId] = useState<string>(requestedId)
   const [selectedDetail, setSelectedDetail] = useState<ModeratorDisputeItem | null>(null)
   const [pendingCount, setPendingCount] = useState<number>(0)
   const [page, setPage] = useState<number>(0)
@@ -29,6 +47,12 @@ export default function ModeratorDisputesPage() {
   const [hasPrevious, setHasPrevious] = useState<boolean>(false)
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0)
+
+  useEffect(() => {
+    if (requestedId) {
+      setSelectedId(requestedId)
+    }
+  }, [requestedId])
 
   // Fetch disputes queue & server pending count with pagination
   useEffect(() => {
@@ -46,7 +70,17 @@ export default function ModeratorDisputesPage() {
           setHasNext(Boolean(data.hasNext))
           setHasPrevious(Boolean(data.hasPrevious))
 
-          setSelectedId(previous => disputeList.some(item => item.id === previous) ? previous : "")
+          setSelectedId((previous) => {
+            if (previous) {
+              const matched = findMatchingDisputeId(disputeList, previous)
+              if (matched) return matched
+              if (requestedId && previous === requestedId) return previous
+            }
+            if (requestedId) {
+              return findMatchingDisputeId(disputeList, requestedId) ?? requestedId
+            }
+            return ""
+          })
         }
       } catch (err: unknown) {
         if (!isCancelled) {
@@ -64,7 +98,7 @@ export default function ModeratorDisputesPage() {
     return () => {
       isCancelled = true
     }
-  }, [page, refreshTrigger])
+  }, [page, refreshTrigger, requestedId])
 
   // Fetch detailed dispute information whenever selectedId changes
   useEffect(() => {
@@ -73,7 +107,12 @@ export default function ModeratorDisputesPage() {
       return
     }
 
-    const currentItem = items.find((i) => i.id === selectedId) || null
+    const currentItem =
+      items.find(
+        (i) =>
+          i.id === selectedId ||
+          (i.rawId != null && String(i.rawId) === selectedId)
+      ) || null
     setSelectedDetail(currentItem)
 
     let isCancelled = false
@@ -81,6 +120,9 @@ export default function ModeratorDisputesPage() {
       .then((detail) => {
         if (!isCancelled && detail) {
           setSelectedDetail(detail)
+          if (detail.id && detail.id !== selectedId) {
+            setSelectedId(detail.id)
+          }
         }
       })
       .catch((err) => {
@@ -185,5 +227,13 @@ export default function ModeratorDisputesPage() {
         />}
       </section>
     </div>
+  )
+}
+
+export default function ModeratorDisputesPage() {
+  return (
+    <Suspense fallback={<div className="flex-1 bg-slate-50 dark:bg-slate-950" />}>
+      <ModeratorDisputesWorkspace />
+    </Suspense>
   )
 }

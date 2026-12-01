@@ -1,3 +1,5 @@
+"use client"
+
 import {
   FileText,
   ShieldCheck,
@@ -6,14 +8,14 @@ import {
   Shield,
 } from "@phosphor-icons/react"
 import { ReportSummaryMetrics } from "@/features/report/types/report.types"
+import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 
 interface ReportMetricsCardsProps {
   metrics?: ReportSummaryMetrics
   isLoading?: boolean
 }
 
-const cardSurfaceClass =
-  "flex flex-col justify-between space-y-3 rounded-xl border border-black/10 bg-card p-5 shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]"
+const cardInnerClass = "flex h-full flex-col justify-between space-y-3 p-5"
 
 export function ReportMetricsCards({
   metrics,
@@ -23,14 +25,17 @@ export function ReportMetricsCards({
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[1, 2, 3, 4].map((i) => (
-          <div key={i} className={`${cardSurfaceClass} motion-safe:animate-pulse`}>
+          <ScamTactileSurface
+            key={i}
+            innerClassName={`${cardInnerClass} motion-safe:animate-pulse`}
+          >
             <div className="flex items-center justify-between">
               <div className="h-3.5 w-28 rounded-md bg-muted" />
               <div className="size-9 rounded-lg bg-muted/80" />
             </div>
             <div className="h-8 w-20 rounded-md bg-muted" />
             <div className="h-5 w-36 rounded-md bg-muted/70" />
-          </div>
+          </ScamTactileSurface>
         ))}
       </div>
     )
@@ -39,7 +44,7 @@ export function ReportMetricsCards({
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {/* Card 1: Tổng báo cáo */}
-      <div className={cardSurfaceClass}>
+      <ScamTactileSurface innerClassName={cardInnerClass}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-muted-foreground">
             Tổng báo cáo đã gửi
@@ -59,10 +64,10 @@ export function ReportMetricsCards({
           </span>
           <span>trong 7 ngày qua</span>
         </div>
-      </div>
+      </ScamTactileSurface>
 
       {/* Card 2: Đã duyệt vào Blacklist */}
-      <div className={cardSurfaceClass}>
+      <ScamTactileSurface innerClassName={cardInnerClass}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-muted-foreground">
             Đã duyệt vào Blacklist
@@ -88,10 +93,10 @@ export function ReportMetricsCards({
             cứu
           </span>
         </div>
-      </div>
+      </ScamTactileSurface>
 
       {/* Card 3: Tỷ lệ chính xác */}
-      <div className={cardSurfaceClass}>
+      <ScamTactileSurface innerClassName={cardInnerClass}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-muted-foreground">
             Tỷ lệ chính xác
@@ -115,10 +120,10 @@ export function ReportMetricsCards({
             {metrics.rankTitle}
           </span>
         </div>
-      </div>
+      </ScamTactileSurface>
 
       {/* Card 4: Điểm uy tín tích lũy */}
-      <div className={cardSurfaceClass}>
+      <ScamTactileSurface innerClassName={cardInnerClass}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-muted-foreground">
             Điểm uy tín tích lũy
@@ -135,7 +140,7 @@ export function ReportMetricsCards({
         <p className="text-xs text-muted-foreground">
           Cộng dồn từ báo cáo được xác minh
         </p>
-      </div>
+      </ScamTactileSurface>
     </div>
   )
 }

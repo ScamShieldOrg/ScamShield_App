@@ -27,6 +27,8 @@ import {
 } from "@phosphor-icons/react"
 import type { Icon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 
 // --- Mock Data ---
 
@@ -70,12 +72,9 @@ const rewards = [
   { id: 4, tag: "Quà tặng độc quyền", title: "Áo Thun Sentinel x NCSC", desc: "Áo thun cotton cao cấp in huy hiệu phản quang Sentinel Trust.", cost: 600, icon: TShirt },
 ]
 
-const CARD =
-  "bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-[0_10px_30px_-15px_rgba(0,0,0,0.05)]"
-
 export default function UserReputationPage() {
   return (
-    <div className="w-full max-w-6xl pb-10">
+    <div className="mx-auto w-full max-w-6xl pb-10 font-sans antialiased">
       <PageHeader />
       <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
         <RankCard />
@@ -91,34 +90,44 @@ export default function UserReputationPage() {
 }
 
 function PageHeader() {
+  const { theme } = useScamCheckTheme()
   return (
-    <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-start">
-      <div>
-        <div className="mb-4 text-[11px] font-bold tracking-wide text-slate-500 dark:text-slate-400">
+    <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+      <div className="space-y-1">
+        <div className="text-xs font-semibold tracking-wide text-muted-foreground">
           Cổng Người Dùng / Đóng Góp &amp; Thành Tích /{" "}
-          <span className="text-slate-900 dark:text-white">
-            Huy Hiệu &amp; Đổi Thưởng
-          </span>
+          <span className="text-foreground">Huy Hiệu &amp; Đổi Thưởng</span>
         </div>
-        <h1 className="mb-2 text-[28px] font-bold tracking-tight text-slate-900 md:text-3xl dark:text-white">
-          Huy Hiệu &amp; Đổi Thưởng
+        <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-foreground sm:text-3xl">
+          Huy hiệu &amp; Đổi thưởng
         </h1>
-        <p className="max-w-xl text-sm font-medium text-slate-500 dark:text-slate-400">
+        <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
           Tích lũy điểm uy tín và mở khóa đặc quyền bảo vệ an toàn số.
         </p>
       </div>
-      <div className="flex items-center gap-2 md:mt-6">
-        <button className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
-          <ClockCounterClockwise weight="bold" size={16} /> Lịch sử điểm
-          <span className="text-emerald-600 dark:text-emerald-400">
-            ( +720 pts )
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className={cn(
+            "inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-4 text-xs font-semibold transition-[border-color,color,background-color] duration-150",
+            theme.secondaryButton
+          )}
+        >
+          <ClockCounterClockwise aria-hidden="true" weight="bold" size={16} />
+          <span>Lịch sử điểm</span>
+          <span className="text-emerald-600 tabular-nums dark:text-emerald-400">
+            (+720 pts)
           </span>
         </button>
         <button
+          type="button"
           aria-label="Trợ giúp"
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 shadow-sm transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
+          className={cn(
+            "flex size-10 cursor-pointer items-center justify-center rounded-full border transition-[border-color,color,background-color] duration-150",
+            theme.secondaryButton
+          )}
         >
-          <Question weight="bold" size={16} />
+          <Question aria-hidden="true" weight="bold" size={16} />
         </button>
       </div>
     </div>
@@ -126,9 +135,10 @@ function PageHeader() {
 }
 
 function RankCard() {
+  const { theme } = useScamCheckTheme()
   const progress = 70
   return (
-    <div className={cn(CARD, "rounded-2xl p-6 md:p-7 lg:col-span-7")}>
+    <div className={cn("rounded-2xl border p-6 md:p-7 lg:col-span-7", theme.surfaceCard)}>
       <div className="mb-6 flex items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-[#0F172A] text-white shadow-md">
@@ -249,6 +259,7 @@ function CampaignCard() {
 }
 
 function BadgesSection() {
+  const { theme } = useScamCheckTheme()
   const tabs = ["Tất cả (12)", "Đã đạt (7)", "Chưa mở (5)"]
   const [activeTab, setActiveTab] = useState(tabs[0])
 
@@ -261,12 +272,12 @@ function BadgesSection() {
   )
 
   return (
-    <section className={cn(CARD, "rounded-2xl p-6 lg:col-span-8")}>
+    <ScamTactileSurface className="lg:col-span-8" innerClassName="p-6">
       <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
-          <Medal weight="bold" className="text-blue-600" /> Huy Hiệu Đạt Được
+        <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-foreground">
+          <Medal aria-hidden="true" weight="bold" className={theme.pillIcon} /> Huy hiệu đạt được
         </h2>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {tabs.map((tab) => (
             <button
               key={tab}
@@ -274,10 +285,10 @@ function BadgesSection() {
               aria-pressed={activeTab === tab}
               onClick={() => setActiveTab(tab)}
               className={cn(
-                "rounded-md px-3 py-1.5 text-[11px] font-bold transition-all",
+                "cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-[background-color,border-color,color] duration-150",
                 activeTab === tab
-                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
-                  : "bg-slate-50 text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
+                  ? cn("border-transparent", theme.ctaButton)
+                  : theme.secondaryButton
               )}
             >
               {tab}
@@ -292,12 +303,17 @@ function BadgesSection() {
         ))}
       </div>
 
-      <div className="mt-5 flex items-center gap-2 rounded-lg bg-blue-50/60 px-4 py-2.5 text-[11px] font-medium text-slate-600 dark:bg-blue-900/20 dark:text-slate-300">
-        <Info weight="fill" className="shrink-0 text-blue-600" />
+      <div
+        className={cn(
+          "mt-5 flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium text-foreground/80",
+          theme.sidebarHighlight
+        )}
+      >
+        <Info aria-hidden="true" weight="fill" className={cn("shrink-0", theme.pillIcon)} />
         Dữ liệu báo cáo được thẩm định và đồng bộ trực tiếp tới cơ sở dữ liệu
         an ninh mạng quốc gia A05.
       </div>
-    </section>
+    </ScamTactileSurface>
   )
 }
 
@@ -372,9 +388,10 @@ function BadgeCard({ badge }: { badge: Badge }) {
 }
 
 function Sidebar() {
+  const { theme } = useScamCheckTheme()
   return (
     <div className="flex flex-col gap-6 lg:col-span-4">
-      <div className={cn(CARD, "rounded-2xl p-6")}>
+      <div className={cn("rounded-2xl border p-6", theme.surfaceCard)}>
         <div className="mb-3 flex items-center justify-between">
           <span className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">
             Thứ hạng của bạn
@@ -409,7 +426,7 @@ function Sidebar() {
         </div>
       </div>
 
-      <div className={cn(CARD, "rounded-2xl p-6")}>
+      <div className={cn("rounded-2xl border p-6", theme.surfaceCard)}>
         <div className="mb-4 flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
             <Trophy weight="bold" className="text-blue-600" /> Bảng Xếp Hạng
@@ -474,6 +491,7 @@ function Sidebar() {
 }
 
 function RewardsSection() {
+  const { theme } = useScamCheckTheme()
   return (
     <section>
       <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -497,7 +515,7 @@ function RewardsSection() {
           return (
             <div
               key={reward.id}
-              className={cn(CARD, "flex flex-col rounded-xl p-5")}
+              className={cn("flex flex-col rounded-2xl border p-5", theme.surfaceCard)}
             >
               <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
                 <reward.icon weight="bold" size={20} />

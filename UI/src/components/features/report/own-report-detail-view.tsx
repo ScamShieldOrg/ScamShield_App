@@ -33,6 +33,7 @@ import {
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { ScamErrorCallout } from "@/components/features/check/scam-error-callout"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { ExpandableIconButton } from "@/components/shared/expandable-icon-action"
 import {
   getOwnReport,
@@ -71,10 +72,6 @@ const buttonClass =
 const secondaryButton = cn(
   buttonClass,
   "border border-black/10 bg-card text-foreground hover:bg-muted dark:border-white/10"
-)
-const primaryButton = cn(
-  buttonClass,
-  "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90"
 )
 const dangerButton = cn(
   buttonClass,
@@ -162,6 +159,10 @@ export function OwnReportDetailView({
   reportId: string
   initialEdit?: boolean
 }) {
+  const { theme } = useScamCheckTheme()
+  const themedCardClass = cn(cardClass, theme.surfaceCard)
+  const themedPrimaryButton = cn(buttonClass, "rounded-full", theme.ctaButton)
+  const themedSecondaryButton = cn(buttonClass, "rounded-full border", theme.secondaryButton)
   const id = Number(reportId.replace(/^#?RPT-/i, ""))
   const validId = Number.isSafeInteger(id) && id > 0
 
@@ -357,7 +358,10 @@ export function OwnReportDetailView({
       <div className="mx-auto max-w-5xl space-y-6 font-sans antialiased">
         <Link
           href="/user/reports"
-          className="group inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/12"
+          className={cn(
+            "group inline-flex min-h-9 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-[background-color,border-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            theme.secondaryButton
+          )}
         >
           <ArrowLeft
             aria-hidden="true"
@@ -394,7 +398,12 @@ export function OwnReportDetailView({
         ) : (
         report && (
           <>
-            <header className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+            <header
+              className={cn(
+                "overflow-hidden rounded-2xl border",
+                theme.surfaceCard
+              )}
+            >
               <div className="bg-slate-950 bg-[radial-gradient(ellipse_at_top_right,_#164e63_0%,_transparent_65%)] px-4 py-5 text-white sm:px-6 sm:py-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h1 className="flex items-center gap-2 font-heading text-xl font-bold tracking-tight sm:text-2xl">
@@ -470,7 +479,7 @@ export function OwnReportDetailView({
                     setEditing(false)
                     void load()
                   }}
-                  className={secondaryButton}
+                  className={themedSecondaryButton}
                 >
                   <ArrowsClockwise size={17} aria-hidden="true" /> Làm mới
                 </button>
@@ -488,7 +497,7 @@ export function OwnReportDetailView({
                       type="button"
                       disabled={busy}
                       onClick={startEdit}
-                      className={primaryButton}
+                      className={themedPrimaryButton}
                     >
                       <PencilSimple size={17} aria-hidden="true" /> Chỉnh sửa
                     </button>
@@ -499,7 +508,7 @@ export function OwnReportDetailView({
             <div className="grid min-w-0 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,0.48fr)]">
               <div className="@container min-w-0 space-y-4 sm:space-y-5">
                 {editing ? (
-                  <form onSubmit={save} className={cn(cardClass, "space-y-5")}>
+                  <form onSubmit={save} className={cn(themedCardClass, "space-y-5")}>
                     <h2 className={sectionHeadingClass}>
                       <span className={sectionIconClass}><PencilSimple size={19} aria-hidden="true" /></span>
                       Chỉnh sửa báo cáo
@@ -647,7 +656,7 @@ export function OwnReportDetailView({
                       </div>
                     </fieldset>
                     <div className="flex flex-wrap gap-2 border-t border-border pt-4 sm:justify-end">
-                      <button disabled={busy} className={primaryButton}>
+                      <button disabled={busy} className={themedPrimaryButton}>
                         <Check size={17} />
                         {busy ? "Đang lưu…" : "Lưu thay đổi"}
                       </button>
@@ -655,14 +664,14 @@ export function OwnReportDetailView({
                         type="button"
                         disabled={busy}
                         onClick={() => discardEditDialog.current?.showModal()}
-                        className={secondaryButton}
+                        className={themedSecondaryButton}
                       >
                         Hủy
                       </button>
                     </div>
                   </form>
                 ) : (
-                  <section className={cn(cardClass, "space-y-4")} aria-labelledby="report-content-title">
+                  <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-content-title">
                     <h2 id="report-content-title" className={sectionHeadingClass}>
                       <span className={sectionIconClass}><FileText size={19} aria-hidden="true" /></span>
                       Mô tả ngắn gọn hành vi
@@ -677,7 +686,7 @@ export function OwnReportDetailView({
                     </p>
                   </section>
                 )}
-                <section className={cn(cardClass, "space-y-4")} aria-labelledby="report-attachments-title">
+                <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-attachments-title">
                   <h2 id="report-attachments-title" className={sectionHeadingClass}>
                     <span className={sectionIconClass}><Paperclip size={19} aria-hidden="true" /></span>
                     Tệp minh chứng
@@ -726,7 +735,7 @@ export function OwnReportDetailView({
                   )}
                 </section>
               </div>
-              <section className={cn(cardClass, "space-y-4")} aria-labelledby="report-history-title">
+              <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-history-title">
                 <h2 id="report-history-title" className={sectionHeadingClass}>
                   <span className={sectionIconClass}><Clock size={19} aria-hidden="true" /></span>
                   Lịch sử kiểm duyệt
@@ -780,7 +789,7 @@ export function OwnReportDetailView({
           Toàn bộ thay đổi chưa lưu của báo cáo này sẽ mất nếu bạn hủy chỉnh sửa.
         </p>
         <div className="flex flex-wrap justify-end gap-3">
-          <button type="button" onClick={() => discardEditDialog.current?.close()} className={secondaryButton}>
+          <button type="button" onClick={() => discardEditDialog.current?.close()} className={themedSecondaryButton}>
             Tiếp tục chỉnh sửa
           </button>
           <button
@@ -816,7 +825,7 @@ export function OwnReportDetailView({
             type="button"
             disabled={busy}
             onClick={() => confirmDialog.current?.close()}
-            className={secondaryButton}
+            className={themedSecondaryButton}
           >
             Giữ báo cáo
           </button>

@@ -689,9 +689,16 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
                   />
                   <div className="min-w-0 space-y-1">
                     <p className="text-sm font-semibold text-foreground">
-                      {features.brand_identity.is_registered_brandname
-                        ? `Đầu số thương hiệu (${features.brand_identity.sender_header})`
-                        : `Số gửi chưa định danh (${features.brand_identity.sender_header})`}
+                      {(() => {
+                        const sender = features.brand_identity.sender_header?.trim()
+                        const hasSender = Boolean(
+                          sender && sender !== "undefined" && sender !== "null"
+                        )
+                        const baseLabel = features.brand_identity.is_registered_brandname
+                          ? "Đầu số thương hiệu"
+                          : "Số gửi chưa định danh"
+                        return hasSender ? `${baseLabel} (${sender})` : baseLabel
+                      })()}
                     </p>
                     <p className="max-w-[60ch] text-xs leading-relaxed text-muted-foreground">
                       {features.brand_identity.is_registered_brandname

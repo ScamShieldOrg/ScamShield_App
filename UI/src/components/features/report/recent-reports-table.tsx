@@ -34,6 +34,7 @@ import { RecentReportItem } from "@/features/report/types/report.types"
 import { toast } from "react-toastify"
 import { withdrawOwnReport } from "@/features/report/services/report.service"
 import { cn } from "@/lib/utils"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 
 interface RecentReportsTableProps {
   items: RecentReportItem[]
@@ -50,6 +51,7 @@ export function RecentReportsTable({
   embedded = false,
   onRefresh,
 }: RecentReportsTableProps) {
+  const { theme } = useScamCheckTheme()
   const dialog = useRef<HTMLDialogElement>(null)
   const [selected, setSelected] = useState<RecentReportItem | null>(null)
   const [busy, setBusy] = useState(false)
@@ -374,7 +376,12 @@ export function RecentReportsTable({
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-border/70 bg-muted/30 text-xs font-semibold text-muted-foreground">
+                <tr
+                  className={cn(
+                    "border-b text-xs font-semibold",
+                    theme.tableHeaderBg
+                  )}
+                >
                   <th className={cn("py-3 pr-3", embedded ? "pl-5" : "pl-2")}>
                     Mã báo cáo
                   </th>
@@ -408,7 +415,11 @@ export function RecentReportsTable({
                   return (
                     <tr
                       key={item.id}
-                      className="relative transition-colors hover:bg-muted/30 focus-within:bg-muted/30"
+                      className={cn(
+                        "relative transition-colors",
+                        theme.tableRowHover,
+                        "focus-within:bg-muted/30"
+                      )}
                     >
                       <td
                         className={cn(
