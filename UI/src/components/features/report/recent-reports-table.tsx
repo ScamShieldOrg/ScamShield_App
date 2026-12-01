@@ -34,22 +34,27 @@ import { RecentReportItem } from "@/features/report/types/report.types"
 import { toast } from "react-toastify"
 import { withdrawOwnReport } from "@/features/report/services/report.service"
 import { cn } from "@/lib/utils"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 
 interface RecentReportsTableProps {
   items: RecentReportItem[]
   isLoading?: boolean
   embedded?: boolean
+  compact?: boolean
   onRefresh?: () => void
 }
 
 const STANDALONE_PAGE_SIZE = 10
+const COMPACT_ITEM_LIMIT = 5
 
 export function RecentReportsTable({
   items,
   isLoading = false,
   embedded = false,
+  compact = false,
   onRefresh,
 }: RecentReportsTableProps) {
+  const { theme } = useScamCheckTheme()
   const dialog = useRef<HTMLDialogElement>(null)
   const [selected, setSelected] = useState<RecentReportItem | null>(null)
   const [busy, setBusy] = useState(false)
@@ -96,12 +101,14 @@ export function RecentReportsTable({
     Math.ceil(filteredItems.length / STANDALONE_PAGE_SIZE)
   )
   const safePage = Math.min(page, totalPages)
-  const visibleItems = embedded
-    ? filteredItems
-    : filteredItems.slice(
-        (safePage - 1) * STANDALONE_PAGE_SIZE,
-        safePage * STANDALONE_PAGE_SIZE
-      )
+  const visibleItems = compact
+    ? filteredItems.slice(0, COMPACT_ITEM_LIMIT)
+    : embedded
+      ? filteredItems
+      : filteredItems.slice(
+          (safePage - 1) * STANDALONE_PAGE_SIZE,
+          safePage * STANDALONE_PAGE_SIZE
+        )
 
   const pageTokens = buildReportPageRange(safePage, totalPages)
 
@@ -223,7 +230,7 @@ export function RecentReportsTable({
   return (
     <div
       className={
-        embedded
+        embedded || compact
           ? "px-0"
           : "space-y-4 rounded-xl border border-black/10 bg-card p-5 shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] sm:p-6 dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]"
       }
@@ -239,6 +246,15 @@ export function RecentReportsTable({
             </p>
           </div>
 
+          {compact ? (
+            <Link
+              href="/user/reports"
+              className="inline-flex min-h-10 items-center gap-1.5 self-start rounded-full border border-border bg-background px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:self-auto"
+            >
+              <span>Xem tất cả</span>
+              <CaretRight aria-hidden="true" size={14} weight="bold" />
+            </Link>
+          ) : (
           <div className="relative w-full sm:w-72">
             <MagnifyingGlass
               aria-hidden="true"
@@ -276,6 +292,7 @@ export function RecentReportsTable({
               </button>
             )}
           </div>
+          )}
         </div>
       )}
 
@@ -374,7 +391,12 @@ export function RecentReportsTable({
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-border/70 bg-muted/30 text-xs font-semibold text-muted-foreground">
+                <tr
+                  className={cn(
+                    "border-b text-xs font-semibold",
+                    theme.tableHeaderBg
+                  )}
+                >
                   <th className={cn("py-3 pr-3", embedded ? "pl-5" : "pl-2")}>
                     Mã báo cáo
                   </th>
@@ -408,7 +430,11 @@ export function RecentReportsTable({
                   return (
                     <tr
                       key={item.id}
-                      className="relative transition-colors hover:bg-muted/30 focus-within:bg-muted/30"
+                      className={cn(
+                        "relative transition-colors",
+                        theme.tableRowHover,
+                        "focus-within:bg-muted/30"
+                      )}
                     >
                       <td
                         className={cn(
@@ -497,7 +523,7 @@ export function RecentReportsTable({
       )}
 
       {/* Real Client-Side Pagination for Standalone Mode */}
-      {!embedded && totalPages > 1 && (
+      {!embedded && !compact && totalPages > 1 && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
           <p className="text-xs text-muted-foreground tabular-nums">
             Trang {safePage} / {totalPages}

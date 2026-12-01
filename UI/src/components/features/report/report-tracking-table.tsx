@@ -18,6 +18,8 @@ import {
   ScamCategoryItem,
 } from "@/features/report/types/report.types"
 import { cn } from "@/lib/utils"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 
 interface ReportTrackingTableProps {
   items: TrackingReportItem[]
@@ -59,6 +61,7 @@ export function ReportTrackingTable({
   onPageChange,
   onRefresh,
 }: ReportTrackingTableProps) {
+  const { theme } = useScamCheckTheme()
   const [internalSearch, setInternalSearch] = useState("")
   const [internalStatus, setInternalStatus] = useState<"ALL" | ReportStatus>(
     "ALL"
@@ -152,8 +155,9 @@ export function ReportTrackingTable({
 
   return (
     <div className="space-y-4">
-      {/* Search Bar & Dropdown Filters */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+      {/* Search Bar & Dropdown Filters (Tactile Bezel) */}
+      <ScamTactileSurface focusable className="p-3 sm:p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
         {/* Search */}
         <div className="relative sm:col-span-12 lg:col-span-6">
           <MagnifyingGlass
@@ -173,7 +177,10 @@ export function ReportTrackingTable({
             }}
             aria-label="Tìm kiếm báo cáo"
             placeholder="Tìm số điện thoại, tài khoản ngân hàng, tên miền..."
-            className="min-h-10 w-full rounded-lg border border-black/10 bg-card py-2 pr-9 pl-10 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
+            className={cn(
+              "min-h-10 w-full rounded-lg border py-2 pr-9 pl-10 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              theme.inputSurface
+            )}
           />
           {search && (
             <button
@@ -193,7 +200,10 @@ export function ReportTrackingTable({
             value={selectedCategory}
             onChange={(e) => handleCategoryChange(e.target.value)}
             aria-label="Lọc theo danh mục thủ đoạn"
-            className="min-h-10 w-full appearance-none rounded-lg border border-black/10 bg-card py-2 pr-9 pl-3.5 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
+            className={cn(
+              "min-h-10 w-full cursor-pointer appearance-none rounded-lg border py-2 pr-9 pl-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              theme.inputSurface
+            )}
           >
             <option value="all">Tất cả danh mục thủ đoạn</option>
             {categories.map((cat) => (
@@ -216,7 +226,10 @@ export function ReportTrackingTable({
             value={selectedDays}
             onChange={(e) => handleDaysChange(e.target.value)}
             aria-label="Lọc theo khoảng thời gian"
-            className="min-h-10 w-full appearance-none rounded-lg border border-black/10 bg-card py-2 pr-9 pl-3.5 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
+            className={cn(
+              "min-h-10 w-full cursor-pointer appearance-none rounded-lg border py-2 pr-9 pl-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              theme.inputSurface
+            )}
           >
             <option value="30">30 ngày qua</option>
             <option value="7">7 ngày qua</option>
@@ -231,12 +244,13 @@ export function ReportTrackingTable({
           />
         </div>
       </div>
+      </ScamTactileSurface>
 
       {/* Sliding Status Filter Tabs */}
       <div
         role="tablist"
         aria-label="Lọc báo cáo theo trạng thái"
-        className="flex flex-wrap items-center gap-1.5 rounded-xl border border-black/10 bg-muted/40 p-1.5 dark:border-white/10"
+        className="flex flex-wrap items-center gap-2"
       >
         {filterPills.map((pill, idx) => {
           const isActive = selectedStatus === pill.status
@@ -260,39 +274,56 @@ export function ReportTrackingTable({
                 }
               }}
               className={cn(
-                "relative inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                isActive
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
+                "relative inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold transition-[border-color,color,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                isActive ? "border-transparent" : theme.secondaryButton
               )}
             >
               {isActive && (
                 <motion.span
                   layoutId="report-status-tab-indicator"
                   transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 rounded-lg border border-black/10 bg-card shadow-xs dark:border-white/12"
+                  className={cn("absolute inset-0 rounded-full", theme.ctaButton)}
                 />
               )}
               <span
-                aria-hidden="true"
                 className={cn(
-                  "relative z-10 size-2 shrink-0 rounded-full",
-                  pill.dotColor
+                  "relative z-10 inline-flex items-center gap-2",
+                  isActive && theme.ctaText
                 )}
-              />
-              <span className="relative z-10">{pill.label}</span>
-              <span className="relative z-10 rounded-md bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground tabular-nums">
-                {pill.count.toLocaleString("vi-VN")}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-2 shrink-0 rounded-full",
+                    isActive ? "bg-current opacity-90" : pill.dotColor
+                  )}
+                />
+                <span>{pill.label}</span>
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
+                    isActive
+                      ? "bg-white/20 text-current dark:bg-black/15"
+                      : "bg-muted text-muted-foreground"
+                  )}
+                >
+                  {pill.count.toLocaleString("vi-VN")}
+                </span>
               </span>
             </button>
           )
         })}
       </div>
 
-      {/* Main Table Card */}
-      <div className="overflow-hidden rounded-xl border border-black/10 bg-card shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]">
+      {/* Main Table Card (Sidebar-Tinted Surface) */}
+      <ScamTactileSurface>
         {/* Table Title Bar */}
-        <div className="flex items-center justify-between border-b border-border/70 px-5 py-3.5">
+        <div
+          className={cn(
+            "flex items-center justify-between border-b px-5 py-3.5",
+            theme.tableHeaderBg
+          )}
+        >
           <div className="flex items-center gap-2.5">
             <h2 className="font-heading text-sm font-bold tracking-[-0.02em] text-foreground">
               Tiến trình phê duyệt báo cáo
@@ -347,7 +378,10 @@ export function ReportTrackingTable({
               type="button"
               onClick={() => handlePageChange(Math.max(1, currentPage - 1))}
               disabled={currentPage <= 1 || isLoading}
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-full border border-border bg-background px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
+              className={cn(
+                "inline-flex min-h-10 cursor-pointer items-center justify-center rounded-full border px-4 text-xs font-semibold transition-[background-color,border-color,color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40",
+                theme.secondaryButton
+              )}
             >
               Trang trước
             </button>
@@ -360,10 +394,10 @@ export function ReportTrackingTable({
                   disabled={isLoading}
                   aria-current={currentPage === token ? "page" : undefined}
                   className={cn(
-                    "inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full px-2 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    "inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full px-2 text-xs font-semibold tabular-nums transition-[background-color,border-color,color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                     currentPage === token
-                      ? "bg-primary text-primary-foreground"
-                      : "border border-border bg-background text-foreground hover:bg-muted"
+                      ? theme.ctaButton
+                      : cn("border", theme.secondaryButton)
                   )}
                 >
                   {token}
@@ -384,13 +418,16 @@ export function ReportTrackingTable({
                 handlePageChange(Math.min(totalPages, currentPage + 1))
               }
               disabled={currentPage >= totalPages || isLoading}
-              className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-full border border-border bg-background px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
+              className={cn(
+                "inline-flex min-h-10 cursor-pointer items-center justify-center rounded-full border px-4 text-xs font-semibold transition-[background-color,border-color,color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40",
+                theme.secondaryButton
+              )}
             >
               Trang sau
             </button>
           </div>
         </div>
-      </div>
+      </ScamTactileSurface>
     </div>
   )
 }

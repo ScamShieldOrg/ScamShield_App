@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { toast } from "react-toastify"
 import { GoogleAuthButton } from "@/components/features/auth/google-auth-button"
 import { GoogleRegisterModal } from "@/components/features/auth/google-register-modal"
@@ -91,6 +92,7 @@ interface FormErrors {
 }
 
 export function RegisterIndividualForm() {
+  const router = useRouter()
   const { theme } = useScamCheckTheme()
   const [showPassword, setShowPassword] = useState(false)
   const [isGoogleLoading, setIsGoogleLoading] = useState(false)
@@ -302,7 +304,8 @@ export function RegisterIndividualForm() {
         receiveAlerts: form.receiveAlerts,
       })
       setIsSubmittedSuccess(true)
-      toast.success("Đăng ký thành công")
+      toast.success("Đăng ký thành công. Vui lòng đăng nhập.")
+      router.replace("/login")
     } catch (err) {
       setServerError(err instanceof Error ? err.message : "Đăng ký thất bại.")
     } finally {

@@ -13,6 +13,32 @@ export interface RefreshTokenResult {
 
 let activeRefreshPromise: Promise<RefreshTokenResult> | null = null;
 
+function syncAuthFromToken(accessToken: string): {
+    user: User | null;
+    role: UserRole | null;
+} {
+    const { setToken, setUser } = useAuthStore.getState()
+    setToken(accessToken)
+
+    let currentUser: User | null = null
+    let currentRole: UserRole | null = null
+
+    const decoded = decodeJwt(accessToken)
+    if (decoded?.id && decoded?.email && decoded?.role) {
+        currentUser = {
+            userId: String(decoded.id),
+            email: decoded.email,
+            role: decoded.role as UserRole,
+        }
+        currentRole = decoded.role as UserRole
+        setUser(currentUser)
+    } else if (decoded?.role) {
+        currentRole = decoded.role as UserRole
+    }
+
+    return { user: currentUser, role: currentRole }
+}
+
 export interface VerifyContactsResult {
     verificationToken: string;
     expiresAt: string;
@@ -175,15 +201,12 @@ export const authServices = {
             })
             const data = response.data
 
-            const { setToken } = useAuthStore.getState()
             const accessToken = data?.data?.accessToken || data?.accessToken
             if (!accessToken) {
                 throw new Error("Invalid access token")
             }
-            setToken(accessToken)
-    
-            const decoded = decodeJwt(accessToken)
-            return { role: (decoded?.role || "") }
+            const { role } = syncAuthFromToken(accessToken)
+            return { role: role || "" }
         } catch {
             throw new Error("Tài khoản/mật khẩu không chính xác")
         }
@@ -203,23 +226,7 @@ export const authServices = {
                     throw new Error("No access token returned from refresh API")
                 }
 
-                useAuthStore.getState().setToken(accessToken)
-
-                let currentUser: User | null = null
-                let currentRole: UserRole | null = null
-
-                const decoded = decodeJwt(accessToken)
-                if (decoded?.id && decoded?.email && decoded?.role) {
-                    currentUser = {
-                        userId: String(decoded.id),
-                        email: decoded.email,
-                        role: decoded.role as UserRole,
-                    }
-                    currentRole = decoded.role as UserRole
-                    useAuthStore.getState().setUser(currentUser)
-                } else if (decoded?.role) {
-                    currentRole = decoded.role as UserRole
-                }
+                const { user: currentUser, role: currentRole } = syncAuthFromToken(accessToken)
 
                 return {
                     accessToken,
@@ -522,10 +529,9 @@ export const authServices = {
             if (!accessToken) {
                 throw new Error("Không nhận được access token từ máy chủ")
             }
-            useAuthStore.getState().setToken(accessToken)
-            const decoded = decodeJwt(accessToken)
+            const { role } = syncAuthFromToken(accessToken)
             return {
-                role: (decoded?.role || ""),
+                role: role || "",
                 message: data?.message || "Đăng nhập Google thành công",
             }
         } catch (error: unknown) {

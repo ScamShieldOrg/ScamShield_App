@@ -3,6 +3,7 @@
 import type { KeyboardEvent } from "react"
 import { motion } from "motion/react"
 import { cn } from "@/lib/utils"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import type {
   HistoryRiskStatus,
   ScamCheckRiskCounts,
@@ -28,6 +29,7 @@ export function HistoryRiskPills({
   onSelectStatus,
   counts,
 }: HistoryRiskPillsProps) {
+  const { theme } = useScamCheckTheme()
   const pills = STATUS_ORDER.map((status) => {
     if (status === "ALL") {
       return {
@@ -86,10 +88,8 @@ export function HistoryRiskPills({
             onClick={() => onSelectStatus(pill.status)}
             onKeyDown={(e) => handleKeyDown(e, index)}
             className={cn(
-              "relative inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-              isActive
-                ? "border-primary/25 text-primary-foreground dark:border-white/15"
-                : "border-black/10 bg-card text-foreground/85 hover:bg-muted/60 hover:text-foreground dark:border-white/10"
+              "relative inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-[border-color,color,background-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              isActive ? "border-transparent" : theme.secondaryButton
             )}
           >
             {isActive && (
@@ -97,23 +97,28 @@ export function HistoryRiskPills({
                 layoutId="history-risk-active-pill"
                 transition={{ type: "spring", stiffness: 420, damping: 32 }}
                 aria-hidden="true"
-                className="absolute inset-0 rounded-lg bg-primary shadow-xs"
+                className={cn("absolute inset-0 rounded-full", theme.ctaButton)}
               />
             )}
-            <span className="relative z-10 inline-flex items-center gap-2">
+            <span
+              className={cn(
+                "relative z-10 inline-flex items-center gap-2",
+                isActive && theme.ctaText
+              )}
+            >
               <span
                 aria-hidden="true"
                 className={cn(
                   "size-2 shrink-0 rounded-full",
-                  isActive ? "bg-primary-foreground" : pill.dotClass
+                  isActive ? "bg-current opacity-90" : pill.dotClass
                 )}
               />
               <span>{pill.label}</span>
               <span
                 className={cn(
-                  "rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums",
+                  "rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
                   isActive
-                    ? "bg-primary-foreground/15 text-primary-foreground"
+                    ? "bg-white/20 text-current dark:bg-black/15"
                     : "bg-muted text-muted-foreground"
                 )}
               >

@@ -9,21 +9,18 @@ import {
   type ReactNode,
 } from "react"
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "motion/react"
-import { LockSimple } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { useScamCheckTheme } from "./scam-check-theme"
 import { ScamHeroHeader } from "./scam-hero-header"
-import { ScamSubmittedBubble } from "./scam-submitted-bubble"
-import { ScamCheckInput } from "./scam-check-input"
-import { ScamQuotaStrip } from "./scam-quota-strip"
 import { ScamErrorCallout } from "./scam-error-callout"
-import { ScamVerdictBanner } from "./scam-verdict-banner"
-import { ScamEvidenceCard } from "./scam-evidence-card"
-import { Tier2LoadingIndicator } from "./tier2-loading-indicator"
-import { ScamActionBar } from "./scam-action-bar"
 import { ScamTwoTierBar } from "./scam-two-tier-bar"
+import {
+  ScamCheckActiveStage,
+  ScamCheckComposerBlock,
+} from "./scam-check-workspace"
 import { useGuestScamCheck } from "@/features/check/hooks/use-guest-scam-check"
 import { mapBackendDtoToScanResponse } from "@/features/check/services/check.service"
+import { isGuestQuickDemo } from "@/features/check/utils/guest-quick-demo"
 import type {
   CheckScanResponse,
   CheckType,
@@ -118,6 +115,7 @@ export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
     resultInputType === "MESSAGE" ? null : lastSubmittedContent || null
 
   const activeDraft = (draftMap[activeTab] ?? "").trim()
+  const isDemoDraft = isGuestQuickDemo(inputType, activeDraft)
   const isResultStale = Boolean(
     mappedResult &&
       toGuestInputType(activeTab) === resultInputType &&
@@ -153,96 +151,25 @@ export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
             )}
           >
             {/* Active Result Stage ABOVE the Composer (Single Result Dock) */}
-            <AnimatePresence mode="wait">
-              {hasActiveView && (
-                <motion.div
-                  key="guest-active-stage"
-                  ref={resultAnchorRef}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex-1 space-y-4 pb-8"
-                >
-                  <ScamSubmittedBubble
-                    inputType={resultInputType}
-                    content={lastSubmittedContent}
-                    onBackToHome={handleReset}
-                    isLoading={busy}
-                  />
-
-                  <AnimatePresence mode="wait">
-                    {busy && (
-                      <Tier2LoadingIndicator
-                        key="guest-loading"
-                        inputType={resultInputType}
-                      />
-                    )}
-
-                    {!busy && activeError && !exhausted && (
-                      <ScamErrorCallout
-                        key="guest-error"
-                        title={
-                          error
-                            ? "Chưa thể hoàn tất kiểm tra"
-                            : "Chưa thể tải hạn mức kiểm tra"
-                        }
-                        message={activeError}
-                        preserveDraftHint={Boolean(error)}
-                        onRetry={error ? handleRetry : undefined}
-                        onRefreshQuota={
-                          quotaError ? () => void refreshQuota() : undefined
-                        }
-                        isBusy={busy}
-                      />
-                    )}
-
-                    {mappedResult && !busy && (
-                      <div
-                        key={mappedResult.scan_id}
-                        aria-live="polite"
-                        className="space-y-4"
-                      >
-                        <ScamVerdictBanner
-                          verdict={mappedResult.verdict}
-                          provenance={mappedResult.execution_provenance}
-                          executionTimeMs={mappedResult.execution_time_ms}
-                          modelName={mappedResult.engine_details?.model_name}
-                          features={mappedResult.deterministic_features}
-                          targetBank={mappedResult.target_bank}
-                          inputType={mappedResult.input_type}
-                          matchedIndicator={mappedResult.matched_indicator}
-                          decidedByStage={mappedResult.decided_by_stage}
-                          mode="guest"
-                          checkedContent={lastSubmittedContent}
-                          actionableSteps={
-                            mappedResult.actionable_steps ||
-                            mappedResult.recommendations ||
-                            []
-                          }
-                          scanId={mappedResult.scan_id}
-                          isStale={isResultStale}
-                        />
-
-                        <ScamEvidenceCard data={mappedResult} />
-
-                        <ScamActionBar
-                          scanId={mappedResult.scan_id}
-                          checkId={mappedResult.check_id}
-                          mode="guest"
-                          inputType={mappedResult.input_type}
-                          targetIdentifier={targetIdentifier}
-                          reportedMessage={lastSubmittedContent || null}
-                          description={mappedResult.verdict.summary}
-                          riskLevel={mappedResult.verdict.risk_level}
-                          onReset={handleReset}
-                        />
-                      </div>
-                    )}
-                  </AnimatePresence>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <ScamCheckActiveStage
+              mode="guest"
+              hasActiveView={hasActiveView}
+              resultAnchorRef={resultAnchorRef}
+              resultInputType={resultInputType}
+              lastSubmittedContent={lastSubmittedContent}
+              busy={busy}
+              activeError={activeError}
+              error={error}
+              quotaError={quotaError}
+              showErrorCallout={Boolean(activeError && !exhausted)}
+              result={mappedResult}
+              isResultStale={isResultStale}
+              targetIdentifier={targetIdentifier}
+              quotaLoading={quotaLoading}
+              onReset={handleReset}
+              onRetry={handleRetry}
+              onRefreshQuota={() => void refreshQuota()}
+            />
 
             {/* Idle Hero Header */}
             <AnimatePresence initial={false}>
@@ -254,7 +181,10 @@ export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
                   exit={{ opacity: 0, y: -12 }}
                   transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                 >
-                  <ScamHeroHeader theme={theme} />
+                  <ScamHeroHeader
+                    theme={theme}
+                    infoText="Không cần đăng nhập · Tự nhận diện loại nội dung khi dán"
+                  />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -282,39 +212,23 @@ export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
                   hasActiveView && exhausted && "mt-auto pt-2"
                 )}
               >
-                <ScamQuotaStrip mode="guest" quota={quota} error={quotaError} />
-
-                <ScamCheckInput
+                <ScamCheckComposerBlock
+                  mode="guest"
                   activeTab={activeTab}
                   onTabChange={setActiveTab}
                   drafts={draftMap}
                   onDraftChange={handleDraftChange}
                   onAnalyze={handleAnalyze}
                   isLoading={busy}
-                  quotaExhausted={exhausted}
+                  quotaExhausted={exhausted && !isDemoDraft}
                   focusSignal={focusSignal}
                   quota={quota}
                   quotaLoading={quotaLoading}
                   quotaError={quotaError}
                   onRefreshQuota={() => void refreshQuota()}
-                  showStarterChips={!hasActiveView}
-                  compact={hasActiveView}
+                  hasActiveView={hasActiveView}
                   theme={theme}
                 />
-
-                {!hasActiveView && !quotaError && (
-                  <p className="flex items-center justify-center gap-2 pt-0.5 text-center text-xs text-muted-foreground">
-                    <LockSimple
-                      aria-hidden="true"
-                      size={13}
-                      weight="bold"
-                      className="shrink-0"
-                    />
-                    <span>
-                      Không cần đăng nhập · Tự nhận diện loại nội dung khi dán
-                    </span>
-                  </p>
-                )}
               </motion.div>
             </LayoutGroup>
 

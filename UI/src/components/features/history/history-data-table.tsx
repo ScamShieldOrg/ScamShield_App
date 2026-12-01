@@ -24,6 +24,8 @@ import {
 } from "@phosphor-icons/react"
 import type { HistoryItem } from "@/features/history/types/history.types"
 import { cn } from "@/lib/utils"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 import {
   getHistoryRiskMeta,
   getHistoryTargetMeta,
@@ -183,6 +185,7 @@ export function HistoryDataTable({
   hasActiveFilters = false,
   onResetFilters,
 }: HistoryDataTableProps) {
+  const { theme } = useScamCheckTheme()
   const selectedOnThisPageCount = items.filter((item) =>
     selectedIds.includes(item.id)
   ).length
@@ -190,9 +193,14 @@ export function HistoryDataTable({
     items.length > 0 && selectedOnThisPageCount === items.length
 
   return (
-    <div className="overflow-hidden rounded-xl border border-black/10 bg-card shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]">
+    <ScamTactileSurface>
       {/* Selection Toolbar */}
-      <div className="flex min-h-13 flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-muted/30 px-4 py-2.5 sm:px-5">
+      <div
+        className={cn(
+          "flex min-h-13 flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5 sm:px-5",
+          theme.tableHeaderBg
+        )}
+      >
         <label className="inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-xs font-semibold text-foreground select-none">
           <input
             type="checkbox"
@@ -285,7 +293,10 @@ export function HistoryDataTable({
               ) : (
                 <Link
                   href="/user/check"
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-xs transition-[opacity,transform] duration-120 hover:opacity-90 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className={cn(
+                    "inline-flex min-h-10 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-[background-color,color,opacity,transform] duration-150 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    theme.ctaButton
+                  )}
                 >
                   <ShieldPlus aria-hidden="true" size={16} weight="bold" />
                   <span>Kiểm tra lừa đảo ngay</span>
@@ -305,7 +316,8 @@ export function HistoryDataTable({
                     key={item.id}
                     className={cn(
                       "space-y-3 p-4 transition-colors",
-                      isSelected && "bg-muted/40"
+                      theme.tableRowHover,
+                      isSelected && theme.tableRowSelected
                     )}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -360,7 +372,10 @@ export function HistoryDataTable({
                         href={`/user/history/${item.id}`}
                         aria-label="Xem chi tiết"
                         title="Xem chi tiết"
-                        className="group/tip relative inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-black/10 bg-card text-foreground shadow-2xs transition-colors duration-120 hover:bg-muted active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
+                        className={cn(
+                          "group/tip relative inline-flex size-10 shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-120 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                          theme.secondaryButton
+                        )}
                       >
                         <Eye aria-hidden="true" size={16} weight="bold" />
                         <span
@@ -380,7 +395,12 @@ export function HistoryDataTable({
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left">
                 <thead>
-                  <tr className="border-b border-border/70 bg-muted/30 text-xs font-semibold text-muted-foreground">
+                  <tr
+                    className={cn(
+                      "border-b text-xs font-semibold",
+                      theme.tableHeaderBg
+                    )}
+                  >
                     <th className="w-12 px-4 py-3.5 text-center">
                       <span className="sr-only">Chọn</span>
                     </th>
@@ -399,8 +419,9 @@ export function HistoryDataTable({
                       <tr
                         key={item.id}
                         className={cn(
-                          "transition-colors hover:bg-muted/30",
-                          isSelected && "bg-muted/40"
+                          "transition-colors",
+                          theme.tableRowHover,
+                          isSelected && theme.tableRowSelected
                         )}
                       >
                         <td className="px-4 py-4 text-center align-top">
@@ -481,7 +502,10 @@ export function HistoryDataTable({
                             href={`/user/history/${item.id}`}
                             aria-label="Xem chi tiết"
                             title="Xem chi tiết"
-                            className="group/tip relative inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-black/10 bg-card text-foreground shadow-2xs transition-colors duration-120 hover:bg-muted active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
+                            className={cn(
+                          "group/tip relative inline-flex size-10 shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-120 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                          theme.secondaryButton
+                        )}
                           >
                             <Eye aria-hidden="true" size={16} weight="bold" />
                             <span
@@ -501,6 +525,6 @@ export function HistoryDataTable({
           </>
         )}
       </div>
-    </div>
+    </ScamTactileSurface>
   )
 }

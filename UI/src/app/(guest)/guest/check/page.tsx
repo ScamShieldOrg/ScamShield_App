@@ -68,7 +68,7 @@ const RecentScamsSection = memo(function RecentScamsSection() {
         </div>
 
         <Link
-          href="/guest/alerts"
+          href="/guest/blacklist"
           className="inline-flex h-9 items-center gap-1 rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-foreground shadow-2xs transition-[border-color,background-color] duration-150 hover:border-foreground/20 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/12"
         >
           <span>Xem tất cả cảnh báo</span>
