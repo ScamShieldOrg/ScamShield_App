@@ -35,6 +35,9 @@ public class AuditLog {
     @Column(name = "new_value")
     private String newValue;
 
+    @Column(name = "reason_code", length = 64)
+    private String reasonCode;
+
     @Column(name = "reason", nullable = false, columnDefinition = "text")
     private String reason;
 

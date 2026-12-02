@@ -16,6 +16,7 @@ const tabs: [QueueFilterTab, string][] = [
   ["IN_REVIEW", "Đang duyệt"],
   ["APPROVED", "Đã phê duyệt"],
   ["REJECTED", "Đã từ chối"],
+  ["MERGED", "Đã gộp"],
 ]
 
 export function ReportQueueFilters({

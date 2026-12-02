@@ -77,6 +77,9 @@ public class ModeratorDisputeResponse {
     @Schema(description = "Thời điểm đưa ra phán quyết")
     private LocalDateTime resolvedAt;
 
+    @Schema(description = "Mã lý do chuẩn hóa của phán quyết", example = "OWNERSHIP_VERIFIED_FALSE_POSITIVE")
+    private String resolutionReasonCode;
+
     @Schema(description = "Lý do phán quyết của kiểm duyệt viên", example = "Bằng chứng giấy phép kinh doanh hợp lệ...")
     private String resolutionReason;
     private String resolutionAction;

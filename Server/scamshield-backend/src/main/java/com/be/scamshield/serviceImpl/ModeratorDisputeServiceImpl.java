@@ -1,6 +1,7 @@
 package com.be.scamshield.serviceImpl;
 
 import com.be.scamshield.constant.ConfirmedIndicatorStatus;
+import com.be.scamshield.constant.ModerationReasonCode;
 import com.be.scamshield.constant.NotificationType;
 import com.be.scamshield.constant.PartnerVerificationStatus;
 import com.be.scamshield.constant.RoleEnum;
@@ -199,6 +200,18 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
             throw new BadRequestException("Phán quyết không hợp lệ: " + request.getVerdict() + ". Giá trị cho phép: RETRACT (Thu hồi chỉ số) UPHOLD (Duy trì quyết định).");
         }
 
+        ModerationReasonCode reasonCode = request.getReasonCode();
+        ModerationReasonCode.ActionGroup expectedGroup = isRetract
+                ? ModerationReasonCode.ActionGroup.RETRACT
+                : ModerationReasonCode.ActionGroup.UPHOLD;
+        if (reasonCode == null || !reasonCode.supports(expectedGroup)) {
+            throw new BadRequestException("Mã lý do phán quyết bắt buộc và phải khớp với loại phán quyết " + expectedGroup.name());
+        }
+        String normalizedReason = request.getReason() != null ? request.getReason().strip() : "";
+        if (normalizedReason.length() < 20 || normalizedReason.length() > 2000) {
+            throw new BadRequestException("Lý do phán quyết bắt buộc từ 20 đến 2000 ký tự");
+        }
+
         User moderator = null;
         if (StringUtils.hasText(currentModeratorUsername)) {
             moderator = userRepository.findByEmailOrPhoneNumber(currentModeratorUsername)
@@ -207,6 +220,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
 
         LocalDateTime now = LocalDateTime.now(VIETNAM_ZONE);
         String previousStatus = dispute.getStatus() != null ? dispute.getStatus().name() : "PENDING";
+        ConfirmedIndicator retractedIndicator = null;
 
         if (isRetract) {
             // Retract scam indicator from blacklist
@@ -218,11 +232,12 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
                 if (confirmed.getStatus() == ConfirmedIndicatorStatus.ACTIVE) {
                     confirmed.setStatus(ConfirmedIndicatorStatus.RETRACTED);
                     confirmed.setRetractedAt(now);
-                    confirmed.setRetractionReason(request.getReason());
+                    confirmed.setRetractionReason(normalizedReason);
                     confirmedIndicatorRepository.save(confirmed);
-                    evictBlacklistCache(confirmed);
+                    retractedIndicator = confirmed;
+                    evictBlacklistCache(retractedIndicator);
                     log.info("Moderator {} retracted confirmed indicator ID {} via dispute {}",
-                            currentModeratorUsername, confirmed.getId(), disputeId);
+                            currentModeratorUsername, retractedIndicator.getId(), disputeId);
                 } else if (confirmed.getStatus() != ConfirmedIndicatorStatus.RETRACTED) {
                     throw new DisputeConflictException("Trạng thái chỉ báo không hợp lệ");
                 }
@@ -236,23 +251,40 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
         }
 
         dispute.setResolutionAction(isRetract ? "RETRACT" : "UPHOLD");
+        dispute.setResolutionReasonCode(reasonCode.name());
         dispute.setResolvedByUser(moderator);
         dispute.setResolvedAt(now);
-        dispute.setResolutionReason(request.getReason());
+        dispute.setResolutionReason(normalizedReason);
         dispute.setUpdatedAt(now);
         Dispute savedDispute = disputeRepository.save(dispute);
 
-        // Record Audit Log for governance
+        // Record immutable Audit Log for Dispute governance
         recordAuditLog(
                 moderator,
-                "DISPUTE_VERDICT",
+                "DISPUTE",
+                isRetract ? "DISPUTE_RETRACT" : "DISPUTE_UPHOLD",
                 savedDispute.getId(),
                 previousStatus,
                 savedDispute.getStatus().name(),
-                (isRetract ? "RETRACT (Thu hồi chỉ số): " : "UPHOLD (Duy trì quyết định): ") + request.getReason()
+                reasonCode.name(),
+                (isRetract ? "RETRACT (Thu hồi chỉ số): " : "UPHOLD (Duy trì quyết định): ") + normalizedReason
         );
 
-        notifyDisputeResolution(savedDispute, isRetract, request.getReason(), now);
+        // Record dedicated Audit Log for ConfirmedIndicator retraction
+        if (retractedIndicator != null) {
+            recordAuditLog(
+                    moderator,
+                    "CONFIRMED_INDICATOR",
+                    "MODERATION_RETRACT",
+                    retractedIndicator.getId(),
+                    ConfirmedIndicatorStatus.ACTIVE.name(),
+                    ConfirmedIndicatorStatus.RETRACTED.name(),
+                    reasonCode.name(),
+                    "Thu hồi chỉ số qua khiếu nại #DSP-" + savedDispute.getId() + ": " + normalizedReason
+            );
+        }
+
+        notifyDisputeResolution(savedDispute, isRetract, normalizedReason, now);
 
         List<DisputeEvidence> evidences = evidenceRepository.findByDisputeIdOrderByCreatedAtAscIdAsc(savedDispute.getId());
         return mapToModeratorDisputeResponse(savedDispute, evidences);
@@ -524,6 +556,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
                 .id(formattedDisputeId)
                 .rawId(dispute.getId())
                 .resolutionAction(dispute.getResolutionAction())
+                .resolutionReasonCode(dispute.getResolutionReasonCode())
                 .confirmedIndicatorId(dispute.getConfirmedIndicator() == null ? null : dispute.getConfirmedIndicator().getId())
                 .publicDispute(submitter == null)
                 .partnerDispute(isPartnerDispute)
@@ -616,14 +649,24 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
         return "document";
     }
 
-    private void recordAuditLog(User actor, String action, Long entityId, String previousValue, String newValue, String reason) {
+    private void recordAuditLog(
+            User actor,
+            String entityType,
+            String action,
+            Long entityId,
+            String previousValue,
+            String newValue,
+            String reasonCode,
+            String reason
+    ) {
         AuditLog auditLog = AuditLog.builder()
                 .actorUser(actor)
                 .action(action)
-                .entityType("DISPUTE")
+                .entityType(entityType)
                 .entityId(entityId)
                 .previousValue(previousValue)
                 .newValue(newValue)
+                .reasonCode(reasonCode)
                 .reason(reason)
                 .createdAt(LocalDateTime.now(VIETNAM_ZONE))
                 .build();

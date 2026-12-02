@@ -22,6 +22,8 @@ public class ModeratorReportResponse {
     @Schema(description = "ID gốc trong cơ sở dữ liệu", example = "1891")
     private Long rawId;
     private Long confirmedIndicatorId;
+    @Schema(description = "ID báo cáo gốc nếu báo cáo này đã được gộp (MERGED)", example = "1820")
+    private Long mergedIntoReportId;
 
     @Schema(description = "Đối tượng bị báo cáo (SĐT, tên miền, STK, tiêu đề...)", example = "0909 123 456")
     private String targetIdentifier;
