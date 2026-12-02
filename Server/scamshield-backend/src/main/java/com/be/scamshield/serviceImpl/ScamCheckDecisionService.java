@@ -6,28 +6,56 @@ import com.be.scamshield.constant.PartnerVerificationStatus;
 import com.be.scamshield.entity.CheckRequest;
 import com.be.scamshield.entity.CheckVerdict;
 import com.be.scamshield.entity.CheckVerdictReason;
+import com.be.scamshield.entity.ConfirmedIndicator;
 import com.be.scamshield.entity.Indicator;
 import com.be.scamshield.external.ScamCheckAiClient;
 import com.be.scamshield.repository.ConfirmedIndicatorRepository;
 import com.be.scamshield.repository.IndicatorRepository;
 import com.be.scamshield.repository.WhitelistEntryRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class ScamCheckDecisionService {
     private final IndicatorRepository indicatorRepository;
     private final ConfirmedIndicatorRepository confirmedIndicators;
     private final WhitelistEntryRepository whitelistEntries;
     private final ScamCheckAiClient aiClient;
+    private final BlacklistLookupCacheService blacklistCache;
+
+    public ScamCheckDecisionService(
+            IndicatorRepository indicatorRepository,
+            ConfirmedIndicatorRepository confirmedIndicators,
+            WhitelistEntryRepository whitelistEntries,
+            ScamCheckAiClient aiClient
+    ) {
+        this(indicatorRepository, confirmedIndicators, whitelistEntries, aiClient, null);
+    }
+
+    @Autowired
+    public ScamCheckDecisionService(
+            IndicatorRepository indicatorRepository,
+            ConfirmedIndicatorRepository confirmedIndicators,
+            WhitelistEntryRepository whitelistEntries,
+            ScamCheckAiClient aiClient,
+            BlacklistLookupCacheService blacklistCache
+    ) {
+        this.indicatorRepository = indicatorRepository;
+        this.confirmedIndicators = confirmedIndicators;
+        this.whitelistEntries = whitelistEntries;
+        this.aiClient = aiClient;
+        this.blacklistCache = blacklistCache;
+    }
 
     public record Decision(CheckVerdict verdict, List<Indicator> knownIndicators) { }
 
@@ -49,7 +77,7 @@ public class ScamCheckDecisionService {
                 check.getId(), candidates.size(), known.size());
         CheckVerdict verdict = CheckVerdict.builder().checkRequest(check).createdAt(check.getCreatedAt()).build();
         if (!known.isEmpty()) {
-            var blacklist = confirmedIndicators.findActiveForCheck(known.keySet(), check.getCreatedAt());
+            var blacklist = findActiveBlacklist(known, check.getCreatedAt());
             if (!blacklist.isEmpty()) {
                 var match = blacklist.getFirst();
                 verdict.setVerdict("SCAM_RISK");
@@ -129,6 +157,21 @@ public class ScamCheckDecisionService {
                     .reasonCode("AI_SCAN_ID").sourceStage(result.stage()).detail(result.scanId()).build());
         }
         return new Decision(verdict, List.copyOf(known.values()));
+    }
+
+    private List<ConfirmedIndicator> findActiveBlacklist(Map<Long, Indicator> known, LocalDateTime checkTime) {
+        if (blacklistCache == null) {
+            return confirmedIndicators.findActiveForCheck(known.keySet(), checkTime);
+        }
+        var lookup = blacklistCache.lookupActive(known, checkTime);
+        List<ConfirmedIndicator> matches = new ArrayList<>(lookup.activeHits());
+        if (!lookup.cacheMissIds().isEmpty()) {
+            List<ConfirmedIndicator> dbMatches = confirmedIndicators.findActiveForCheck(lookup.cacheMissIds(), checkTime);
+            blacklistCache.populate(lookup.cacheMissIds(), dbMatches);
+            matches.addAll(dbMatches);
+        }
+        matches.sort(Comparator.comparing(ConfirmedIndicator::getId, Comparator.nullsLast(Comparator.naturalOrder())));
+        return matches;
     }
 
     private void addReason(CheckVerdict verdict, String code) {

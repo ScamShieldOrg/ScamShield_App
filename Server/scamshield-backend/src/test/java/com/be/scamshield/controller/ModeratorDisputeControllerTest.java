@@ -60,6 +60,7 @@ class ModeratorDisputeControllerTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private UsernamePasswordAuthenticationToken moderatorAuth;
+    private UsernamePasswordAuthenticationToken adminAuth;
     private UsernamePasswordAuthenticationToken userAuth;
 
     private ModeratorDisputeResponse sampleDispute;
@@ -74,6 +75,15 @@ class ModeratorDisputeControllerTest {
                 .authorities(List.of(new SimpleGrantedAuthority("ROLE_MODERATOR")))
                 .build();
         moderatorAuth = new UsernamePasswordAuthenticationToken(modPrincipal, null, modPrincipal.getAuthorities());
+
+        UserPrincipal adminPrincipal = UserPrincipal.builder()
+                .id(1L)
+                .username("admin@scamshield.vn")
+                .email("admin@scamshield.vn")
+                .role("ADMINISTRATOR")
+                .authorities(List.of(new SimpleGrantedAuthority("ROLE_ADMINISTRATOR")))
+                .build();
+        adminAuth = new UsernamePasswordAuthenticationToken(adminPrincipal, null, adminPrincipal.getAuthorities());
 
         UserPrincipal userPrincipal = UserPrincipal.builder()
                 .id(10L)
@@ -242,5 +252,48 @@ class ModeratorDisputeControllerTest {
 
         mvc.perform(get(BASE_URL + "/AP-2024-0041/evidence/1/download").with(authentication(moderatorAuth)))
                 .andExpect(status().isBadGateway());
+    }
+
+    @Test
+    @DisplayName("Administrator can view dispute queue and submit RETRACT verdict via moderator dispute API")
+    void adminCanAccessAndDecideModeratorDisputes() throws Exception {
+        ModeratorDisputeQueueResponse queueResponse = ModeratorDisputeQueueResponse.builder()
+                .items(List.of(sampleDispute))
+                .pendingCount(1L)
+                .totalItems(1L)
+                .currentPage(0)
+                .pageSize(10)
+                .totalPages(1)
+                .hasNext(false)
+                .hasPrevious(false)
+                .build();
+        when(moderatorDisputeService.getDisputeQueue(any(ModeratorDisputeFilterRequest.class), any(Pageable.class)))
+                .thenReturn(queueResponse);
+
+        mvc.perform(get(BASE_URL).with(authentication(adminAuth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isSuccess").value(true))
+                .andExpect(jsonPath("$.data.items[0].id").value("AP-2024-0041"));
+
+        DisputeVerdictRequest request = DisputeVerdictRequest.builder()
+                .verdict("RETRACT")
+                .reason("Quản trị viên xác minh chứng từ chính chủ hợp lệ và chấp thuận gỡ cảnh báo.")
+                .build();
+        ModeratorDisputeResponse updatedDispute = ModeratorDisputeResponse.builder()
+                .id("AP-2024-0041")
+                .status("Chấp nhận")
+                .statusCode(DisputeStatus.APPROVED)
+                .resolutionReason(request.getReason())
+                .build();
+        when(moderatorDisputeService.makeDecision(eq("AP-2024-0041"), any(DisputeVerdictRequest.class), eq("admin@scamshield.vn")))
+                .thenReturn(updatedDispute);
+
+        mvc.perform(put(BASE_URL + "/AP-2024-0041/decision")
+                        .with(authentication(adminAuth))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isSuccess").value(true))
+                .andExpect(jsonPath("$.data.status").value("Chấp nhận"));
     }
 }

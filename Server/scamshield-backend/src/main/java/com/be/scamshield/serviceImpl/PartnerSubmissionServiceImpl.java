@@ -87,6 +87,7 @@ public class PartnerSubmissionServiceImpl implements IPartnerSubmissionService {
     private final OfficialScamWarningRepository officialScamWarningRepository;
     private final SupabaseStorageService supabaseStorageService;
     private final WhitelistEntryRepository whitelistEntryRepository;
+    private final BlacklistLookupCacheService blacklistLookupCacheService;
     private final Clock applicationClock;
 
     @Override
@@ -398,6 +399,9 @@ public class PartnerSubmissionServiceImpl implements IPartnerSubmissionService {
                     confirmed = confirmedIndicatorRepository.save(ConfirmedIndicator.builder()
                             .indicator(indicator).category(category).status(ConfirmedIndicatorStatus.ACTIVE)
                             .confirmedByUser(moderatorUser).confirmedAt(now).publicReason(publicReason).build());
+                    if (blacklistLookupCacheService != null && indicator != null) {
+                        blacklistLookupCacheService.evict(indicator.getId());
+                    }
                 }
                 // The submitter is a source, not proof of which brand is impersonated.
                 if (request.getImpersonatedPartnerId() != null) {

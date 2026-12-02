@@ -83,6 +83,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
     private final ReputationTransactionRepository reputationTransactionRepository;
     private final ReputationRankRepository reputationRankRepository;
     private final WhitelistEntryRepository whitelistEntryRepository;
+    private final BlacklistLookupCacheService blacklistLookupCacheService;
     private final ReportAssignmentService reviewAssignments;
     private final EvidenceComparisonService evidenceSimilarities;
     private final SupabaseStorageService evidenceStorage;
@@ -392,6 +393,9 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                     .publicReason(PUBLIC_APPROVAL_REASON)
                     .build();
             confirmedIndicatorRepository.save(newConfirmed);
+            if (blacklistLookupCacheService != null && report.getIndicator() != null) {
+                blacklistLookupCacheService.evict(report.getIndicator().getId());
+            }
         }
 
         if (newReportStatus == ReportStatus.APPROVED && request.getImpersonatedPartnerId() != null) {
