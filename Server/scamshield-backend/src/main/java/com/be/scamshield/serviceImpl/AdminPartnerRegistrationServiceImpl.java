@@ -146,7 +146,7 @@ public class AdminPartnerRegistrationServiceImpl implements AdminPartnerRegistra
         profile.setVerifiedByUser(reviewer);
         profile.setVerifiedAt(now);
         profile.setUpdatedAt(now);
-        auditLogs.save(AuditLog.builder().actorUser(reviewer).action("REVIEW_PARTNER_REGISTRATION")
+        auditLogs.append(AuditLog.builder().actorUser(reviewer).action("REVIEW_PARTNER_REGISTRATION")
                 .entityType("PARTNER_PROFILE").entityId(id).previousValue("PENDING")
                 .newValue(decision.name()).reason(reason)
                 .createdAt(now).build());

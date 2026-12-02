@@ -417,11 +417,11 @@ class ModeratorDisputeServiceImplTest {
         verify(confirmedIndicatorRepository).save(confirmedIndicator);
         verify(blacklistLookupCacheService).evict(indicator.getId());
         verify(disputeRepository).save(sampleDispute);
-        verify(auditLogRepository).save(argThat(a -> "DISPUTE".equals(a.getEntityType())
+        verify(auditLogRepository).append(argThat(a -> "DISPUTE".equals(a.getEntityType())
                 && "DISPUTE_RETRACT".equals(a.getAction())
                 && ModerationReasonCode.OWNERSHIP_VERIFIED_FALSE_POSITIVE.name().equals(a.getReasonCode())
                 && a.getReason().contains(request.getReason())));
-        verify(auditLogRepository).save(argThat(a -> "CONFIRMED_INDICATOR".equals(a.getEntityType())
+        verify(auditLogRepository).append(argThat(a -> "CONFIRMED_INDICATOR".equals(a.getEntityType())
                 && "MODERATION_RETRACT".equals(a.getAction())
                 && "ACTIVE".equals(a.getPreviousValue())
                 && "RETRACTED".equals(a.getNewValue())
@@ -474,7 +474,7 @@ class ModeratorDisputeServiceImplTest {
         assertThat(confirmedIndicator.getRetractionReason()).isEqualTo("First accepted dispute reason");
         verify(confirmedIndicatorRepository, never()).save(any());
         verify(disputeRepository).save(sampleDispute);
-        verify(auditLogRepository).save(argThat(a -> "DISPUTE_RETRACT".equals(a.getAction())
+        verify(auditLogRepository).append(argThat(a -> "DISPUTE_RETRACT".equals(a.getAction())
                 && a.getEntityId().equals(41L) && "PENDING".equals(a.getPreviousValue())
                 && "APPROVED".equals(a.getNewValue())
                 && ModerationReasonCode.EVIDENCE_NO_LONGER_VALID.name().equals(a.getReasonCode())
@@ -504,7 +504,7 @@ class ModeratorDisputeServiceImplTest {
         verify(confirmedIndicatorRepository, never()).save(any());
         verify(blacklistLookupCacheService, never()).evict(any());
         verify(disputeRepository).save(sampleDispute);
-        verify(auditLogRepository).save(any(AuditLog.class));
+        verify(auditLogRepository).append(any(AuditLog.class));
 
         ArgumentCaptor<Notification> notificationCaptor = ArgumentCaptor.forClass(Notification.class);
         verify(notificationRepository).save(notificationCaptor.capture());
@@ -585,7 +585,7 @@ class ModeratorDisputeServiceImplTest {
                 .hasMessageContaining("Không thể ra phán quyết cho hồ sơ khiếu nại có trạng thái: APPROVED");
 
         verify(disputeRepository, never()).save(any());
-        verify(auditLogRepository, never()).save(any());
+        verify(auditLogRepository, never()).append(any());
     }
 
     @Test
@@ -604,7 +604,7 @@ class ModeratorDisputeServiceImplTest {
                 .hasMessageContaining("Không thể ra phán quyết cho hồ sơ khiếu nại có trạng thái: REJECTED");
 
         verify(disputeRepository, never()).save(any());
-        verify(auditLogRepository, never()).save(any());
+        verify(auditLogRepository, never()).append(any());
     }
 
     @Test
@@ -623,7 +623,7 @@ class ModeratorDisputeServiceImplTest {
                 .hasMessageContaining("Không thể ra phán quyết cho hồ sơ khiếu nại có trạng thái: DRAFT");
 
         verify(disputeRepository, never()).save(any());
-        verify(auditLogRepository, never()).save(any());
+        verify(auditLogRepository, never()).append(any());
     }
 
     @Test
@@ -643,7 +643,7 @@ class ModeratorDisputeServiceImplTest {
                 .hasMessageContaining("Không tìm thấy thông tin tài khoản kiểm duyệt viên: nonexistent@scamshield.vn");
 
         verify(disputeRepository, never()).save(any());
-        verify(auditLogRepository, never()).save(any());
+        verify(auditLogRepository, never()).append(any());
     }
 
     @Test

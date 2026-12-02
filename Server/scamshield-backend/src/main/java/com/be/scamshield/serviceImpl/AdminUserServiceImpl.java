@@ -372,6 +372,6 @@ public class AdminUserServiceImpl implements IAdminUserService {
                 .reason(reason)
                 .createdAt(LocalDateTime.now())
                 .build();
-        auditLogRepository.save(auditLog);
+        auditLogRepository.append(auditLog);
     }
 }

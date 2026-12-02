@@ -101,7 +101,7 @@ class AbuseDecisionTransactionTest extends PostgresIntegrationTest {
 
     @Test
     void auditFailureRollsBackBothUserAndCase() {
-        doThrow(new IllegalStateException("Audit unavailable")).when(audits).save(argThat((AuditLog audit) -> audit != null && "USER".equals(audit.getEntityType())));
+        doThrow(new IllegalStateException("Audit unavailable")).when(audits).append(argThat((AuditLog audit) -> audit != null && "USER".equals(audit.getEntityType())));
         assertThatThrownBy(() -> service.decideEscalation(flagId, request(), principal)).isInstanceOf(IllegalStateException.class);
         assertThat(flags.findById(flagId).orElseThrow().getStatus()).isEqualTo("PENDING");
         assertThat(users.findById(targetId).orElseThrow().getStatus()).isEqualTo("ACTIVE");

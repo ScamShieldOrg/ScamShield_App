@@ -93,7 +93,7 @@ class ModeratorAbuseEscalationServiceImplTest {
         verify(userRepository, never()).save(any());
 
         ArgumentCaptor<AuditLog> audit = ArgumentCaptor.forClass(AuditLog.class);
-        verify(auditLogRepository).save(audit.capture());
+        verify(auditLogRepository).append(audit.capture());
         assertThat(audit.getValue().getEntityId()).isEqualTo(41L);
         assertThat(audit.getValue().getEntityType()).isEqualTo("ABUSE_FLAG");
         assertThat(audit.getValue().getAction()).isEqualTo("CREATE_ABUSE_ESCALATION");

@@ -203,7 +203,7 @@ class AbuseEscalationFlowE2ETest {
         assertThat(rejected.getStatus()).isEqualTo("Rejected");
 
         // Lưu log lịch sử xử lý
-        verify(auditLogRepository, atLeastOnce()).save(any(AuditLog.class));
+        verify(auditLogRepository, atLeastOnce()).append(any(AuditLog.class));
     }
 
     @Test
@@ -307,7 +307,7 @@ class AbuseEscalationFlowE2ETest {
         assertThat(response.getStatus()).isEqualTo(AbuseFlagStatus.PENDING);
 
         // Verify audit log được lưu
-        verify(auditLogRepository, times(1)).save(any(AuditLog.class));
+        verify(auditLogRepository, times(1)).append(any(AuditLog.class));
     }
 
     @Test
@@ -348,6 +348,6 @@ class AbuseEscalationFlowE2ETest {
         // Trạng thái của user trong DB được chuyển thành BANNED
         assertThat(reporterUser.getStatus()).isEqualTo("BANNED");
         verify(userRepository, times(1)).save(reporterUser);
-        verify(auditLogRepository, atLeastOnce()).save(any(AuditLog.class));
+        verify(auditLogRepository, atLeastOnce()).append(any(AuditLog.class));
     }
 }

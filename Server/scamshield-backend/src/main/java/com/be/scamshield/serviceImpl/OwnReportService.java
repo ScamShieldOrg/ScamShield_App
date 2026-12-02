@@ -174,7 +174,7 @@ public class OwnReportService implements IOwnReportService {
     }
 
     private void audit(Report report, String action, String newStatus, LocalDateTime now) {
-        audits.save(AuditLog.builder().actorUser(report.getReporterUser()).entityType("REPORT").entityId(report.getId())
+        audits.append(AuditLog.builder().actorUser(report.getReporterUser()).entityType("REPORT").entityId(report.getId())
                 .action(action).previousValue("PENDING").newValue(newStatus)
                 .reason("Người gửi tự cập nhật hoặc thu hồi báo cáo trước kiểm duyệt").createdAt(now).build());
     }
