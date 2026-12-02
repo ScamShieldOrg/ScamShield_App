@@ -211,6 +211,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
         if (isRetract) {
             // Retract scam indicator from blacklist
             dispute.setStatus(DisputeStatus.APPROVED);
+            dispute.setProgressMessage("Khiếu nại đã được chấp thuận; chỉ số đã được gỡ bỏ khỏi danh sách cảnh báo công khai.");
             if (dispute.getConfirmedIndicator() != null) {
                 ConfirmedIndicator confirmed = confirmedIndicatorRepository.findLockedById(dispute.getConfirmedIndicator().getId())
                         .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chỉ báo"));
@@ -229,6 +230,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
         } else {
             // Uphold original verdict (reject dispute)
             dispute.setStatus(DisputeStatus.REJECTED);
+            dispute.setProgressMessage("Khiếu nại đã hoàn tất thẩm định và không được chấp thuận; cảnh báo gốc được giữ nguyên.");
             log.info("Moderator {} upheld original report verdict, rejecting dispute ID {}",
                     currentModeratorUsername, disputeId);
         }

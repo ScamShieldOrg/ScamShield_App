@@ -405,6 +405,7 @@ class ModeratorDisputeServiceImplTest {
         assertThat(response).isNotNull();
         assertThat(response.getStatus()).isEqualTo("Chấp nhận");
         assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.APPROVED);
+        assertThat(sampleDispute.getProgressMessage()).contains("gỡ bỏ khỏi danh sách cảnh báo công khai");
         assertThat(confirmedIndicator.getStatus()).isEqualTo(ConfirmedIndicatorStatus.RETRACTED);
         assertThat(confirmedIndicator.getRetractedAt()).isNotNull();
         assertThat(confirmedIndicator.getRetractionReason()).isEqualTo(request.getReason());
@@ -447,6 +448,7 @@ class ModeratorDisputeServiceImplTest {
 
         assertThat(response.getStatus()).isEqualTo("Chấp nhận");
         assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.APPROVED);
+        assertThat(sampleDispute.getProgressMessage()).contains("gỡ bỏ khỏi danh sách cảnh báo công khai");
         assertThat(sampleDispute.getResolutionAction()).isEqualTo("RETRACT");
         assertThat(sampleDispute.getResolutionReason()).isEqualTo(request.getReason());
         assertThat(sampleDispute.getResolvedByUser()).isEqualTo(moderator);
@@ -478,6 +480,7 @@ class ModeratorDisputeServiceImplTest {
         assertThat(response).isNotNull();
         assertThat(response.getStatus()).isEqualTo("Từ chối");
         assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.REJECTED);
+        assertThat(sampleDispute.getProgressMessage()).contains("cảnh báo gốc được giữ nguyên");
         assertThat(confirmedIndicator.getStatus()).isEqualTo(ConfirmedIndicatorStatus.ACTIVE);
 
         verify(confirmedIndicatorRepository, never()).save(any());
@@ -660,6 +663,7 @@ class ModeratorDisputeServiceImplTest {
         assertThat(response).isNotNull();
         assertThat(response.getStatus()).isEqualTo("Chấp nhận");
         assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.APPROVED);
+        assertThat(sampleDispute.getProgressMessage()).contains("gỡ bỏ khỏi danh sách cảnh báo công khai");
         assertThat(confirmedIndicator.getStatus()).isEqualTo(ConfirmedIndicatorStatus.RETRACTED);
     }
 
@@ -680,6 +684,7 @@ class ModeratorDisputeServiceImplTest {
         assertThat(response).isNotNull();
         assertThat(response.getStatus()).isEqualTo("Từ chối");
         assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.REJECTED);
+        assertThat(sampleDispute.getProgressMessage()).contains("cảnh báo gốc được giữ nguyên");
         assertThat(confirmedIndicator.getStatus()).isEqualTo(ConfirmedIndicatorStatus.ACTIVE);
     }
 
