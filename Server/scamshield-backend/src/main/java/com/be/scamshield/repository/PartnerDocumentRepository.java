@@ -11,6 +11,8 @@ import java.util.Optional;
 public interface PartnerDocumentRepository extends JpaRepository<PartnerDocument, Long> {
     List<PartnerDocument> findTop50ByStorageStatusAndIdGreaterThanOrderByIdAsc(String storageStatus, Long afterId);
 
+    boolean existsByIdAndPartnerId(Long id, Long partnerId);
+
     boolean existsByStorageObjectKey(String storageObjectKey);
 
     boolean existsByPartnerIdAndStorageStatusNot(Long partnerId, String storageStatus);
