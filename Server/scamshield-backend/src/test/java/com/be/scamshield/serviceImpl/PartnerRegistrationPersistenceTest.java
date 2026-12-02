@@ -326,7 +326,10 @@ class PartnerRegistrationPersistenceTest extends PostgresIntegrationTest {
         service.register(request, files, files, null);
         request.setTaxCode("0100112438");
         request.setContactPhone("0912345679");
+        // Isolate the email conflict: the first registration has already reserved its domain.
+        request.setOfficialDomains("another-company.example.com.vn");
         request.setCorporateEmail("CONTACT@EXAMPLE.COM.VN");
+        assertThat(service.domainAvailability(request.getOfficialDomains()).available()).isTrue();
         assertThatThrownBy(() -> service.register(request, files, files, null))
                 .isInstanceOf(RegistrationConflictException.class).hasMessageContaining("Email");
         assertThat(userRepository.count()).isEqualTo(1);
