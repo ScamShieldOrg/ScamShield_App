@@ -97,6 +97,9 @@ app:
     text-candidate-distance: ${EVIDENCE_OCR_TEXT_CANDIDATE_DISTANCE:16}
     candidate-limit: ${EVIDENCE_SIMILARITY_CANDIDATE_LIMIT:200}
   scam-check:
+    blacklist-cache:
+      enabled: ${SCAM_CHECK_BLACKLIST_CACHE_ENABLED:true}
+      ttl-seconds: ${SCAM_CHECK_BLACKLIST_CACHE_TTL_SECONDS:300}
     ai:
       enabled: ${SCAM_CHECK_AI_ENABLED:true}
       base-url: ${SCAM_CHECK_AI_BASE_URL:http://localhost:8000}

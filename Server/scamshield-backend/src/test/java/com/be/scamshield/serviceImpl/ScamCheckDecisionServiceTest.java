@@ -107,6 +107,53 @@ class ScamCheckDecisionServiceTest {
         verify(aiClient).scan(null, "MESSAGE", "Số 0912345678", false);
     }
 
+    @Test
+    void blacklistCacheHitSkipsDatabaseLookup() {
+        BlacklistLookupCacheService cache = org.mockito.Mockito.mock(BlacklistLookupCacheService.class);
+        ScamCheckDecisionService cachedService = new ScamCheckDecisionService(
+                indicators, blacklist, whitelist, aiClient, cache);
+
+        when(indicators.findByTypeAndNormalizedValueInOrderByIdAsc(any(IndicatorType.class), anyCollection()))
+                .thenReturn(List.of(indicator));
+        ConfirmedIndicator cachedMatch = ConfirmedIndicator.builder()
+                .id(77L)
+                .indicator(indicator)
+                .publicReason("Cảnh báo từ cache Redis")
+                .build();
+        when(cache.lookupActive(any(), any()))
+                .thenReturn(new BlacklistLookupCacheService.LookupResult(List.of(cachedMatch), java.util.Set.of()));
+
+        var decision = cachedService.decide(check("URL"), candidates);
+
+        assertThat(decision.verdict().getVerdict()).isEqualTo("SCAM_RISK");
+        assertThat(decision.verdict().getDecidedByStage()).isEqualTo("BLACKLIST");
+        assertThat(decision.verdict().getExplanation()).contains("Cảnh báo từ cache Redis");
+        verifyNoInteractions(blacklist, whitelist, aiClient);
+    }
+
+    @Test
+    void blacklistCacheMissQueriesDatabaseAndPopulatesCache() {
+        BlacklistLookupCacheService cache = org.mockito.Mockito.mock(BlacklistLookupCacheService.class);
+        ScamCheckDecisionService cachedService = new ScamCheckDecisionService(
+                indicators, blacklist, whitelist, aiClient, cache);
+
+        when(indicators.findByTypeAndNormalizedValueInOrderByIdAsc(any(IndicatorType.class), anyCollection()))
+                .thenReturn(List.of(indicator));
+        when(cache.lookupActive(any(), any()))
+                .thenReturn(new BlacklistLookupCacheService.LookupResult(List.of(), java.util.Set.of(12L)));
+        ConfirmedIndicator dbMatch = ConfirmedIndicator.builder()
+                .id(88L)
+                .indicator(indicator)
+                .publicReason("Cảnh báo từ DB")
+                .build();
+        when(blacklist.findActiveForCheck(anyCollection(), any())).thenReturn(List.of(dbMatch));
+
+        var decision = cachedService.decide(check("URL"), candidates);
+
+        assertThat(decision.verdict().getVerdict()).isEqualTo("SCAM_RISK");
+        verify(cache).populate(java.util.Set.of(12L), List.of(dbMatch));
+    }
+
     private CheckRequest check(String inputType) {
         return CheckRequest.builder().inputType(inputType).createdAt(LocalDateTime.now()).build();
     }

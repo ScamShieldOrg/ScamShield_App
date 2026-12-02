@@ -32,6 +32,7 @@ public class ConfirmedIndicatorServiceImpl implements IConfirmedIndicatorService
     private final ReportEvidenceRepository evidence;
     private final PartnerOfficialAlertRepository submissions;
     private final DisputeRepository disputes;
+    private final BlacklistLookupCacheService blacklistLookupCacheService;
 
     private PartnerProfile verified(Long id) {
         var partner = partners.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đối tác"));
@@ -64,6 +65,9 @@ public class ConfirmedIndicatorServiceImpl implements IConfirmedIndicatorService
         // Legacy associations without a brand review are corrected by this first explicit review.
         apply(indicator, partnerId, reason, summary, moderatorId, "Xác nhận thương hiệu bị mạo danh và nội dung công khai");
         indicators.save(indicator);
+        if (blacklistLookupCacheService != null && indicator.getIndicator() != null) {
+            blacklistLookupCacheService.evict(indicator.getIndicator().getId());
+        }
     }
 
     private void apply(ConfirmedIndicator indicator, Long partnerId, String reason, String summary, Long moderatorId, String auditReason) {
