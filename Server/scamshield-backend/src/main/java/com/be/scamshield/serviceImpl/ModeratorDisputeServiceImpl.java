@@ -523,6 +523,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
                 .rawId(dispute.getId())
                 .resolutionAction(dispute.getResolutionAction())
                 .confirmedIndicatorId(dispute.getConfirmedIndicator() == null ? null : dispute.getConfirmedIndicator().getId())
+                .publicDispute(submitter == null)
                 .partnerDispute(isPartnerDispute)
                 .partnerName(partnerName)
                 .originalReportId(originalReportId)
