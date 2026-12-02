@@ -2,21 +2,17 @@
 
 import { MagnifyingGlass } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
-import { AUDIT_LOGS, actionLabel, entityLabel } from "./audit-log-data"
+import type { AuditLogFilters as Filters } from "@/features/admin/services/admin-audit-logs"
+import { ACTION_LABELS, ENTITY_LABELS } from "./audit-log-data"
 
-export interface AuditFilters {
-  query: string
-  entity: string
-  action: string
-  start: string
-  end: string
-}
-export const EMPTY_FILTERS: AuditFilters = {
-  query: "",
-  entity: "",
+export const EMPTY_FILTERS: Filters = {
+  keyword: "",
+  entityType: "",
+  entityId: "",
   action: "",
-  start: "",
-  end: "",
+  reasonCode: "",
+  startDate: "",
+  endDate: "",
 }
 const fieldClass =
   "mt-1.5 h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -24,17 +20,29 @@ const fieldClass =
 export function AuditLogFilters({
   filters,
   onChange,
+  onApply,
+  onReset,
 }: {
-  filters: AuditFilters
-  onChange: (filters: AuditFilters) => void
+  filters: Filters
+  onChange: (filters: Filters) => void
+  onApply: () => void
+  onReset: () => void
 }) {
   const invalid =
-    !!filters.start && !!filters.end && filters.end < filters.start
-  function update(key: keyof AuditFilters, value: string) {
+    !!filters.startDate &&
+    !!filters.endDate &&
+    filters.endDate < filters.startDate
+  function update(key: keyof Filters, value: string) {
     onChange({ ...filters, [key]: value })
   }
   return (
-    <div className="border-b border-border p-4 sm:p-5">
+    <form
+      className="border-b border-border p-4 sm:p-5"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!invalid) onApply()
+      }}
+    >
       <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <label className="min-w-0 text-xs font-semibold sm:col-span-2 xl:col-span-1">
           Tìm nhật ký
@@ -46,53 +54,78 @@ export function AuditLogFilters({
             />
             <input
               type="search"
-              value={filters.query}
-              onChange={(event) => update("query", event.target.value)}
-              placeholder="Người thực hiện, hành động, đối tượng…"
+              value={filters.keyword}
+              onChange={(event) => update("keyword", event.target.value)}
+              maxLength={255}
+              placeholder="Người thực hiện, lý do, hành động…"
               className={`${fieldClass} pl-10`}
             />
           </div>
         </label>
         <label className="min-w-0 text-xs font-semibold">
           Loại đối tượng
-          <select
-            value={filters.entity}
-            onChange={(event) => update("entity", event.target.value)}
+          <input
+            list="audit-entity-types"
+            value={filters.entityType}
+            onChange={(event) => update("entityType", event.target.value)}
+            maxLength={255}
+            placeholder="Tất cả đối tượng"
             className={fieldClass}
-          >
-            <option value="">Tất cả đối tượng</option>
-            {[...new Set(AUDIT_LOGS.map((entry) => entry.entityType))].map(
-              (value) => (
-                <option key={value} value={value}>
-                  {entityLabel(value)}
-                </option>
-              )
-            )}
-          </select>
+          />
+          <datalist id="audit-entity-types">
+            {Object.entries(ENTITY_LABELS).map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </datalist>
+        </label>
+        <label className="min-w-0 text-xs font-semibold">
+          ID đối tượng
+          <input
+            inputMode="numeric"
+            pattern="[1-9][0-9]*"
+            maxLength={19}
+            value={filters.entityId}
+            onChange={(event) => update("entityId", event.target.value)}
+            placeholder="Ví dụ 41"
+            className={fieldClass}
+          />
         </label>
         <label className="min-w-0 text-xs font-semibold">
           Hành động
-          <select
+          <input
+            list="audit-actions"
             value={filters.action}
             onChange={(event) => update("action", event.target.value)}
+            maxLength={255}
+            placeholder="Tất cả hành động"
             className={fieldClass}
-          >
-            <option value="">Tất cả hành động</option>
-            {[...new Set(AUDIT_LOGS.map((entry) => entry.action))].map(
-              (value) => (
-                <option key={value} value={value}>
-                  {actionLabel(value)}
-                </option>
-              )
-            )}
-          </select>
+          />
+          <datalist id="audit-actions">
+            {Object.entries(ACTION_LABELS).map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </datalist>
+        </label>
+        <label className="min-w-0 text-xs font-semibold">
+          Mã lý do
+          <input
+            value={filters.reasonCode}
+            onChange={(event) => update("reasonCode", event.target.value)}
+            maxLength={64}
+            placeholder="Tất cả mã lý do"
+            className={fieldClass}
+          />
         </label>
         <label className="min-w-0 text-xs font-semibold">
           Từ ngày
           <input
             type="date"
-            value={filters.start}
-            onChange={(event) => update("start", event.target.value)}
+            value={filters.startDate}
+            onChange={(event) => update("startDate", event.target.value)}
             className={fieldClass}
           />
         </label>
@@ -100,18 +133,22 @@ export function AuditLogFilters({
           Đến ngày
           <input
             type="date"
-            value={filters.end}
-            onChange={(event) => update("end", event.target.value)}
+            value={filters.endDate}
+            onChange={(event) => update("endDate", event.target.value)}
             aria-invalid={invalid}
             aria-describedby={invalid ? "audit-date-error" : undefined}
             className={fieldClass}
           />
         </label>
-        <div className="flex items-end">
+        <div className="flex flex-wrap items-end gap-2">
+          <Button type="submit" className="h-10" disabled={invalid}>
+            Áp dụng
+          </Button>
           <Button
+            type="button"
             variant="outline"
             className="h-10"
-            onClick={() => onChange(EMPTY_FILTERS)}
+            onClick={onReset}
           >
             Xóa bộ lọc
           </Button>
@@ -131,6 +168,6 @@ export function AuditLogFilters({
           kết thúc.
         </p>
       )}
-    </div>
+    </form>
   )
 }
