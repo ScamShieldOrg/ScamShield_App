@@ -2,6 +2,8 @@ package com.be.scamshield.controller;
 
 import com.be.scamshield.config.SecurityConfig;
 import com.be.scamshield.constant.DisputeStatus;
+import com.be.scamshield.constant.ModerationReasonCode;
+import com.be.scamshield.constant.ModerationReasonCode;
 import com.be.scamshield.dto.request.DisputeVerdictRequest;
 import com.be.scamshield.dto.request.ModeratorDisputeFilterRequest;
 import com.be.scamshield.dto.response.ModeratorDisputeQueueResponse;
@@ -176,6 +178,7 @@ class ModeratorDisputeControllerTest {
     void makeDecision_Retract_Success() throws Exception {
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("RETRACT")
+                .reasonCode(ModerationReasonCode.OWNERSHIP_VERIFIED_FALSE_POSITIVE)
                 .reason("Bằng chứng giấy phép kinh doanh và chứng từ thuế hợp lệ, xác minh số tổng đài chính thức.")
                 .build();
 
@@ -205,6 +208,7 @@ class ModeratorDisputeControllerTest {
     void makeDecision_Uphold_Success() throws Exception {
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("UPHOLD")
+                .reasonCode(ModerationReasonCode.COUNTER_EVIDENCE_INSUFFICIENT)
                 .reason("Bằng chứng cung cấp chưa đủ cơ sở chứng minh quyền sở hữu hợp pháp; giữ nguyên quyết định.")
                 .build();
 
@@ -234,6 +238,7 @@ class ModeratorDisputeControllerTest {
     void makeDecision_ReasonTooShort_BadRequest() throws Exception {
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("RETRACT")
+                .reasonCode(ModerationReasonCode.OWNERSHIP_VERIFIED_FALSE_POSITIVE)
                 .reason("Quá ngắn")
                 .build();
 
@@ -241,6 +246,33 @@ class ModeratorDisputeControllerTest {
                         .with(authentication(moderatorAuth))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("Validation fails when reasonCode is missing or mismatched with verdict")
+    void makeDecision_MissingOrMismatchedReasonCode_BadRequest() throws Exception {
+        DisputeVerdictRequest missingCode = DisputeVerdictRequest.builder()
+                .verdict("RETRACT")
+                .reason("Bằng chứng giấy phép kinh doanh và chứng từ thuế hợp lệ, xác minh số tổng đài chính thức.")
+                .build();
+
+        mvc.perform(put(BASE_URL + "/AP-2024-0041/decision")
+                        .with(authentication(moderatorAuth))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(missingCode)))
+                .andExpect(status().isBadRequest());
+
+        DisputeVerdictRequest mismatchedCode = DisputeVerdictRequest.builder()
+                .verdict("RETRACT")
+                .reasonCode(ModerationReasonCode.COUNTER_EVIDENCE_INSUFFICIENT)
+                .reason("Bằng chứng giấy phép kinh doanh và chứng từ thuế hợp lệ, xác minh số tổng đài chính thức.")
+                .build();
+
+        mvc.perform(put(BASE_URL + "/AP-2024-0041/decision")
+                        .with(authentication(moderatorAuth))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(mismatchedCode)))
                 .andExpect(status().isBadRequest());
     }
 
@@ -277,6 +309,7 @@ class ModeratorDisputeControllerTest {
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("RETRACT")
+                .reasonCode(ModerationReasonCode.LEGAL_OR_PARTNER_CONFIRMATION)
                 .reason("Quản trị viên xác minh chứng từ chính chủ hợp lệ và chấp thuận gỡ cảnh báo.")
                 .build();
         ModeratorDisputeResponse updatedDispute = ModeratorDisputeResponse.builder()

@@ -61,7 +61,8 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
         // Accuracy rate = (blacklisted / totalProcessed) * 100
         long withdrawnCount = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.WITHDRAWN);
         long inReviewCount = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.IN_REVIEW);
-        long processedCount = totalReports - pendingCount - inReviewCount - withdrawnCount;
+        long mergedCount = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.MERGED);
+        long processedCount = totalReports - pendingCount - inReviewCount - withdrawnCount - mergedCount;
         double accuracyRate = 0.0;
         if (processedCount > 0) {
             accuracyRate = Math.round(((double) blacklistedCount / processedCount) * 1000.0) / 10.0;
@@ -110,7 +111,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
         long all = reportRepository.countByReporterUserId(userId);
         long pending = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.PENDING);
         long approvedBlacklist = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.APPROVED);
-        long mergedDuplicate = 0;
+        long mergedDuplicate = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.MERGED);
         long rejected = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.REJECTED);
 
         return ReportStatusCountsResponse.builder()
@@ -479,6 +480,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
         String status = report.getStatus() != null ? report.getStatus().name() : "PENDING";
 
         if ("WITHDRAWN".equals(status)) return new SlaInfo("Đã thu hồi", "withdrawn");
+        if ("MERGED".equals(status)) return new SlaInfo("Đã gộp trùng lặp", "merged");
 
 
         LocalDateTime createdAt = report.getCreatedAt() != null ? report.getCreatedAt() : now;

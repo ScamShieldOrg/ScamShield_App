@@ -151,6 +151,7 @@ class UserReportTrackingServiceImplTest {
         when(reportRepository.countByReporterUserId(userId)).thenReturn(18L);
         when(reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.PENDING)).thenReturn(3L);
         when(reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.APPROVED)).thenReturn(14L);
+        when(reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.MERGED)).thenReturn(1L);
         when(reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.REJECTED)).thenReturn(0L);
 
         ReportStatusCountsResponse counts = service.getStatusCounts(userId);
@@ -158,7 +159,7 @@ class UserReportTrackingServiceImplTest {
         assertThat(counts.getAll()).isEqualTo(18L);
         assertThat(counts.getPending()).isEqualTo(3L);
         assertThat(counts.getApprovedBlacklist()).isEqualTo(14L);
-        assertThat(counts.getMergedDuplicate()).isEqualTo(0L);
+        assertThat(counts.getMergedDuplicate()).isEqualTo(1L);
         assertThat(counts.getRejected()).isEqualTo(0L);
     }
 

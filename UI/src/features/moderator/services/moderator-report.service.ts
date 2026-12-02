@@ -50,6 +50,8 @@ function normalizeReport(item: ModeratorReportItem): ModeratorReportItem {
     IN_REVIEW: "In Review",
     APPROVED: "Approved",
     REJECTED: "Rejected",
+    MERGED: "Merged",
+    MERGED_DUPLICATE: "Merged",
     WITHDRAWN: "Withdrawn",
   }
   return {
@@ -166,7 +168,9 @@ export async function submitModerationDecision(
   try {
     const request = {
       decision: payload.decision,
-      reason: payload.reason.trim() || undefined,
+      reasonCode: payload.reasonCode,
+      reason: payload.reason.trim(),
+      targetReportId: payload.targetReportId,
       categoryId: payload.categoryId,
       impersonatedPartnerId: payload.impersonatedPartnerId,
       publicReason: payload.publicReason,

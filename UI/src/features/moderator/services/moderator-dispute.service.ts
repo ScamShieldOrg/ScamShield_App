@@ -185,6 +185,7 @@ export async function submitDisputeVerdict(
   try {
     const body = {
       verdict: payload.verdict,
+      reasonCode: payload.reasonCode,
       reason: payload.reason,
     }
 

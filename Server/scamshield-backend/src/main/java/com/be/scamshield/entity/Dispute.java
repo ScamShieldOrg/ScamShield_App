@@ -89,6 +89,9 @@ public class Dispute {
     @JoinColumn(name = "resolved_by")
     private User resolvedByUser;
 
+    @Column(name = "resolution_reason_code", length = 64)
+    private String resolutionReasonCode;
+
     @Column(name = "resolution_reason")
     private String resolutionReason;
 

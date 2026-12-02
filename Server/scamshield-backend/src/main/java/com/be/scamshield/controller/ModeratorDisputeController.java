@@ -116,7 +116,7 @@ public class ModeratorDisputeController {
             description = "Thực hiện phán quyết cho hồ sơ kháng nghị: " +
                     "RETRACT (Thu hồi chỉ số: xóa khỏi blacklist nếu bằng chứng thuyết phục) hoặc " +
                     "UPHOLD (Duy trì quyết định gốc: từ chối kháng nghị). " +
-                    "Yêu cầu nhập lý do bắt buộc tối thiểu 20 ký tự."
+                    "Bắt buộc mã lý do (reasonCode) tương ứng và lý do chi tiết từ 20 đến 2000 ký tự."
     )
     public ResponseEntity<BaseResponse<ModeratorDisputeResponse>> makeDecision(
             @Parameter(description = "ID hoặc mã hiển thị của hồ sơ khiếu nại (ví dụ: 41 hoặc AP-2024-0041)")
