@@ -101,6 +101,8 @@ public class SecurityConfig {
                                 "/api/partners/registrations/*/uploads/*/renew").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/guest/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/public/disputes").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/public/disputes/track").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/scam-checks").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/scam-checks/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/dashboard/summary", "/api/dashboard/filters").permitAll()
