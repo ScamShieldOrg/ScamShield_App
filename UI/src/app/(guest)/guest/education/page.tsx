@@ -18,6 +18,13 @@ import type { Icon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useEducationHub } from "@/features/education/hooks/use-education-hub"
+import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
+import {
+  useScamCheckTheme,
+  type ScamCheckThemeConfig,
+} from "@/components/features/check/scam-check-theme"
+import { ScamAmbientBackdrop } from "@/components/features/check/scam-ambient-backdrop"
+import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 import type {
   EducationCategory,
   EducationChannelType,
@@ -39,12 +46,17 @@ const CHANNEL_ICONS: Record<EducationChannelType, Icon> = {
 }
 
 export default function GuestEducationHubPage() {
+  const { theme } = useScamCheckTheme()
   const { hub, loading, error, categoryCode, setCategoryCode, reload } =
     useEducationHub()
 
   return (
-    <div className="flex min-h-screen w-full flex-col items-center bg-slate-50/50 pb-20 dark:bg-transparent">
+    <ScamAmbientBackdrop
+      theme={theme}
+      className="flex min-h-screen w-full flex-col items-center pb-20"
+    >
       <HeroSection
+        theme={theme}
         categories={hub?.filters.categories ?? []}
         activeCode={categoryCode}
         onSelect={setCategoryCode}
@@ -60,15 +72,17 @@ export default function GuestEducationHubPage() {
           loading={loading}
         />
       )}
-    </div>
+    </ScamAmbientBackdrop>
   )
 }
 
 function HeroSection({
+  theme,
   categories,
   activeCode,
   onSelect,
 }: {
+  theme: ScamCheckThemeConfig
   categories: EducationCategory[]
   activeCode: string | undefined
   onSelect: (code: string | undefined) => void
@@ -79,44 +93,39 @@ function HeroSection({
   ]
 
   return (
-    <section className="mx-auto w-full max-w-7xl px-4 pt-12 pb-8">
-      <div className="relative w-full overflow-hidden rounded-lg bg-[#0F172A] p-8 shadow-2xl md:p-12">
-        <div className="pointer-events-none absolute top-0 right-0 h-[600px] w-[600px] -translate-y-1/3 translate-x-1/4 rounded-full bg-blue-500/20 blur-[100px]" />
-        <div className="pointer-events-none absolute bottom-0 left-0 h-[400px] w-[400px] translate-y-1/4 -translate-x-1/4 rounded-full bg-indigo-500/20 blur-[80px]" />
-
-        <div className="relative z-10 max-w-3xl">
-          <h1 className="mb-4 text-3xl leading-tight font-bold tracking-tight text-white md:text-5xl">
-            Học Viện Phòng Chống
-            <br />
-            Lừa Đảo
+    <section className="relative mx-auto w-full max-w-7xl px-4 pt-10 pb-8">
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-foreground sm:text-3xl">
+            Học Viện Phòng Chống Lừa Đảo
           </h1>
-          <p className="mb-10 max-w-lg text-sm leading-relaxed font-medium text-slate-300 md:text-base">
-            Nhận diện thủ đoạn công nghệ cao và bảo vệ gia đình trên không gian
-            mạng.
-          </p>
+          <PageInfoTooltip
+            label="Thông tin học viện phòng chống lừa đảo"
+            text="Nhận diện thủ đoạn công nghệ cao và bảo vệ gia đình trên không gian mạng."
+          />
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {filters.map((filter) => {
-              const active = activeCode === filter.code
-              return (
-                <button
-                  key={filter.code ?? "all"}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onSelect(filter.code)}
-                  className={cn(
-                    "flex items-center gap-2 rounded-lg border px-2.5 py-2.5 text-xs font-bold transition-all duration-200",
-                    active
-                      ? "border-white bg-white text-slate-900 shadow-md"
-                      : "border-slate-700 bg-slate-800/50 text-slate-300 backdrop-blur-sm hover:bg-slate-800 hover:text-white"
-                  )}
-                >
-                  <filter.icon weight={active ? "fill" : "bold"} size={16} />
-                  {filter.label}
-                </button>
-              )
-            })}
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {filters.map((filter) => {
+            const active = activeCode === filter.code
+            return (
+              <button
+                key={filter.code ?? "all"}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onSelect(filter.code)}
+                className={cn(
+                  "inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  active
+                    ? cn("border-transparent shadow-xs", theme.ctaButton)
+                    : theme.secondaryButton
+                )}
+              >
+                <filter.icon weight={active ? "fill" : "bold"} size={15} />
+                {filter.label}
+              </button>
+            )
+          })}
         </div>
       </div>
     </section>
@@ -134,12 +143,10 @@ function LibrarySection({
 }) {
   return (
     <section className="mx-auto mb-16 w-full max-w-7xl px-4">
-      <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div className="flex items-center gap-3 border-l-4 border-blue-600 pl-4">
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
-            Thư viện giải phẫu thủ đoạn
-          </h2>
-        </div>
+      <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <h2 className="font-heading text-xl font-bold text-foreground sm:text-2xl">
+          Thư viện giải phẫu thủ đoạn
+        </h2>
         <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
           Hiển thị {scenarios.length} ca thực địa mới nhất
           {total > scenarios.length ? ` (trên tổng ${total} ca)` : ""}
@@ -222,7 +229,7 @@ function ScenarioCard({
   ].filter((i) => i.items.length > 0)
 
   return (
-    <div className="group flex h-full flex-col overflow-hidden rounded-lg border border-slate-100 bg-white shadow-[0_10px_30px_-15px_rgba(0,0,0,0.05)] transition-shadow hover:shadow-xl dark:border-slate-800 dark:bg-slate-900">
+    <ScamTactileSurface className="group flex h-full flex-col overflow-hidden transition-shadow hover:shadow-xl">
       <div
         className={cn(
           "flex items-center justify-between border-b border-black/5 px-7 py-5 md:px-8 dark:border-white/5",
@@ -314,7 +321,7 @@ function ScenarioCard({
           </div>
         )}
       </div>
-    </div>
+    </ScamTactileSurface>
   )
 }
 

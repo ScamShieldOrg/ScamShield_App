@@ -4,7 +4,6 @@ import React, { useState, useEffect } from "react"
 import {
   FileText,
   Clock,
-  SealCheck,
   Phone,
   Bank,
   Globe,
@@ -22,6 +21,9 @@ import {
   LockKey,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
+import { CompactStatsStrip } from "@/components/shared/compact-stats-strip"
 import {
   DisputeListItem,
   DisputeSummary,
@@ -40,9 +42,8 @@ interface DisputeTrackingViewProps {
 type FilterOption =
   "ALL" | "IN_PROGRESS" | "APPROVED" | "NEEDS_INFO" | "REJECTED"
 
-export function DisputeTrackingView({
-  onNavigateToSubmit,
-}: DisputeTrackingViewProps) {
+export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewProps) {
+  const { theme } = useScamCheckTheme()
   const [activeFilter, setActiveFilter] = useState<FilterOption>("ALL")
   const [summary, setSummary] = useState<DisputeSummary | null>(null)
   const [disputes, setDisputes] = useState<DisputeListItem[]>([])
@@ -209,189 +210,122 @@ export function DisputeTrackingView({
   const rejectedCount = summary?.rejected ?? 0
 
   return (
-    <div className="space-y-6">
-      {/* 3 Metric Cards */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {/* Card 1: Total Submitted */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-2 flex items-start justify-between">
-            <span className="text-[10px] font-bold tracking-widest text-slate-500 uppercase dark:text-slate-400">
-              HỒ SƠ ĐÃ NỘP
-            </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              <FileText weight="fill" />
-            </div>
-          </div>
-          <div className="flex items-end gap-2">
-            <span className="text-3xl leading-none font-bold text-slate-900 dark:text-white">
-              {String(totalCount).padStart(2, "0")}
-            </span>
-            <span className="mb-1 text-xs font-bold text-slate-500 dark:text-slate-400">
-              đơn
-            </span>
-          </div>
-          <p className="mt-2 text-[11px] font-bold text-slate-700 dark:text-slate-300">
-            {approvedCount} đã chấp nhận{" "}
-            <span className="mx-1 text-slate-300 dark:text-slate-600">•</span>{" "}
-            {inProgressCount} đang xử lý
-          </p>
-        </div>
-
-        {/* Card 2: Average Resolution Time */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-2 flex items-start justify-between">
-            <span className="text-[10px] font-bold tracking-widest text-slate-500 uppercase dark:text-slate-400">
-              THỜI GIAN TRUNG BÌNH
-            </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              <Clock weight="fill" />
-            </div>
-          </div>
-          <div className="flex items-end gap-2">
-            <span className="text-3xl leading-none font-bold text-slate-900 dark:text-white">
-              {summary?.averageResolutionHours != null
-                ? summary.averageResolutionHours
-                : "--"}
-            </span>
-            <span className="mb-1 text-xs font-bold text-slate-500 dark:text-slate-400">
-              giờ
-            </span>
-          </div>
-          <p className="mt-2 flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-            <Info weight="fill" /> Cam kết giải quyết ≤ 48 giờ
-          </p>
-        </div>
-
-        {/* Card 3: Restoration Rate */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-2 flex items-start justify-between">
-            <span className="text-[10px] font-bold tracking-widest text-slate-500 uppercase dark:text-slate-400">
-              TỶ LỆ KHÔI PHỤC
-            </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
-              <SealCheck weight="fill" />
-            </div>
-          </div>
-          <div className="flex items-end gap-2">
-            <span className="text-3xl leading-none font-bold text-slate-900 dark:text-white">
-              {summary?.restorationRate != null
+    <div className="space-y-5">
+      <CompactStatsStrip
+        items={[
+          {
+            label: "Hồ sơ đã nộp",
+            value: String(totalCount),
+            subtext: `${approvedCount} đã gỡ · ${inProgressCount} đang xử lý`,
+          },
+          {
+            label: "Thời gian TB",
+            value:
+              summary?.averageResolutionHours != null
+                ? `${summary.averageResolutionHours} giờ`
+                : "-- giờ",
+          },
+          {
+            label: "Tỷ lệ khôi phục",
+            value:
+              summary?.restorationRate != null
                 ? `${summary.restorationRate}%`
-                : "--"}
-            </span>
-            <span className="mb-1 rounded border border-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 dark:border-slate-700 dark:text-slate-400">
-              TRUSTSEAL
-            </span>
-          </div>
-          <p className="mt-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-            Gỡ hoàn toàn khỏi Blacklist
-          </p>
-        </div>
-      </div>
+                : "--",
+            valueClassName: "text-emerald-700 dark:text-emerald-400",
+          },
+        ]}
+      />
 
       {/* Filter Bar & Header */}
-      <div className="flex flex-col justify-between gap-4 pt-2 md:flex-row md:items-center">
-        <div className="flex items-center gap-3">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            Nhật Ký & Tiến Trình Thẩm Định Hồ Sơ
+      <div className="flex flex-col justify-between gap-4 pt-1 md:flex-row md:items-center">
+        <div className="flex items-center gap-2.5">
+          <h2 className="font-heading text-lg font-bold tracking-[-0.02em] text-foreground">
+            Nhật ký &amp; Tiến trình thẩm định hồ sơ
           </h2>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-            {disputes.length} Hồ sơ
+          <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground tabular-nums">
+            {disputes.length} hồ sơ
           </span>
           <button
             type="button"
             onClick={handleRefresh}
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:text-slate-600 dark:hover:text-slate-200"
+            className="inline-flex size-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             title="Làm mới dữ liệu"
+            aria-label="Làm mới dữ liệu"
           >
             <ArrowClockwise
               weight="bold"
-              className={cn("text-sm", isRefreshing && "animate-spin")}
+              size={16}
+              className={cn(isRefreshing && "motion-safe:animate-spin")}
             />
           </button>
         </div>
 
-        {/* Filters */}
-        <div className="flex flex-wrap items-center rounded-lg border border-slate-200 bg-white p-1 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <button
-            type="button"
-            onClick={() => setActiveFilter("ALL")}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-[11px] font-bold transition-all",
-              activeFilter === "ALL"
-                ? "bg-slate-100 text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white"
-                : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-            )}
-          >
-            Tất cả ({totalCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveFilter("IN_PROGRESS")}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-[11px] font-bold transition-all",
-              activeFilter === "IN_PROGRESS"
-                ? "bg-slate-100 text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white"
-                : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-            )}
-          >
-            Đang thụ lý ({inProgressCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveFilter("APPROVED")}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-[11px] font-bold transition-all",
-              activeFilter === "APPROVED"
-                ? "bg-slate-100 text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white"
-                : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-            )}
-          >
-            Đã chấp nhận ({approvedCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveFilter("REJECTED")}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-[11px] font-bold transition-all",
-              activeFilter === "REJECTED"
-                ? "bg-slate-100 text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white"
-                : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-            )}
-          >
-            Từ chối ({rejectedCount})
-          </button>
+        {/* Pill Filters */}
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { key: "ALL", label: "Tất cả", count: totalCount },
+              { key: "IN_PROGRESS", label: "Đang thụ lý", count: inProgressCount },
+              { key: "APPROVED", label: "Đã gỡ", count: approvedCount },
+              { key: "REJECTED", label: "Từ chối", count: rejectedCount },
+            ] as const
+          ).map((tab) => {
+            const isActive = activeFilter === tab.key
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveFilter(tab.key)}
+                className={cn(
+                  "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-[background-color,border-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  isActive
+                    ? cn("border-transparent", theme.ctaButton)
+                    : theme.secondaryButton
+                )}
+              >
+                <span>{tab.label}</span>
+                <span className="tabular-nums opacity-80">({tab.count})</span>
+              </button>
+            )
+          })}
         </div>
       </div>
 
       {/* List Items */}
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center space-y-3 py-20 text-slate-400">
-          <ArrowClockwise className="animate-spin text-3xl text-blue-500" />
+        <ScamTactileSurface className="flex flex-col items-center justify-center space-y-3 py-16 text-muted-foreground">
+          <ArrowClockwise
+            size={28}
+            weight="bold"
+            className={cn("motion-safe:animate-spin", theme.pillIcon)}
+          />
           <p className="text-xs font-medium">Đang tải danh sách khiếu nại...</p>
-        </div>
+        </ScamTactileSurface>
       ) : disputes.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white p-12 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800">
-            <FileText weight="duotone" className="text-3xl" />
+        <ScamTactileSurface className="flex flex-col items-center justify-center p-12 text-center">
+          <div className="mb-4 flex size-14 items-center justify-center rounded-2xl border border-black/10 bg-muted/50 text-muted-foreground dark:border-white/10">
+            <FileText aria-hidden="true" weight="duotone" size={28} />
           </div>
-          <h3 className="mb-1.5 text-base font-bold text-slate-900 dark:text-white">
+          <h3 className="mb-1.5 font-heading text-base font-bold text-foreground">
             Chưa có hồ sơ khiếu nại nào
           </h3>
-          <p className="mb-5 max-w-sm text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            Nếu số điện thoại, tài khoản hoặc website chính chủ của bạn bị gắn
-            nhãn nhầm vào Blacklist, hãy gửi hồ sơ để được thẩm định giải tỏa.
+          <p className="mb-5 max-w-sm text-xs leading-relaxed text-muted-foreground">
+            Nếu số điện thoại, tài khoản hoặc website chính chủ của bạn bị gắn nhãn nhầm vào Blacklist, hãy gửi hồ sơ để được thẩm định giải tỏa.
           </p>
           {onNavigateToSubmit && (
             <button
               type="button"
               onClick={onNavigateToSubmit}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-blue-700"
+              className={cn(
+                "inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full px-5 text-xs font-semibold transition-[background-color,color,opacity,transform] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                theme.ctaButton
+              )}
             >
-              <Plus weight="bold" />
-              <span>Nộp Đơn Khiếu Nại Ngay</span>
+              <Plus aria-hidden="true" size={15} weight="bold" />
+              <span>Nộp đơn khiếu nại ngay</span>
             </button>
           )}
-        </div>
+        </ScamTactileSurface>
       ) : (
         <div className="space-y-4">
           {disputes.map((item) => {
@@ -401,11 +335,8 @@ export function DisputeTrackingView({
             const isNeedsMoreInfo = item.status === "NEEDS_MORE_INFO"
 
             return (
-              <div
-                key={item.id}
-                className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"
-              >
-                <div className="p-5 pb-0 md:p-6">
+              <ScamTactileSurface key={item.id}>
+                <div className="p-5 md:p-6 pb-0">
                   {/* Top Bar: Code, Date, Priority, Badge */}
                   <div className="mb-5 flex flex-col justify-between gap-3 md:flex-row md:items-center">
                     <div className="flex flex-wrap items-center gap-2">
@@ -628,7 +559,7 @@ export function DisputeTrackingView({
                     )}
                   </div>
                 </div>
-              </div>
+              </ScamTactileSurface>
             )
           })}
         </div>

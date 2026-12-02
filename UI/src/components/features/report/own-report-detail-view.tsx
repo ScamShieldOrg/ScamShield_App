@@ -4,8 +4,24 @@ import {
   reportStatusDotClasses,
   reportStatusLabels,
 } from "@/features/report/utils/report-status"
-import { formatReportHotline } from "@/features/report/utils/report-phone"
 import { formatReportPhoneDisplay } from "./report-helpers"
+import {
+  bannerStatusClasses,
+  buttonClass,
+  cardClass,
+  dangerButton,
+  displayTarget,
+  EvidenceThumbnail,
+  fieldClass,
+  formatDateTime,
+  FramedSelect,
+  safeUrl,
+  secondaryButton,
+  sectionHeadingClass,
+  sectionIconClass,
+  statusNames,
+} from "./own-report-detail-primitives"
+import { OwnReportDetailDialogs } from "./own-report-detail-dialogs"
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
@@ -18,7 +34,6 @@ import {
   ArrowsClockwise,
   Bank,
   CalendarBlank,
-  CaretDown,
   Check,
   CircleNotch,
   Clock,
@@ -34,6 +49,7 @@ import {
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { ScamErrorCallout } from "@/components/features/check/scam-error-callout"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { ExpandableIconButton } from "@/components/shared/expandable-icon-action"
 import {
   getOwnReport,
@@ -55,268 +71,6 @@ import { ReportFileUpload } from "./report-file-upload"
 import { ReportAttachmentPrivacyNotice } from "./report-privacy-notice"
 import { EvidenceImageEditor } from "./evidence-image-editor"
 
-const statusNames: Record<string, string> = {
-  PENDING: "Đang chờ duyệt",
-  IN_REVIEW: "Đang kiểm duyệt",
-  APPROVED: "Đã chấp nhận",
-  REJECTED: "Bị từ chối",
-  WITHDRAWN: "Đã thu hồi",
-}
-const bannerStatusClasses: Record<string, string> = {
-  PENDING: "border-amber-300 bg-amber-100 text-amber-950",
-  IN_REVIEW: "border-sky-300 bg-sky-100 text-sky-950",
-  APPROVED: "border-emerald-300 bg-emerald-100 text-emerald-950",
-  REJECTED: "border-rose-300 bg-rose-100 text-rose-950",
-  WITHDRAWN: "border-slate-300 bg-slate-100 text-slate-900",
-}
-const buttonClass =
-  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
-const secondaryButton = cn(
-  buttonClass,
-  "border border-black/10 bg-card text-foreground hover:bg-muted dark:border-white/10"
-)
-const primaryButton = cn(
-  buttonClass,
-  "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90"
-)
-const dangerButton = cn(
-  buttonClass,
-  "border border-destructive/30 bg-destructive/5 text-destructive hover:border-destructive/60 hover:bg-destructive/10"
-)
-const cardClass =
-  "min-w-0 rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-6"
-const sectionHeadingClass =
-  "flex items-center gap-2.5 font-heading text-lg leading-tight font-bold"
-const sectionIconClass =
-  "grid size-9 shrink-0 place-items-center rounded-lg bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200"
-function displayTarget(value: string, type: string) {
-  if (type !== "PHONE") return value
-  const hotline = formatReportHotline(value)
-  if (hotline !== value) return hotline
-  const compact = value.replace(/[\s().-]/g, "")
-  return /^0\d{9}$/.test(compact)
-    ? `${compact.slice(0, 4)} ${compact.slice(4, 7)} ${compact.slice(7)}`
-    : value
-}
-const fieldClass =
-  "min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2.5 text-base text-foreground transition-colors hover:border-ring/50 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/25 disabled:opacity-60 motion-reduce:transition-none dark:bg-muted/20 sm:text-sm"
-function safeUrl(value: string | null | undefined) {
-  if (!value) return undefined
-  try {
-    const url = new URL(value)
-    return ["https:", "http:"].includes(url.protocol) ? url.href : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function formatDateTime(value: string) {
-  return new Date(value).toLocaleString("vi-VN")
-}
-
-function FramedSelect({
-  label,
-  value,
-  initialValue,
-  options,
-  onChange,
-  disabled,
-}: {
-  label: string
-  value: string
-  initialValue: string
-  options: Array<{ value: string; label: string }>
-  onChange: (value: string) => void
-  disabled?: boolean
-}) {
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const selectedLabel =
-    options.find((option) => option.value === value)?.label ??
-    options[0]?.label ??
-    ""
-
-  useEffect(() => {
-    if (!open) return
-    function handlePointerDown(event: MouseEvent) {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setOpen(false)
-      }
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpen(false)
-        triggerRef.current?.focus()
-      }
-    }
-    document.addEventListener("mousedown", handlePointerDown)
-    document.addEventListener("keydown", handleKeyDown)
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown)
-      document.removeEventListener("keydown", handleKeyDown)
-    }
-  }, [open])
-
-  return (
-    <div ref={containerRef} className="relative space-y-2">
-      <span className="block text-sm font-semibold">{label}</span>
-      <button
-        ref={triggerRef}
-        type="button"
-        disabled={disabled}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={`${label}: ${selectedLabel}`}
-        onClick={() => setOpen((current) => !current)}
-        className={cn(
-          fieldClass,
-          "flex cursor-pointer items-center justify-between gap-2 text-left"
-        )}
-      >
-        <span className="min-w-0 truncate">{selectedLabel}</span>
-        <CaretDown
-          size={16}
-          aria-hidden="true"
-          className={cn(
-            "shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none",
-            open && "rotate-180"
-          )}
-        />
-      </button>
-      {open && (
-        <div
-          role="listbox"
-          aria-label={label}
-          className="absolute z-30 mt-1.5 max-h-72 w-full space-y-2 overflow-y-auto rounded-xl border border-border bg-card p-2.5 shadow-lg"
-        >
-          {options.map((option) => {
-            const isSelected = option.value === value
-            const isInitial = option.value === initialValue
-            if (isInitial) {
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  onClick={() => {
-                    onChange(option.value)
-                    setOpen(false)
-                    triggerRef.current?.focus()
-                  }}
-                  className={cn(
-                    "relative mt-1.5 flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                    isSelected
-                      ? "border-[1.8px] border-sky-600 bg-sky-50 font-bold text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200"
-                      : "border-sky-600 bg-background font-semibold text-foreground hover:bg-sky-50/50 dark:border-sky-400 dark:hover:bg-sky-950/30"
-                  )}
-                >
-                  <span className="absolute -top-2.5 left-3 rounded-sm bg-card px-1.5 text-[11px] font-bold text-sky-700 dark:text-sky-300">
-                    Đã chọn
-                  </span>
-                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                    {option.label}
-                  </span>
-                  {isSelected && (
-                    <Check
-                      size={16}
-                      weight="bold"
-                      aria-hidden="true"
-                      className="shrink-0 text-sky-700 dark:text-sky-300"
-                    />
-                  )}
-                </button>
-              )
-            }
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                onClick={() => {
-                  onChange(option.value)
-                  setOpen(false)
-                  triggerRef.current?.focus()
-                }}
-                className={cn(
-                  "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                  isSelected
-                    ? "border-[1.8px] border-sky-600 bg-sky-50 font-bold text-sky-800 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-200"
-                    : "border-border bg-background font-medium text-foreground hover:border-ring/50 hover:bg-muted/50"
-                )}
-              >
-                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  {option.label}
-                </span>
-                {isSelected && (
-                  <Check
-                    size={16}
-                    weight="bold"
-                    aria-hidden="true"
-                    className="shrink-0 text-sky-700 dark:text-sky-300"
-                  />
-                )}
-              </button>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function EvidenceThumbnail({
-  item,
-  src,
-}: {
-  item: OwnReportEvidence
-  src?: string
-}) {
-  const [failed, setFailed] = useState(false)
-  const url = src ?? safeUrl(item.readUrl)
-  const isImage = ["JPG", "JPEG", "PNG", "IMAGE/JPEG", "IMAGE/PNG"].includes(
-    item.evidenceType.toUpperCase()
-  )
-  return (
-    <span className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted text-muted-foreground">
-      {isImage && url && !failed ? (
-        // Original evidence URLs may be signed; load directly without an optimization proxy.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={url}
-          alt=""
-          width={64}
-          height={64}
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-          className="size-full object-contain transition-transform group-hover:scale-105 motion-reduce:transform-none"
-        />
-      ) : (
-        <FileText size={25} aria-hidden="true" />
-      )}
-    </span>
-  )
-}
-
-const MODERATION_ACTION_META: Record<string, { label: string; dot: string }> = {
-  APPROVE: {
-    label: "Đã chấp nhận",
-    dot: "bg-emerald-500 dark:bg-emerald-400",
-  },
-  REJECT: {
-    label: "Từ chối",
-    dot: "bg-rose-500 dark:bg-rose-400",
-  },
-  IN_REVIEW: {
-    label: "Bắt đầu kiểm duyệt",
-    dot: "bg-sky-500 dark:bg-sky-400",
-  },
-}
-
 export function OwnReportDetailView({
   reportId,
   initialEdit = false,
@@ -324,6 +78,10 @@ export function OwnReportDetailView({
   reportId: string
   initialEdit?: boolean
 }) {
+  const { theme } = useScamCheckTheme()
+  const themedCardClass = cn(cardClass, theme.surfaceCard)
+  const themedPrimaryButton = cn(buttonClass, "rounded-full", theme.ctaButton)
+  const themedSecondaryButton = cn(buttonClass, "rounded-full border", theme.secondaryButton)
   const id = Number(reportId.replace(/^#?RPT-/i, ""))
   const validId = Number.isSafeInteger(id) && id > 0
 
@@ -579,7 +337,10 @@ export function OwnReportDetailView({
       <div className="mx-auto max-w-5xl space-y-6 font-sans antialiased">
         <Link
           href="/user/reports"
-          className="group inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/12"
+          className={cn(
+            "group inline-flex min-h-9 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-[background-color,border-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            theme.secondaryButton
+          )}
         >
           <ArrowLeft
             aria-hidden="true"
@@ -616,7 +377,12 @@ export function OwnReportDetailView({
         ) : (
         report && (
           <>
-            <header className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+            <header
+              className={cn(
+                "overflow-hidden rounded-2xl border",
+                theme.surfaceCard
+              )}
+            >
               <div className="bg-slate-950 bg-[radial-gradient(ellipse_at_top_right,_#164e63_0%,_transparent_65%)] px-4 py-5 text-white sm:px-6 sm:py-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h1 className="flex items-center gap-2 font-heading text-xl font-bold tracking-tight sm:text-2xl">
@@ -700,7 +466,7 @@ export function OwnReportDetailView({
                     setEditing(false)
                     void load()
                   }}
-                  className={secondaryButton}
+                  className={themedSecondaryButton}
                 >
                   <ArrowsClockwise size={17} aria-hidden="true" /> Làm mới
                 </button>
@@ -718,7 +484,7 @@ export function OwnReportDetailView({
                       type="button"
                       disabled={busy}
                       onClick={startEdit}
-                      className={primaryButton}
+                      className={themedPrimaryButton}
                     >
                       <PencilSimple size={17} aria-hidden="true" /> Chỉnh sửa
                     </button>
@@ -729,7 +495,7 @@ export function OwnReportDetailView({
             <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5">
               <div className="@container min-w-0 space-y-4 sm:space-y-5">
                 {editing ? (
-                  <form onSubmit={requestSave} className={cn(cardClass, "space-y-5")}>
+                  <form onSubmit={requestSave} className={cn(themedCardClass, "space-y-5")}>
                     <h2 className={sectionHeadingClass}>
                       <span className={sectionIconClass}><PencilSimple size={19} aria-hidden="true" /></span>
                       Chỉnh sửa báo cáo
@@ -932,7 +698,7 @@ export function OwnReportDetailView({
                       </section>
                     </fieldset>
                     <div className="flex flex-wrap gap-2 border-t border-border pt-4 sm:justify-end">
-                      <button disabled={busy} className={primaryButton}>
+                      <button disabled={busy} className={themedPrimaryButton}>
                         <Check size={17} />
                         {busy ? "Đang lưu…" : "Lưu thay đổi"}
                       </button>
@@ -940,14 +706,14 @@ export function OwnReportDetailView({
                         type="button"
                         disabled={busy}
                         onClick={() => discardEditDialog.current?.showModal()}
-                        className={secondaryButton}
+                        className={themedSecondaryButton}
                       >
                         Hủy
                       </button>
                     </div>
                   </form>
                 ) : (
-                  <section className={cn(cardClass, "space-y-4")} aria-labelledby="report-content-title">
+                  <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-content-title">
                     <h2 id="report-content-title" className={sectionHeadingClass}>
                       <span className={sectionIconClass}><FileText size={19} aria-hidden="true" /></span>
                       Mô tả ngắn gọn hành vi
@@ -957,43 +723,42 @@ export function OwnReportDetailView({
                     </p>
                   </section>
                 )}
-                {!editing && (
-                  <section className={cn(cardClass, "space-y-4")} aria-labelledby="report-attachments-title">
-                    <h2 id="report-attachments-title" className={sectionHeadingClass}>
-                      <span className={sectionIconClass}><Paperclip size={19} aria-hidden="true" /></span>
-                      Tệp minh chứng
-                      <span className="rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground tabular-nums">
-                        {report.evidences.length}<span className="sr-only"> tệp</span>
-                      </span>
-                    </h2>
-                    {report.evidences.length === 0 ? (
-                      <p className="rounded-xl border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
-                        Chưa có bằng chứng đính kèm.
-                      </p>
-                    ) : (
-                      <ul className="grid gap-2.5 @min-[590px]:grid-cols-2">
-                        {report.evidences.map((item, index) => {
-                          const url = safeUrl(item.readUrl)
-                          const name = item.fileName || `Minh chứng ${index + 1}`
-                          return (
-                            <li key={item.id ?? index} className="min-w-0">
-                              {url ? (
-                                <a
-                                  href={url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  aria-label={`Mở tệp ${name} trong thẻ mới`}
-                                  className="group flex min-h-full items-center gap-3 rounded-xl border border-border bg-muted/20 p-2.5 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
-                                >
-                                  <EvidenceThumbnail key={url} item={item} />
-                                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                                    {name}
-                                    <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                                      {item.evidenceType} · Mở tệp
-                                    </span>
+                <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-attachments-title">
+                  <h2 id="report-attachments-title" className={sectionHeadingClass}>
+                    <span className={sectionIconClass}><Paperclip size={19} aria-hidden="true" /></span>
+                    Tệp minh chứng
+                    <span className="rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground tabular-nums">
+                      {report.evidences.length}<span className="sr-only"> tệp</span>
+                    </span>
+                  </h2>
+                  {report.evidences.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
+                      Chưa có bằng chứng đính kèm.
+                    </p>
+                  ) : (
+                    <ul className="grid gap-2.5 @min-[590px]:grid-cols-2">
+                      {report.evidences.map((item, index) => {
+                        const url = safeUrl(item.fileUrl)
+                        const name = item.fileName || `Minh chứng ${index + 1}`
+                        return (
+                          <li key={item.id ?? index} className="min-w-0">
+                            {url ? (
+                              <a
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Mở tệp ${name} trong thẻ mới`}
+                                className="group flex min-h-full items-center gap-3 rounded-xl border border-border bg-muted/20 p-2.5 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+                              >
+                                <EvidenceThumbnail key={url} item={item} />
+                                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                                  {name}
+                                  <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                                    {item.evidenceType} · Mở tệp
                                   </span>
-                                  <ArrowSquareOut size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
-                                </a>
+                                </span>
+                                <ArrowSquareOut size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+                              </a>
                               ) : (
                                 <div className="rounded-xl border border-border bg-muted/20 p-3 text-sm">
                                   <p className="font-semibold [overflow-wrap:anywhere]">{name}</p>
@@ -1006,9 +771,8 @@ export function OwnReportDetailView({
                       </ul>
                     )}
                   </section>
-                )}
               </div>
-              <section className={cn(cardClass, "space-y-4")} aria-labelledby="report-history-title">
+              <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-history-title">
                 <h2 id="report-history-title" className={sectionHeadingClass}>
                   <span className={sectionIconClass}><Clock size={19} aria-hidden="true" /></span>
                   Lịch sử kiểm duyệt
@@ -1048,175 +812,32 @@ export function OwnReportDetailView({
           </>
         )
       )}
-      <dialog
-        ref={saveConfirmDialog}
-        aria-labelledby="save-report-confirm-title"
-        aria-describedby="save-report-confirm-description"
-        onCancel={(event) => {
-          if (busy) event.preventDefault()
+      <OwnReportDetailDialogs
+        saveConfirmDialog={saveConfirmDialog}
+        discardEditDialog={discardEditDialog}
+        confirmDialog={confirmDialog}
+        busy={busy}
+        report={report}
+        description={description}
+        categoryId={categoryId}
+        region={region}
+        evidence={evidence}
+        redactions={redactions}
+        restores={restores}
+        filesCount={files.length}
+        themedPrimaryButton={themedPrimaryButton}
+        themedSecondaryButton={themedSecondaryButton}
+        onConfirmSave={() => void save()}
+        onConfirmDiscard={() => {
+          discardEditDialog.current?.close()
+          attachmentUpload.clear()
+          clearRedactions()
+          setRestores(new Set())
+          setRedactingEvidence(null)
+          setEditing(false)
         }}
-        onClick={(event) => {
-          if (event.target === saveConfirmDialog.current && !busy) {
-            saveConfirmDialog.current.close()
-          }
-        }}
-        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border bg-card p-6 text-foreground shadow-xl backdrop:bg-black/50"
-      >
-        {(() => {
-          const changes: string[] = []
-          if (report) {
-            if (description.trim() !== (report.description ?? "").trim()) {
-              changes.push("Cập nhật mô tả hành vi")
-            }
-            if (categoryId !== (report.categoryId?.toString() ?? "")) {
-              changes.push("Thay đổi danh mục thủ đoạn")
-            }
-            if (region !== (report.regionCode ?? "")) {
-              changes.push("Thay đổi tỉnh/thành xảy ra sự việc")
-            }
-            const removedCount = Math.max(0, report.evidences.length - evidence.length)
-            if (removedCount > 0) {
-              changes.push(`Bỏ ${removedCount} tệp minh chứng`)
-            }
-            const editedCount = [...redactions.keys()].filter((item) => !restores.has(item)).length
-            if (editedCount > 0) {
-              changes.push(`Thay thế ${editedCount} ảnh đã chỉnh sửa`)
-            }
-            if (restores.size > 0) {
-              changes.push(`Khôi phục ảnh gốc cho ${restores.size} minh chứng`)
-            }
-            if (files.length > 0) {
-              changes.push(`Thêm ${files.length} tệp minh chứng mới`)
-            }
-          }
-          return (
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <span className={sectionIconClass}>
-                  <Check size={19} weight="bold" aria-hidden="true" />
-                </span>
-                <div className="min-w-0 space-y-1">
-                  <h2 id="save-report-confirm-title" className="font-heading text-lg leading-snug font-bold">
-                    Xác nhận lưu thay đổi?
-                  </h2>
-                  <p id="save-report-confirm-description" className="text-sm leading-relaxed text-muted-foreground">
-                    Nội dung và tệp minh chứng mới sẽ được cập nhật cho báo cáo này.
-                  </p>
-                </div>
-              </div>
-              <div className="rounded-xl border border-border bg-muted/35 px-3.5 py-3">
-                {changes.length > 0 ? (
-                  <ul className="space-y-1.5 text-sm text-foreground">
-                    {changes.map((label) => (
-                      <li key={label} className="flex items-center gap-2">
-                        <span className="size-1.5 shrink-0 rounded-full bg-sky-600 dark:bg-sky-300" aria-hidden="true" />
-                        <span>{label}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Chưa có thay đổi nào so với bản hiện tại.
-                  </p>
-                )}
-              </div>
-              <div className="flex flex-wrap justify-end gap-2.5 pt-1">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => saveConfirmDialog.current?.close()}
-                  className={secondaryButton}
-                >
-                  Kiểm tra lại
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void save()}
-                  className={primaryButton}
-                >
-                  {busy ? (
-                    <CircleNotch size={17} className="animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Check size={17} aria-hidden="true" />
-                  )}
-                  {busy ? "Đang lưu…" : "Xác nhận lưu"}
-                </button>
-              </div>
-            </div>
-          )
-        })()}
-      </dialog>
-      <dialog
-        ref={discardEditDialog}
-        role="alertdialog"
-        aria-labelledby="discard-report-edit-title"
-        aria-describedby="discard-report-edit-description"
-        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border bg-card p-6 text-foreground shadow-xl backdrop:bg-black/50"
-      >
-        <h2 id="discard-report-edit-title" className="text-lg font-bold">
-          Hủy chỉnh sửa báo cáo?
-        </h2>
-        <p id="discard-report-edit-description" className="my-4 text-sm text-muted-foreground">
-          Toàn bộ thay đổi chưa lưu của báo cáo này sẽ mất nếu bạn hủy chỉnh sửa.
-        </p>
-        <div className="flex flex-wrap justify-end gap-3">
-          <button type="button" onClick={() => discardEditDialog.current?.close()} className={secondaryButton}>
-            Tiếp tục chỉnh sửa
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              discardEditDialog.current?.close()
-              attachmentUpload.clear()
-              clearRedactions()
-              setRestores(new Set())
-              setRedactingEvidence(null)
-              setEditing(false)
-            }}
-            className={cn(buttonClass, "bg-destructive text-white hover:bg-destructive/90")}
-          >
-            Hủy chỉnh sửa
-          </button>
-        </div>
-      </dialog>
-      <dialog
-        ref={confirmDialog}
-        aria-labelledby="withdraw-title"
-        onCancel={(event) => {
-          if (busy) event.preventDefault()
-        }}
-        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border bg-card p-6 text-foreground shadow-xl backdrop:bg-black/50"
-      >
-        <h2 id="withdraw-title" className="text-lg font-bold">
-          Thu hồi báo cáo?
-        </h2>
-        <p className="my-4 text-sm text-muted-foreground">
-          Báo cáo sẽ ngừng chờ kiểm duyệt. Bạn vẫn có thể xem lại lịch sử, nhưng
-          không thể chỉnh sửa hoặc khôi phục báo cáo đã thu hồi.
-        </p>
-        <div className="flex flex-wrap justify-end gap-3">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => confirmDialog.current?.close()}
-            className={secondaryButton}
-          >
-            Giữ báo cáo
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void withdraw()}
-            className={cn(
-              buttonClass,
-              "bg-destructive text-white hover:bg-destructive/90"
-            )}
-          >
-            {busy ? "Đang thu hồi…" : "Xác nhận thu hồi"}
-          </button>
-        </div>
-      </dialog>
+        onConfirmWithdraw={() => void withdraw()}
+      />
       </div>
     </MotionConfig>
   )

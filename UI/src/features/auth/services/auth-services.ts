@@ -13,6 +13,32 @@ export interface RefreshTokenResult {
 
 let activeRefreshPromise: Promise<RefreshTokenResult> | null = null;
 
+function syncAuthFromToken(accessToken: string): {
+    user: User | null;
+    role: UserRole | null;
+} {
+    const { setToken, setUser } = useAuthStore.getState()
+    setToken(accessToken)
+
+    let currentUser: User | null = null
+    let currentRole: UserRole | null = null
+
+    const decoded = decodeJwt(accessToken)
+    if (decoded?.id && decoded?.email && decoded?.role) {
+        currentUser = {
+            userId: String(decoded.id),
+            email: decoded.email,
+            role: decoded.role as UserRole,
+        }
+        currentRole = decoded.role as UserRole
+        setUser(currentUser)
+    } else if (decoded?.role) {
+        currentRole = decoded.role as UserRole
+    }
+
+    return { user: currentUser, role: currentRole }
+}
+
 export interface VerifyContactsResult {
     verificationToken: string;
     expiresAt: string;
@@ -54,6 +80,17 @@ export interface RegisterPartnerResponseData {
     userId: number;
     verificationStatus: string;
     submittedAt: string;
+}
+
+export class PartnerDomainUnavailableError extends Error {
+    constructor() {
+        super("Tên miền đã có hồ sơ đang chờ duyệt hoặc đã được phê duyệt. Vui lòng sử dụng tên miền khác.")
+    }
+}
+
+function isPartnerDomainConflict(error: unknown): boolean {
+    return axios.isAxiosError(error) && error.response?.status === 409
+        && error.response.data?.data?.code === "DOMAIN_ALREADY_REGISTERED"
 }
 
 export class PartnerRegistrationOutcomeUnknownError extends Error {
@@ -146,6 +183,21 @@ function extractErrorMessage(error: unknown, fallback: string): string {
 }
 
 export const authServices = {
+    checkPartnerDomain: async function (domain: string): Promise<void> {
+        try {
+            const response = await publicApi.get("/partners/registrations/domain-availability", {
+                params: { domain: domain.trim() },
+            })
+            const result = response.data?.data
+            if (!response.data?.isSuccess || typeof result?.available !== "boolean") {
+                throw new Error("Chưa kiểm tra được tên miền. Vui lòng thử lại.")
+            }
+            if (!result.available) throw new PartnerDomainUnavailableError()
+        } catch (error) {
+            if (error instanceof PartnerDomainUnavailableError) throw error
+            throw new Error(extractErrorMessage(error, "Chưa kiểm tra được tên miền. Vui lòng thử lại."))
+        }
+    },
     setupPartnerPassword: async function (token: string, newPassword: string) {
         try {
             const response = await publicApi.post("/auth/partner-password/setup", { token, newPassword })
@@ -175,15 +227,12 @@ export const authServices = {
             })
             const data = response.data
 
-            const { setToken } = useAuthStore.getState()
             const accessToken = data?.data?.accessToken || data?.accessToken
             if (!accessToken) {
                 throw new Error("Invalid access token")
             }
-            setToken(accessToken)
-    
-            const decoded = decodeJwt(accessToken)
-            return { role: (decoded?.role || "") }
+            const { role } = syncAuthFromToken(accessToken)
+            return { role: role || "" }
         } catch {
             throw new Error("Tài khoản/mật khẩu không chính xác")
         }
@@ -203,23 +252,7 @@ export const authServices = {
                     throw new Error("No access token returned from refresh API")
                 }
 
-                useAuthStore.getState().setToken(accessToken)
-
-                let currentUser: User | null = null
-                let currentRole: UserRole | null = null
-
-                const decoded = decodeJwt(accessToken)
-                if (decoded?.id && decoded?.email && decoded?.role) {
-                    currentUser = {
-                        userId: String(decoded.id),
-                        email: decoded.email,
-                        role: decoded.role as UserRole,
-                    }
-                    currentRole = decoded.role as UserRole
-                    useAuthStore.getState().setUser(currentUser)
-                } else if (decoded?.role) {
-                    currentRole = decoded.role as UserRole
-                }
+                const { user: currentUser, role: currentRole } = syncAuthFromToken(accessToken)
 
                 return {
                     accessToken,
@@ -453,6 +486,7 @@ export const authServices = {
                     );
                     return finalized.data?.data;
                 } catch (error) {
+                    if (isPartnerDomainConflict(error)) throw error;
                     if (
                         attempt === 2 ||
                         !axios.isAxiosError(error) ||
@@ -503,6 +537,7 @@ export const authServices = {
                     draftToken
                 );
             }
+            if (isPartnerDomainConflict(error)) throw new PartnerDomainUnavailableError();
             throw new Error(
                 extractErrorMessage(error, "Đăng ký đối tác thất bại.")
             );
@@ -522,10 +557,9 @@ export const authServices = {
             if (!accessToken) {
                 throw new Error("Không nhận được access token từ máy chủ")
             }
-            useAuthStore.getState().setToken(accessToken)
-            const decoded = decodeJwt(accessToken)
+            const { role } = syncAuthFromToken(accessToken)
             return {
-                role: (decoded?.role || ""),
+                role: role || "",
                 message: data?.message || "Đăng nhập Google thành công",
             }
         } catch (error: unknown) {

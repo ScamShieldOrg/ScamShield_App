@@ -1,5 +1,6 @@
 import axios from "axios"
 import { authorizeApi } from "@/lib/api/instance"
+import type { DomainVerification } from "@/features/auth/services/domain-verification.service"
 
 export type PartnerReviewStatus = "PENDING" | "VERIFIED" | "REJECTED"
 
@@ -27,6 +28,7 @@ export interface PartnerDocumentMetadata {
 }
 
 export interface PartnerRegistrationDetail extends PartnerRegistrationItem {
+  domainVerification?: DomainVerification | null
   documentVerificationStatus?:
     "PENDING_OCR" | "RUNNING_OCR" | "PASSED" | "FLAGGED" | "NOT_REQUIRED"
   userId: number

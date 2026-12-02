@@ -7,147 +7,24 @@ import {
   ArrowRight,
   Bank,
   Brain,
-  CaretDown,
   Check,
-  Cpu,
-  FileText,
   Scales,
-  ShieldCheck,
   Warning,
   X,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
-import type {
-  CheckScanResponse,
-  SpecialistVote,
-} from "@/features/check/types/check.types"
+import type { CheckScanResponse } from "@/features/check/types/check.types"
+import {
+  ScamEvidenceCouncilPanel,
+  type SpecialistEntry,
+} from "./scam-evidence-council-panel"
+import { ScamEvidenceTechnicalPanel } from "./scam-evidence-technical-panel"
 
 interface ScamEvidenceCardProps {
   data: CheckScanResponse
 }
 
 type EvidenceTab = "signals" | "council" | "technical"
-
-function FormattedCouncilSynthesis({ text }: { text: string }) {
-  const sanitized = text
-    .replace(
-      /Kết luận (?:Hội đồng|Đánh Giá Đa Chiều Từ AI|Đánh Giá Đa Chiều|tổng hợp):\s*\*?\*?\s*/gi,
-      ""
-    )
-    .replace(/Hội đồng/gi, "Hệ thống AI đa chiều")
-    .replace(/hội đồng/gi, "hệ thống AI đa chiều")
-
-  const bulletIndex = sanitized.search(/(?:^|\n|\s)-\s*\*\*/)
-
-  if (bulletIndex === -1 && !sanitized.includes("- **")) {
-    return (
-      <p className="mt-2 max-w-[65ch] text-xs leading-relaxed whitespace-pre-line text-foreground/90">
-        {sanitized.replace(/\*\*/g, "")}
-      </p>
-    )
-  }
-
-  const splitIdx = bulletIndex !== -1 ? bulletIndex : sanitized.indexOf("- **")
-  const headerRaw = sanitized.substring(0, splitIdx).trim()
-  const bodyRaw = sanitized.substring(splitIdx)
-
-  const statusPart = headerRaw.split(/Tỷ lệ đồng thuận/i)[0].trim()
-  const verdictText = statusPart
-    .replace(/\*\*/g, "")
-    .replace(/\.\s*$/, "")
-    .trim()
-
-  const consensusMatch = headerRaw.match(
-    /Tỷ lệ đồng thuận[^:.]*:\s*([\d.]+%\.?)/i
-  )
-  const consensusRate = consensusMatch
-    ? consensusMatch[1].replace(/\.$/, "")
-    : ""
-
-  const specRegex = /-\s*\*\*(.*?)\*\*:\s*([\s\S]*?)(?=(?:-\s*\*\*|$))/g
-  const specialists: { title: string; model: string; content: string }[] = []
-  let m: RegExpExecArray | null
-
-  while ((m = specRegex.exec(bodyRaw)) !== null) {
-    const rawRole = m[1].trim()
-    const content = m[2].trim().replace(/\*\*/g, "")
-    const modelMatch = rawRole.match(/^(.*?)\s*\(([^)]+)\)$/)
-    let title = modelMatch ? modelMatch[1].trim() : rawRole
-    const model = modelMatch ? modelMatch[2].trim() : ""
-
-    if (/Cyber-Financial|Banking Security|Pháp Y|Tài Chính/i.test(title)) {
-      title = "Pháp y Tài chính & Dòng tiền"
-    } else if (
-      /Psycholinguistic|Slang Profiler|Tâm Lý|Thao Túng/i.test(title)
-    ) {
-      title = "Tâm lý & Thao túng xã hội"
-    } else if (
-      /Public Defender|Anti-False-Positive|Biện Hộ|Bảo Vệ/i.test(title)
-    ) {
-      title = "Phản biện & Chống cảnh báo giả"
-    }
-
-    specialists.push({ title, model, content })
-  }
-
-  return (
-    <div className="mt-3 space-y-3">
-      {(verdictText || consensusRate) && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {verdictText && (
-            <span className="rounded-md bg-muted px-2 py-0.5 font-semibold text-foreground">
-              {verdictText}
-            </span>
-          )}
-          {consensusRate && (
-            <span className="rounded-md bg-sky-500/10 px-2 py-0.5 font-medium text-sky-800 tabular-nums dark:text-sky-300">
-              Đồng thuận: <strong>{consensusRate}</strong>
-            </span>
-          )}
-        </div>
-      )}
-
-      <div className="divide-y divide-border/70 border-t border-border/70">
-        {specialists.map((spec, idx) => (
-          <div key={idx} className="space-y-1 py-2.5 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-foreground">{spec.title}</span>
-              {spec.model && (
-                <span className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                  {spec.model}
-                </span>
-              )}
-            </div>
-            <p className="max-w-[65ch] leading-relaxed text-muted-foreground">
-              {spec.content}
-            </p>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function getStanceMeta(stance?: SpecialistVote["stance"]) {
-  if (stance === "SCAM") {
-    return {
-      label: "Cảnh báo lừa đảo",
-      badge: "border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-200",
-    }
-  }
-  if (stance === "SUSPICIOUS") {
-    return {
-      label: "Đáng ngờ",
-      badge:
-        "border-amber-500/25 bg-amber-500/10 text-amber-900 dark:text-amber-200",
-    }
-  }
-  return {
-    label: "Góc nhìn giảm nhẹ",
-    badge:
-      "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200",
-  }
-}
 
 export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
   const isDangerous = data.verdict.risk_level === "DANGEROUS"
@@ -164,16 +41,7 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
   const detectedPhones = features?.phone_analysis?.detected_phones ?? []
   const riskScore = data.verdict.risk_score
 
-  const specialistEntries: {
-    id: string
-    title: string
-    subtitle: string
-    icon: typeof Bank
-    iconClass: string
-    vote: SpecialistVote
-    highlightLabel?: string
-    highlightText?: string
-  }[] = []
+  const specialistEntries: SpecialistEntry[] = []
 
   if (council?.cyber_banking_specialist) {
     specialistEntries.push({
@@ -346,102 +214,13 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
         <AnimatePresence mode="wait" initial={false}>
           {/* TAB A: INTERACTIVE AI SPECIALIST ACCORDIONS (TIER 2) */}
           {currentTab === "council" && isTier2 && (
-            <motion.div
-              key="panel-council"
-              role="tabpanel"
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="divide-y divide-border/70"
-            >
-              {specialistEntries.map((spec) => {
-                const Icon = spec.icon
-                const isOpen = openSpecialistId === spec.id
-                const stance = getStanceMeta(spec.vote.stance)
-
-                return (
-                  <div key={spec.id} className="py-3 first:pt-0 last:pb-0">
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() =>
-                        setOpenSpecialistId(isOpen ? null : spec.id)
-                      }
-                      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg py-1 text-left transition-colors duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div
-                          className={cn(
-                            "flex size-9 shrink-0 items-center justify-center rounded-lg border",
-                            spec.iconClass
-                          )}
-                        >
-                          <Icon aria-hidden="true" size={17} weight="fill" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-foreground">
-                            {spec.title}
-                          </p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {spec.subtitle}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span
-                          className={cn(
-                            "hidden rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap sm:inline-flex",
-                            stance.badge
-                          )}
-                        >
-                          {stance.label}
-                        </span>
-                        <CaretDown
-                          aria-hidden="true"
-                          size={15}
-                          weight="bold"
-                          className={cn(
-                            "text-muted-foreground transition-transform duration-150",
-                            isOpen && "rotate-180"
-                          )}
-                        />
-                      </div>
-                    </button>
-
-                    <AnimatePresence initial={false}>
-                      {isOpen && (
-                        <motion.div
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: "auto" }}
-                          exit={{ opacity: 0, height: 0 }}
-                          transition={{
-                            duration: 0.18,
-                            ease: [0.16, 1, 0.3, 1],
-                          }}
-                          className="overflow-hidden"
-                        >
-                          <div className="space-y-2 pt-3 pl-12">
-                            {spec.highlightText && (
-                              <p className="text-xs font-semibold text-foreground">
-                                {spec.highlightLabel}:{" "}
-                                <span className="font-normal text-muted-foreground">
-                                  {spec.highlightText}
-                                </span>
-                              </p>
-                            )}
-                            <p className="max-w-[65ch] text-sm leading-relaxed text-muted-foreground">
-                              {spec.vote.rationale}
-                            </p>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                )
-              })}
-            </motion.div>
+            <ScamEvidenceCouncilPanel
+              entries={specialistEntries}
+              openSpecialistId={openSpecialistId}
+              onToggleSpecialist={(id) =>
+                setOpenSpecialistId(openSpecialistId === id ? null : id)
+              }
+            />
           )}
 
           {/* TAB B: CONCISE CONTEXT-AWARE SIGNALS */}
@@ -689,9 +468,16 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
                   />
                   <div className="min-w-0 space-y-1">
                     <p className="text-sm font-semibold text-foreground">
-                      {features.brand_identity.is_registered_brandname
-                        ? `Đầu số thương hiệu (${features.brand_identity.sender_header})`
-                        : `Số gửi chưa định danh (${features.brand_identity.sender_header})`}
+                      {(() => {
+                        const sender = features.brand_identity.sender_header?.trim()
+                        const hasSender = Boolean(
+                          sender && sender !== "undefined" && sender !== "null"
+                        )
+                        const baseLabel = features.brand_identity.is_registered_brandname
+                          ? "Đầu số thương hiệu"
+                          : "Số gửi chưa định danh"
+                        return hasSender ? `${baseLabel} (${sender})` : baseLabel
+                      })()}
                     </p>
                     <p className="max-w-[60ch] text-xs leading-relaxed text-muted-foreground">
                       {features.brand_identity.is_registered_brandname
@@ -706,82 +492,7 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
 
           {/* TAB C: TECHNICAL & AUDIT METADATA */}
           {currentTab === "technical" && (
-            <motion.div
-              key="panel-technical"
-              role="tabpanel"
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="space-y-4 text-xs text-muted-foreground"
-            >
-              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-lg border border-border/70 bg-muted/25 p-3 dark:border-white/10">
-                  <dt className="flex items-center gap-1.5 text-muted-foreground">
-                    <Cpu aria-hidden="true" size={14} className="text-primary" />
-                    <span>Mô hình thực thi</span>
-                  </dt>
-                  <dd className="mt-1 font-mono font-semibold text-foreground">
-                    {data.engine_details?.model_name || "ScamShield Core"}
-                  </dd>
-                </div>
-
-                <div className="rounded-lg border border-border/70 bg-muted/25 p-3 dark:border-white/10">
-                  <dt className="text-muted-foreground">Thời gian phản hồi</dt>
-                  <dd className="mt-1 font-mono font-semibold text-foreground tabular-nums">
-                    {Math.round(data.execution_time_ms)} ms
-                  </dd>
-                </div>
-
-                <div className="rounded-lg border border-border/70 bg-muted/25 p-3 dark:border-white/10">
-                  <dt className="flex items-center gap-1.5 text-muted-foreground">
-                    <ShieldCheck aria-hidden="true" size={14} />
-                    <span>Mã phiên quét</span>
-                  </dt>
-                  <dd className="mt-1 font-mono font-semibold text-foreground tabular-nums">
-                    {data.scan_id}
-                  </dd>
-                </div>
-              </dl>
-
-              {council?.final_synthesis && (
-                <div className="border-t border-border/70 pt-3">
-                  <div className="flex items-center gap-1.5 font-semibold text-foreground">
-                    <FileText
-                      aria-hidden="true"
-                      size={15}
-                      className="text-primary"
-                    />
-                    <span>Toàn văn tổng hợp AI</span>
-                  </div>
-                  <FormattedCouncilSynthesis text={council.final_synthesis} />
-                </div>
-              )}
-
-              {features?.visobert_token_attribution &&
-                features.visobert_token_attribution.length > 0 && (
-                  <div className="space-y-2 border-t border-border/70 pt-3">
-                    <p className="font-semibold text-foreground">
-                      Trọng số từ khóa (ViSoBERT Attention)
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {features.visobert_token_attribution.map((item, idx) => (
-                        <span
-                          key={idx}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
-                        >
-                          <span className="text-foreground">
-                            &ldquo;{item.token}&rdquo;
-                          </span>
-                          <span className="rounded bg-rose-500/10 px-1 font-semibold text-rose-700 tabular-nums dark:text-rose-300">
-                            +{(item.weight ?? 0).toFixed(2)}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-            </motion.div>
+            <ScamEvidenceTechnicalPanel data={data} />
           )}
         </AnimatePresence>
       </div>

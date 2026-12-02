@@ -2,6 +2,7 @@
 
 import { CaretLeft, CaretRight } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { buildPaginationRange } from "./history-helpers"
 
 interface HistoryPaginationProps {
@@ -21,6 +22,7 @@ export function HistoryPagination({
   periodLabel,
   onPageChange,
 }: HistoryPaginationProps) {
+  const { theme } = useScamCheckTheme()
   const safeTotalPages = Math.max(1, totalPages)
   const start = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1
   const end = Math.min(currentPage * pageSize, totalItems)
@@ -46,7 +48,10 @@ export function HistoryPagination({
           onClick={() => onPageChange(Math.max(1, currentPage - 1))}
           disabled={currentPage <= 1}
           aria-label="Trang trước"
-          className="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg border border-black/10 bg-card text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10"
+          className={cn(
+            "inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full border transition-[border-color,color,background-color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40",
+            theme.secondaryButton
+          )}
         >
           <CaretLeft aria-hidden="true" size={16} weight="bold" />
         </button>
@@ -73,10 +78,8 @@ export function HistoryPagination({
               aria-label={`Trang ${token}`}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg px-2 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                isActive
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "border border-black/10 bg-card text-foreground shadow-2xs hover:bg-muted dark:border-white/10"
+                "inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full px-2 text-xs font-semibold tabular-nums transition-[background-color,border-color,color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                isActive ? theme.ctaButton : cn("border", theme.secondaryButton)
               )}
             >
               {token}
@@ -89,7 +92,10 @@ export function HistoryPagination({
           onClick={() => onPageChange(Math.min(safeTotalPages, currentPage + 1))}
           disabled={currentPage >= safeTotalPages}
           aria-label="Trang sau"
-          className="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg border border-black/10 bg-card text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10"
+          className={cn(
+            "inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full border transition-[border-color,color,background-color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40",
+            theme.secondaryButton
+          )}
         >
           <CaretRight aria-hidden="true" size={16} weight="bold" />
         </button>

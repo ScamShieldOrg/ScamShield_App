@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
  * ───────────────────────────────────────────────────────────── */
 interface AuthInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string
+  labelRowClassName?: string
   required?: boolean
   icon: React.ReactNode
   error?: string
@@ -21,6 +22,7 @@ interface AuthInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 export function AuthInput({
   label,
+  labelRowClassName,
   required,
   icon,
   error,
@@ -38,7 +40,12 @@ export function AuthInput({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-2">
+      <div
+        className={cn(
+          "flex items-center justify-between gap-2",
+          labelRowClassName
+        )}
+      >
         <label
           htmlFor={inputId}
           className="flex items-center gap-1 text-sm font-semibold text-foreground"

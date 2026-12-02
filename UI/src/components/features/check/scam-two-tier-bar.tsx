@@ -36,7 +36,7 @@ export const ScamTwoTierBar = memo(function ScamTwoTierBar({
         </span>
         <span>
           <strong className="font-semibold text-foreground">Tầng 1:</strong> Đối
-          chiếu Blacklist &amp; danh bạ tức thì
+          chiếu tức thì
         </span>
       </span>
 

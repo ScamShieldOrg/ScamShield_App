@@ -27,12 +27,14 @@ import com.be.scamshield.entity.User;
 import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.exception.PartnerBusinessVerificationException;
 import com.be.scamshield.exception.RegistrationConflictException;
+import com.be.scamshield.exception.PartnerDomainConflictException;
 import com.be.scamshield.repository.PartnerDocumentRepository;
 import com.be.scamshield.repository.PartnerProfileRepository;
 import com.be.scamshield.repository.RoleRepository;
 import com.be.scamshield.repository.UserRepository;
 import com.be.scamshield.external.PartnerDocumentStorageService;
 import com.be.scamshield.service.IOtpService;
+import com.be.scamshield.service.PartnerDomainVerificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -70,9 +72,75 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.inOrder;
 
 @ExtendWith(MockitoExtension.class)
 class PartnerRegistrationServiceImplTest {
+    @Test
+    void availabilityNormalizesDomainAndReservesOnlyPendingOrVerifiedProfiles() {
+        when(profileRepository.existsActiveDomain("example.com.vn",
+                List.of(PartnerVerificationStatus.PENDING, PartnerVerificationStatus.VERIFIED))).thenReturn(true);
+        var result = service.domainAvailability("  EXAMPLE.COM.VN  ");
+        assertThat(result.domain()).isEqualTo("example.com.vn");
+        assertThat(result.available()).isFalse();
+        assertThat(service.domainAvailability("new.example.com.vn").available()).isTrue();
+    }
+
+    @Test
+    void unavailableDomainStopsPrecheckBeforeOtpConsumptionXinvoiceOrUpload() {
+        when(profileRepository.existsActiveDomain(any(), any())).thenReturn(true);
+        assertThatThrownBy(() -> service.precheck(new PartnerRegistrationPrecheckRequest(request, List.of())))
+                .isInstanceOf(PartnerDomainConflictException.class).hasMessageContaining("Tên miền");
+        verifyNoInteractions(verificationStore, businessVerificationService, documentStorage, userRepository);
+        assertNoWrites();
+    }
+
+    @Test
+    void unavailableDomainAlsoBlocksLegacyMultipartRegistration() {
+        when(profileRepository.existsActiveDomain(any(), any())).thenReturn(true);
+        assertThatThrownBy(() -> service.register(request, files, files, null))
+                .isInstanceOf(PartnerDomainConflictException.class);
+        verifyNoInteractions(verificationStore, businessVerificationService, documentStorage, userRepository);
+        assertNoWrites();
+    }
+
+    @Test
+    void domainClaimedDuringUploadStopsFinalizeBeforeReadingDocuments() {
+        // Valid manifest is required before the domain guard in finalize.
+        var manifest = List.of(new PartnerDocumentUploadRequest("BUSINESS_LICENSE", "license.pdf", "application/pdf", 100),
+                new PartnerDocumentUploadRequest("OWNERSHIP_PROOF", "proof.pdf", "application/pdf", 100));
+        var uploads = List.of(new PartnerRegistrationPrecheckResponse.Upload(0, "https://signed.test/0", "pending/0", 900),
+                new PartnerRegistrationPrecheckResponse.Upload(1, "https://signed.test/1", "pending/1", 900));
+        var draft = new PartnerRegistrationDraftStore.Draft(request, request.getVerificationToken(), manifest,
+                registryResult("MATCHED"), uploads, LocalDateTime.now(applicationClock).plusHours(1));
+        when(draftStore.find("draft")).thenReturn(Optional.of(draft));
+        when(draftStore.claim("draft")).thenReturn("claim");
+        when(profileRepository.existsActiveDomain(any(), any())).thenReturn(true);
+        assertThatThrownBy(() -> service.finalizeRegistration("draft")).isInstanceOf(PartnerDomainConflictException.class);
+        verifyNoInteractions(documentStorage, documentRepository);
+        verify(draftStore).releaseClaim("draft", "claim");
+    }
+
+    @Test
+    void transactionRechecksDomainAfterLockBeforeSavingAccount() {
+        var expiresAt = LocalDateTime.now(applicationClock).plusMinutes(10);
+        var matched = registryResult("MATCHED");
+        when(profileRepository.existsActiveDomain(any(), any())).thenReturn(false, true);
+        when(verificationStore.findByTokenHash(any())).thenReturn(Optional.of(ContactVerificationEntry.builder()
+                .phoneNumber("0912345678").expiresAt(expiresAt).build()));
+        when(businessVerificationService.precheck(any(), any())).thenReturn(matched);
+        when(roleRepository.findByName(RoleEnum.BUSINESS_PARTNER.name())).thenReturn(Optional.of(Role.builder().name("BUSINESS_PARTNER").build()));
+        when(passwordEncoder.encode(any(String.class))).thenReturn("encoded");
+        when(documentStorage.uploadPendingBytes(any(), any(), any(), any())).thenReturn("pending/test/proof.pdf");
+        assertThatThrownBy(() -> service.register(request, files, files, null)).isInstanceOf(PartnerDomainConflictException.class);
+        var order = inOrder(profileRepository);
+        order.verify(profileRepository).existsByTaxCode("0100112437");
+        order.verify(profileRepository).existsActiveDomain(any(), any());
+        order.verify(profileRepository).lockOfficialDomain("URL:example.com.vn");
+        order.verify(profileRepository).existsActiveDomain(any(), any());
+        verify(userRepository, never()).saveAndFlush(any());
+        assertNoWrites();
+    }
     @Mock
     private PartnerProfileRepository profileRepository;
     @Mock
@@ -228,7 +296,7 @@ class PartnerRegistrationServiceImplTest {
         ReflectionTestUtils.setField(contactVerificationService, "verificationExpirationMs", 600000L);
         service = new PartnerRegistrationServiceImpl(applicationClock, profileRepository, documentRepository, userRepository,
                 roleRepository, passwordEncoder, contactVerificationService, businessVerificationService,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)), new ObjectMapper(), draftStore, documentStorage);
+                new TransactionTemplate(mock(PlatformTransactionManager.class)), new ObjectMapper(), draftStore, documentStorage, mock(PartnerDomainVerificationService.class));
         request = new RegisterPartnerRequest();
         request.setLegalName(" Công ty Example ");
         request.setTaxCode("0100112437");

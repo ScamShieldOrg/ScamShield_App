@@ -41,6 +41,13 @@ export interface ScamCheckThemeConfig {
   tier2Icon: string
   sidebarBg: string
   sidebarHighlight: string
+  surfaceCard: string
+  tableHeaderBg: string
+  tableRowHover: string
+  tableRowSelected: string
+  secondaryButton: string
+  inputSurface: string
+  ctaText: string
   authPanelBg: string
   authPanelAccent: string
 }
@@ -75,9 +82,9 @@ export const SCAM_CHECK_THEMES: Record<ScamCheckThemeId, ScamCheckThemeConfig> =
       radialTop:
         "bg-[radial-gradient(ellipse_80%_62%_at_50%_0%,rgba(16,185,129,0.26)_0%,rgba(6,182,212,0.10)_42%,transparent_76%)] dark:bg-[radial-gradient(ellipse_80%_64%_at_50%_0%,rgba(16,185,129,0.28)_0%,rgba(6,182,212,0.12)_45%,transparent_76%)]",
       dotGrid:
-        "opacity-[0.85] [background-image:radial-gradient(rgba(15,23,42,0.28)_1.35px,transparent_1.35px)] dark:opacity-[0.55] dark:[background-image:radial-gradient(rgba(148,163,184,0.42)_1.35px,transparent_1.35px)]",
+        "opacity-[0.44] [background-image:radial-gradient(rgba(15,23,42,0.16)_1.1px,transparent_1.1px)] dark:opacity-[0.28] dark:[background-image:radial-gradient(rgba(148,163,184,0.24)_1.1px,transparent_1.1px)]",
       spotlightDots:
-        "[background-image:radial-gradient(rgba(5,150,105,0.88)_1.85px,transparent_1.85px)] dark:[background-image:radial-gradient(rgba(52,211,153,0.92)_1.85px,transparent_1.85px)]",
+        "[background-image:radial-gradient(rgba(5,150,105,0.78)_1.7px,transparent_1.7px)] dark:[background-image:radial-gradient(rgba(52,211,153,0.82)_1.7px,transparent_1.7px)]",
       chromeGlow:
         "bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.18)_0%,rgba(6,182,212,0.06)_45%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(52,211,153,0.18)_0%,rgba(6,182,212,0.07)_45%,transparent_72%)]",
       chromeEdgeGlow:
@@ -106,6 +113,19 @@ export const SCAM_CHECK_THEMES: Record<ScamCheckThemeId, ScamCheckThemeConfig> =
         "border-slate-900/10 bg-[#F7FAFB]/90 dark:border-emerald-400/12 dark:bg-[#0D1524]/92",
       sidebarHighlight:
         "border-emerald-600/20 bg-emerald-500/[0.06] dark:border-emerald-400/20 dark:bg-emerald-500/10",
+      surfaceCard:
+        "border-slate-900/12 bg-[#F8FBFC]/92 shadow-[0_10px_30px_-14px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.75)] backdrop-blur-md dark:border-emerald-400/15 dark:bg-[#0B1320]/94 dark:shadow-[0_16px_40px_-14px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(52,211,153,0.08)]",
+      tableHeaderBg:
+        "border-slate-900/10 bg-emerald-500/[0.06] text-slate-700 dark:border-emerald-400/15 dark:bg-emerald-500/[0.09] dark:text-emerald-100/80",
+      tableRowHover:
+        "hover:bg-emerald-500/[0.05] dark:hover:bg-emerald-400/[0.06]",
+      tableRowSelected:
+        "bg-emerald-500/12 ring-1 ring-inset ring-emerald-600/25 dark:bg-emerald-500/15 dark:ring-emerald-400/25",
+      secondaryButton:
+        "border-slate-900/12 bg-[#F8FBFC]/90 text-slate-800 shadow-2xs hover:border-emerald-600/40 hover:bg-white hover:text-slate-950 dark:border-emerald-400/18 dark:bg-[#0E1829]/90 dark:text-slate-100 dark:hover:border-emerald-400/45 dark:hover:bg-[#122036]",
+      inputSurface:
+        "border-slate-900/12 bg-white/80 text-slate-900 placeholder:text-slate-500 focus-visible:border-emerald-600/50 dark:border-emerald-400/16 dark:bg-[#08101C]/85 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus-visible:border-emerald-400/50",
+      ctaText: "text-white dark:text-slate-950",
       authPanelBg:
         "bg-[#0B1420] text-slate-100 [background-image:radial-gradient(ellipse_90%_70%_at_15%_0%,rgba(16,185,129,0.28),transparent_68%)]",
       authPanelAccent: "text-emerald-400",
@@ -136,9 +156,9 @@ export const SCAM_CHECK_THEMES: Record<ScamCheckThemeId, ScamCheckThemeConfig> =
       radialTop:
         "bg-[radial-gradient(ellipse_80%_62%_at_50%_0%,rgba(225,29,72,0.24)_0%,rgba(245,158,11,0.09)_44%,transparent_76%)] dark:bg-[radial-gradient(ellipse_80%_64%_at_50%_0%,rgba(244,63,94,0.28)_0%,rgba(245,158,11,0.10)_45%,transparent_76%)]",
       dotGrid:
-        "opacity-[0.82] [background-image:radial-gradient(rgba(28,25,23,0.28)_1.35px,transparent_1.35px)] dark:opacity-[0.52] dark:[background-image:radial-gradient(rgba(251,113,133,0.40)_1.35px,transparent_1.35px)]",
+        "opacity-[0.42] [background-image:radial-gradient(rgba(28,25,23,0.16)_1.1px,transparent_1.1px)] dark:opacity-[0.26] dark:[background-image:radial-gradient(rgba(251,113,133,0.24)_1.1px,transparent_1.1px)]",
       spotlightDots:
-        "[background-image:radial-gradient(rgba(225,29,72,0.88)_1.85px,transparent_1.85px)] dark:[background-image:radial-gradient(rgba(251,113,133,0.92)_1.85px,transparent_1.85px)]",
+        "[background-image:radial-gradient(rgba(225,29,72,0.78)_1.7px,transparent_1.7px)] dark:[background-image:radial-gradient(rgba(251,113,133,0.82)_1.7px,transparent_1.7px)]",
       chromeGlow:
         "bg-[radial-gradient(circle_at_center,rgba(225,29,72,0.15)_0%,rgba(245,158,11,0.05)_45%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(251,113,133,0.18)_0%,rgba(245,158,11,0.06)_45%,transparent_72%)]",
       chromeEdgeGlow:
@@ -167,6 +187,19 @@ export const SCAM_CHECK_THEMES: Record<ScamCheckThemeId, ScamCheckThemeConfig> =
         "border-stone-900/10 bg-[#FAF8F6]/90 dark:border-rose-400/12 dark:bg-[#191115]/92",
       sidebarHighlight:
         "border-rose-600/20 bg-rose-500/[0.06] dark:border-rose-400/20 dark:bg-rose-500/10",
+      surfaceCard:
+        "border-stone-900/12 bg-[#FBF9F7]/92 shadow-[0_10px_30px_-14px_rgba(28,25,23,0.12),inset_0_1px_0_rgba(255,255,255,0.78)] backdrop-blur-md dark:border-rose-400/15 dark:bg-[#181014]/94 dark:shadow-[0_16px_40px_-14px_rgba(0,0,0,0.62),inset_0_1px_0_rgba(251,113,133,0.08)]",
+      tableHeaderBg:
+        "border-stone-900/10 bg-rose-500/[0.06] text-stone-700 dark:border-rose-400/15 dark:bg-rose-500/[0.09] dark:text-rose-100/80",
+      tableRowHover:
+        "hover:bg-rose-500/[0.05] dark:hover:bg-rose-400/[0.06]",
+      tableRowSelected:
+        "bg-rose-500/12 ring-1 ring-inset ring-rose-600/25 dark:bg-rose-500/15 dark:ring-rose-400/25",
+      secondaryButton:
+        "border-stone-900/12 bg-[#FBF9F7]/90 text-stone-800 shadow-2xs hover:border-rose-600/40 hover:bg-white hover:text-stone-950 dark:border-rose-400/18 dark:bg-[#21151B]/90 dark:text-stone-100 dark:hover:border-rose-400/45 dark:hover:bg-[#2A1A22]",
+      inputSurface:
+        "border-stone-900/12 bg-white/80 text-stone-900 placeholder:text-stone-500 focus-visible:border-rose-600/50 dark:border-rose-400/16 dark:bg-[#120B0E]/85 dark:text-stone-100 dark:placeholder:text-stone-400 dark:focus-visible:border-rose-400/50",
+      ctaText: "text-white",
       authPanelBg:
         "bg-[#170C11] text-stone-100 [background-image:radial-gradient(ellipse_90%_70%_at_15%_0%,rgba(244,63,94,0.28),transparent_68%)]",
       authPanelAccent: "text-rose-400",
@@ -197,9 +230,9 @@ export const SCAM_CHECK_THEMES: Record<ScamCheckThemeId, ScamCheckThemeConfig> =
       radialTop:
         "bg-[radial-gradient(ellipse_80%_62%_at_50%_0%,rgba(37,99,235,0.26)_0%,rgba(99,102,241,0.11)_44%,transparent_76%)] dark:bg-[radial-gradient(ellipse_80%_64%_at_50%_0%,rgba(59,130,246,0.30)_0%,rgba(99,102,241,0.14)_45%,transparent_76%)]",
       dotGrid:
-        "opacity-[0.85] [background-image:radial-gradient(rgba(30,58,138,0.28)_1.35px,transparent_1.35px)] dark:opacity-[0.55] dark:[background-image:radial-gradient(rgba(96,165,250,0.42)_1.35px,transparent_1.35px)]",
+        "opacity-[0.44] [background-image:radial-gradient(rgba(30,58,138,0.16)_1.1px,transparent_1.1px)] dark:opacity-[0.28] dark:[background-image:radial-gradient(rgba(96,165,250,0.24)_1.1px,transparent_1.1px)]",
       spotlightDots:
-        "[background-image:radial-gradient(rgba(37,99,235,0.90)_1.85px,transparent_1.85px)] dark:[background-image:radial-gradient(rgba(96,165,250,0.95)_1.85px,transparent_1.85px)]",
+        "[background-image:radial-gradient(rgba(37,99,235,0.78)_1.7px,transparent_1.7px)] dark:[background-image:radial-gradient(rgba(96,165,250,0.82)_1.7px,transparent_1.7px)]",
       chromeGlow:
         "bg-[radial-gradient(circle_at_center,rgba(37,99,235,0.17)_0%,rgba(99,102,241,0.06)_45%,transparent_72%)] dark:bg-[radial-gradient(circle_at_center,rgba(96,165,250,0.19)_0%,rgba(99,102,241,0.08)_45%,transparent_72%)]",
       chromeEdgeGlow:
@@ -228,6 +261,19 @@ export const SCAM_CHECK_THEMES: Record<ScamCheckThemeId, ScamCheckThemeConfig> =
         "border-blue-950/10 bg-[#F6F9FD]/90 dark:border-blue-400/12 dark:bg-[#0B1328]/92",
       sidebarHighlight:
         "border-blue-600/20 bg-blue-500/[0.06] dark:border-blue-400/20 dark:bg-blue-500/10",
+      surfaceCard:
+        "border-blue-950/12 bg-[#F7FAFE]/92 shadow-[0_10px_30px_-14px_rgba(30,58,138,0.12),inset_0_1px_0_rgba(255,255,255,0.78)] backdrop-blur-md dark:border-blue-400/15 dark:bg-[#0A1226]/94 dark:shadow-[0_16px_40px_-14px_rgba(0,0,0,0.62),inset_0_1px_0_rgba(96,165,250,0.08)]",
+      tableHeaderBg:
+        "border-blue-950/10 bg-blue-500/[0.06] text-slate-700 dark:border-blue-400/15 dark:bg-blue-500/[0.09] dark:text-blue-100/80",
+      tableRowHover:
+        "hover:bg-blue-500/[0.05] dark:hover:bg-blue-400/[0.06]",
+      tableRowSelected:
+        "bg-blue-500/12 ring-1 ring-inset ring-blue-600/25 dark:bg-blue-500/15 dark:ring-blue-400/25",
+      secondaryButton:
+        "border-blue-950/12 bg-[#F7FAFE]/90 text-slate-800 shadow-2xs hover:border-blue-600/40 hover:bg-white hover:text-slate-950 dark:border-blue-400/18 dark:bg-[#0F1B36]/90 dark:text-slate-100 dark:hover:border-blue-400/45 dark:hover:bg-[#152447]",
+      inputSurface:
+        "border-blue-950/12 bg-white/80 text-slate-900 placeholder:text-slate-500 focus-visible:border-blue-600/50 dark:border-blue-400/16 dark:bg-[#070D1D]/85 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus-visible:border-blue-400/50",
+      ctaText: "text-white dark:text-slate-950",
       authPanelBg:
         "bg-[#091229] text-slate-100 [background-image:radial-gradient(ellipse_90%_70%_at_15%_0%,rgba(59,130,246,0.32),transparent_68%)]",
       authPanelAccent: "text-blue-400",

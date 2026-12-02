@@ -4,6 +4,7 @@ import com.be.scamshield.constant.PartnerVerificationStatus;
 import com.be.scamshield.constant.PartnerPasswordEmailStatus;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.LocalDateTime;
@@ -51,7 +52,8 @@ public class PartnerProfile {
     @Column(name = "representative_name_and_title")
     private String representativeNameAndTitle;
 
-    @Column(name = "legal_representative", nullable = false, columnDefinition = "boolean default true")
+    @Column(name = "legal_representative", nullable = false)
+    @ColumnDefault("true")
     private Boolean legalRepresentative;
 
     @Column(name = "contact_phone", length = 30)
@@ -67,10 +69,12 @@ public class PartnerProfile {
     @Column(name = "registration_token", unique = true, length = 36)
     private String registrationToken;
 
-    @Column(name = "document_verification_status", nullable = false, length = 20, columnDefinition = "varchar(20) default 'NOT_REQUIRED'")
+    @Column(name = "document_verification_status", nullable = false, length = 20)
+    @ColumnDefault("'NOT_REQUIRED'")
     private String documentVerificationStatus;
 
-    @Column(name = "document_verification_attempts", nullable = false, columnDefinition = "integer default 0")
+    @Column(name = "document_verification_attempts", nullable = false)
+    @ColumnDefault("0")
     private Integer documentVerificationAttempts;
 
     @Column(name = "document_verification_started_at")

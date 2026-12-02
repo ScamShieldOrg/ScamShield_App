@@ -8,6 +8,10 @@ import {
   ShieldPlus,
   X,
 } from "@phosphor-icons/react"
+import { cn } from "@/lib/utils"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
+import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
 
 interface HistoryFilterBarProps {
   searchQuery: string
@@ -32,36 +36,41 @@ export function HistoryFilterBar({
   onResetFilters,
   totalItems,
 }: HistoryFilterBarProps) {
+  const { theme } = useScamCheckTheme()
+
   return (
     <div className="space-y-5">
       {/* Header Row: Title + Single Primary CTA */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-foreground">
             Lịch sử kiểm tra
           </h1>
-          <p className="max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
-            Tra cứu lại kết quả phân tích trước đây, đối chiếu cập nhật hồi tố
-            và quản lý nhật ký cá nhân.
-            {typeof totalItems === "number" && (
-              <span className="ml-1.5 font-medium text-foreground tabular-nums">
-                ({totalItems} bản ghi)
-              </span>
-            )}
-          </p>
+          <PageInfoTooltip
+            label="Thông tin trang lịch sử kiểm tra"
+            text="Tra cứu lại kết quả phân tích trước đây, đối chiếu cập nhật hồi tố và quản lý nhật ký cá nhân."
+          />
+          {typeof totalItems === "number" && (
+            <span className="rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-foreground tabular-nums">
+              {totalItems} bản ghi
+            </span>
+          )}
         </div>
 
         <Link
           href="/user/check"
-          className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-xs transition-[opacity,transform] duration-120 ease-[cubic-bezier(0.16,1,0.3,1)] hover:opacity-90 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className={cn(
+            "inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-[background-color,color,opacity,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            theme.ctaButton
+          )}
         >
           <ShieldPlus aria-hidden="true" size={18} weight="bold" />
           <span>Kiểm tra mới</span>
         </Link>
       </div>
 
-      {/* Filter Surface */}
-      <div className="rounded-xl border border-black/10 bg-card p-3 shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] sm:p-4 dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]">
+      {/* Filter Surface (Two-Layer Tactile Bezel matching Scam Check) */}
+      <ScamTactileSurface focusable className="p-3 sm:p-4">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
           {/* Search Input */}
           <div className="relative md:col-span-6">
@@ -86,7 +95,10 @@ export function HistoryFilterBar({
                 }
               }}
               placeholder="Tìm theo nội dung, số điện thoại, đường dẫn..."
-              className="min-h-10 w-full rounded-lg border border-black/10 bg-background py-2 pr-10 pl-10 text-sm text-foreground placeholder:text-muted-foreground/80 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/12 dark:bg-background/60"
+              className={cn(
+                "min-h-10 w-full rounded-lg border py-2 pr-10 pl-10 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                theme.inputSurface
+              )}
             />
             {searchQuery && (
               <button
@@ -109,7 +121,10 @@ export function HistoryFilterBar({
               id="history-time-range"
               value={timeRange}
               onChange={(e) => onTimeRangeChange(e.target.value)}
-              className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-black/10 bg-background py-2 pr-9 pl-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/12 dark:bg-background/60"
+              className={cn(
+                "min-h-10 w-full cursor-pointer appearance-none rounded-lg border py-2 pr-9 pl-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                theme.inputSurface
+              )}
             >
               <option value="30_days">30 ngày qua</option>
               <option value="7_days">7 ngày qua</option>
@@ -133,7 +148,10 @@ export function HistoryFilterBar({
               id="history-scam-type"
               value={scamType}
               onChange={(e) => onScamTypeChange(e.target.value)}
-              className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-black/10 bg-background py-2 pr-9 pl-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/12 dark:bg-background/60"
+              className={cn(
+                "min-h-10 w-full cursor-pointer appearance-none rounded-lg border py-2 pr-9 pl-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                theme.inputSurface
+              )}
             >
               <option value="all">Mọi phân loại</option>
               <option value="telecom">Giả mạo viễn thông</option>
@@ -155,14 +173,14 @@ export function HistoryFilterBar({
             <button
               type="button"
               onClick={onResetFilters}
-              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <ArrowCounterClockwise aria-hidden="true" size={14} weight="bold" />
               <span>Đặt lại bộ lọc</span>
             </button>
           </div>
         )}
-      </div>
+      </ScamTactileSurface>
     </div>
   )
 }

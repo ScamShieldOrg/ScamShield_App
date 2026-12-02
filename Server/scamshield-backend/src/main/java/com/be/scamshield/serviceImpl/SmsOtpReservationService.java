@@ -32,19 +32,25 @@ public class SmsOtpReservationService {
     }
 
     public synchronized OtpEntry reserve(String nationalPhone) {
+        return reserve(nationalPhone, OtpType.PHONE);
+    }
+
+    public synchronized OtpEntry reserve(String nationalPhone, OtpType type) {
         LocalDateTime now = LocalDateTime.now(applicationClock);
         if (otpStore.countPhoneOtpRequestsSince(now.minusHours(24))
                 >= properties.getMaxRequestsPer24Hours()) {
             throw new OtpRateLimitException("Đã đạt giới hạn gửi OTP SMS của dự án trong 24 giờ; vui lòng thử lại sau");
         }
-        otpStore.findLatest(nationalPhone, OtpType.PHONE).ifPresent(latest -> {
-            if (latest.getCreatedAt() != null && latest.getCreatedAt().plusSeconds(60).isAfter(now)) {
-                throw new OtpRateLimitException("Vui lòng đợi 60 giây trước khi yêu cầu OTP SMS mới");
-            }
-        });
+        for (OtpType phoneType : new OtpType[]{OtpType.PHONE, OtpType.PARTNER_DOMAIN_PHONE}) {
+            otpStore.findLatest(nationalPhone, phoneType).ifPresent(latest -> {
+                if (latest.getCreatedAt() != null && latest.getCreatedAt().plusSeconds(60).isAfter(now)) {
+                    throw new OtpRateLimitException("Vui lòng đợi 60 giây trước khi yêu cầu OTP SMS mới");
+                }
+            });
+        }
         OtpEntry entry = OtpEntry.builder()
                 .target(nationalPhone)
-                .type(OtpType.PHONE)
+                .type(type)
                 .provider("FIREBASE")
                 .createdAt(now)
                 .expiresAt(now.plus(Duration.ofMillis(phoneOtpExpirationMs)))

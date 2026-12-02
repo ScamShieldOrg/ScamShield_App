@@ -6,6 +6,7 @@ import {
   WarningCircle,
   XCircle,
 } from "@phosphor-icons/react"
+import { InfoTooltip } from "@/components/ui/info-tooltip"
 import type { PartnerRegistrationDetail } from "@/features/admin/services/admin-partner-registrations"
 import { cn } from "@/lib/utils"
 
@@ -130,8 +131,12 @@ export function BusinessVerificationPanel({
             Đối soát doanh nghiệp
           </h3>
         </div>
-        <span className="rounded-md border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-          Nguồn: Xinvoice
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+          <span>Nguồn: Xinvoice</span>
+          <InfoTooltip
+            label="Thông tin về Xinvoice"
+            content="Xinvoice đối chiếu tên pháp nhân, mã số thuế và trạng thái hoạt động của doanh nghiệp"
+          />
         </span>
       </div>
 

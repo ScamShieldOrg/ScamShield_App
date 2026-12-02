@@ -13,6 +13,10 @@ import {
 import { resourceService } from "@/features/resources/services/resource.service"
 import type { BlackItem } from "@/types/resource"
 import { useAuthStore } from "@/store/auth.store"
+import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { ScamAmbientBackdrop } from "@/components/features/check/scam-ambient-backdrop"
+import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 import { cn } from "@/lib/utils"
 import { ScamErrorCallout } from "@/components/features/check/scam-error-callout"
 import {
@@ -299,21 +303,25 @@ export function ResourcesDirectory({
   )
   const startItem = activeTotal === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1
   const endItem = Math.min(currentPage * PAGE_SIZE, activeTotal)
+  const { theme } = useScamCheckTheme()
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-background font-sans text-foreground antialiased">
-        <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 pb-20 sm:px-6 lg:px-8">
+      <ScamAmbientBackdrop
+        theme={theme}
+        className="min-h-screen font-sans text-foreground antialiased"
+      >
+        <div className="relative mx-auto max-w-6xl space-y-6 px-4 py-8 pb-20 sm:px-6 lg:px-8">
           {/* Seamless Page Header with Tab Switcher */}
           <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-foreground sm:text-3xl">
                 Tra cứu tài nguyên
               </h1>
-              <p className="max-w-[58ch] text-sm leading-relaxed text-muted-foreground">
-                Đối chiếu nhanh số điện thoại, đường dẫn, tài khoản ngân hàng
-                trong danh sách đen hoặc danh bạ đã xác minh.
-              </p>
+              <PageInfoTooltip
+                label="Thông tin trang tra cứu tài nguyên"
+                text="Đối chiếu nhanh số điện thoại, đường dẫn, tài khoản ngân hàng trong danh sách đen hoặc danh bạ đã xác minh."
+              />
             </div>
 
             <ResourcesTabSwitcher
@@ -355,10 +363,8 @@ export function ResourcesDirectory({
           </AnimatePresence>
 
           {/* Directory Results Card */}
-          <div
-            ref={resultsAnchorRef}
-            className="scroll-mt-24 overflow-hidden rounded-xl border border-black/10 bg-card shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]"
-          >
+          <ScamTactileSurface className="overflow-hidden">
+            <div ref={resultsAnchorRef} className="scroll-mt-24">
             {isLoading ? (
               <ResourcesListSkeleton />
             ) : activeCount === 0 && !activeError ? (
@@ -424,7 +430,8 @@ export function ResourcesDirectory({
                 ))}
               </ul>
             )}
-          </div>
+            </div>
+          </ScamTactileSurface>
 
           {/* Pagination */}
           {!isLoading && activeTotal > 0 && (
@@ -512,7 +519,7 @@ export function ResourcesDirectory({
             setSelectedWhitelistItem(null)
           }}
         />
-      </div>
+      </ScamAmbientBackdrop>
     </MotionConfig>
   )
 }
