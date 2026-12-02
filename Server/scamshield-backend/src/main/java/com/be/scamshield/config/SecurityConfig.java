@@ -119,6 +119,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("ADMINISTRATOR")
                         .requestMatchers("/api/moderator/disputes/**", "/api/moderator/reports/**")
                             .hasAnyRole("MODERATOR", "ADMINISTRATOR")
+                        .requestMatchers(HttpMethod.GET, "/api/moderator/confirmed-indicators/*")
+                            .hasAnyRole("MODERATOR", "ADMINISTRATOR")
                         .requestMatchers("/api/moderator/**").hasRole("MODERATOR")
                         .requestMatchers("/api/partner/**").hasRole("BUSINESS_PARTNER")
                         .anyRequest().authenticated()

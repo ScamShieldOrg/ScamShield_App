@@ -3,6 +3,7 @@ export const ADMIN_NAV_ITEMS = [
   { title: "Phân loại", href: "/admin/taxonomy", iconName: "Tag" },
   { title: "Whitelist", href: "/admin/whitelist", iconName: "SealCheck" },
   { title: "Xử lý lạm dụng", href: "/admin/escalations", iconName: "Flag" },
+  { title: "Khiếu nại", href: "/admin/disputes", iconName: "Scales" },
   { title: "Nội dung", href: "/admin/content/warnings", iconName: "Article" },
   { title: "Mô hình AI", href: "/admin/thresholds", iconName: "Robot" },
   { title: "Rate Limit", href: "/admin/rate-limits", iconName: "Gauge" },

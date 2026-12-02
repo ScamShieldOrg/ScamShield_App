@@ -6,7 +6,6 @@ import {
   Phone,
   Bank,
   Globe,
-  Tag,
   Scales,
   MagnifyingGlass,
   PaperPlaneRight,
@@ -25,8 +24,8 @@ import { toast } from "react-toastify"
 import { cn } from "@/lib/utils"
 import { DisputeEvidenceSection } from "./dispute-evidence-section"
 import {
-  DisputeIndicatorType,
   DisputeLegalRelationship,
+  SubmitPublicDisputePayload,
   PublicDisputeSubmissionResponse,
   PublicDisputeTrackingResponse,
 } from "@/features/dispute/types/dispute.types"
@@ -35,8 +34,10 @@ import {
   trackPublicDispute,
 } from "@/features/dispute/services/dispute.service"
 
+type PublicIndicatorType = SubmitPublicDisputePayload["indicatorType"]
+
 const INDICATOR_TYPES: {
-  type: DisputeIndicatorType
+  type: PublicIndicatorType
   label: string
   sublabel: string
   placeholder: string
@@ -62,13 +63,6 @@ const INDICATOR_TYPES: {
     sublabel: "STK ngân hàng chính chủ",
     placeholder: "Ví dụ: 000987650122",
     icon: Bank,
-  },
-  {
-    type: "BRANDNAME",
-    label: "SMS Brandname",
-    sublabel: "Tên thương hiệu gửi tin SMS",
-    placeholder: "Ví dụ: VIETCOMBANK, SHOPEE...",
-    icon: Tag,
   },
 ]
 
@@ -104,7 +98,7 @@ const ALLOWED_MIME_TYPES = [
 ]
 const DISPUTE_PREFILL_KEY = "scamshield.dispute-prefill"
 
-const INPUT_TYPE_TO_INDICATOR: Record<string, DisputeIndicatorType> = {
+const INPUT_TYPE_TO_INDICATOR: Partial<Record<string, PublicIndicatorType>> = {
   URL: "URL",
   PHONE: "PHONE",
   BANK_ACCOUNT: "BANK_ACCOUNT",
@@ -155,13 +149,16 @@ export function PublicDisputeWorkspace() {
   const [submitterName, setSubmitterName] = useState("")
   const [submitterContact, setSubmitterContact] = useState("")
   const [indicatorType, setIndicatorType] =
-    useState<DisputeIndicatorType>("PHONE")
+    useState<PublicIndicatorType>("PHONE")
   const [indicatorValue, setIndicatorValue] = useState("")
   const [legalRelationship, setLegalRelationship] =
     useState<DisputeLegalRelationship>("OWNER")
   const [reason, setReason] = useState("")
   const [agreeTerms, setAgreeTerms] = useState(false)
-  const [files, setFiles] = useState<File[]>([])
+  const [attachments, setAttachments] = useState<
+    { file: File; description: string }[]
+  >([])
+  const files = attachments.map(({ file }) => file)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submittedResult, setSubmittedResult] =
     useState<PublicDisputeSubmissionResponse | null>(null)
@@ -220,12 +217,23 @@ export function PublicDisputeWorkspace() {
     }
 
     if (validFiles.length > 0) {
-      setFiles((prev) => [...prev, ...validFiles])
+      setAttachments((prev) => [
+        ...prev,
+        ...validFiles.map((file) => ({ file, description: "" })),
+      ])
     }
   }
 
   const handleRemoveFile = (index: number) => {
-    setFiles((prev) => prev.filter((_, i) => i !== index))
+    setAttachments((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  const handleEvidenceDescriptionChange = (index: number, description: string) => {
+    setAttachments((prev) =>
+      prev.map((attachment, i) =>
+        i === index ? { ...attachment, description } : attachment
+      )
+    )
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -266,6 +274,9 @@ export function PublicDisputeWorkspace() {
           legalRelationship,
           reason: reason.trim(),
           agreeTerms: true,
+          evidenceDescriptions: attachments.map(({ description }) =>
+            description.trim()
+          ),
         },
         files
       )
@@ -325,7 +336,7 @@ export function PublicDisputeWorkspace() {
     setSubmittedResult(null)
     setIndicatorValue("")
     setReason("")
-    setFiles([])
+    setAttachments([])
     setAgreeTerms(false)
   }
 
@@ -565,7 +576,7 @@ export function PublicDisputeWorkspace() {
                     Đối Tượng Bị Gắn Cảnh Báo Nhầm
                   </h2>
                 </div>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {INDICATOR_TYPES.map((item) => {
                     const Icon = item.icon
                     const active = indicatorType === item.type
@@ -682,6 +693,8 @@ export function PublicDisputeWorkspace() {
                 indicatorType={indicatorType}
                 indicatorLabel={selectedIndicatorMeta.label}
                 files={files}
+                evidenceDescriptions={attachments.map(({ description }) => description)}
+                onEvidenceDescriptionChange={handleEvidenceDescriptionChange}
                 maxFiles={MAX_FILES}
                 onFileChange={handleFileChange}
                 onRemoveFile={handleRemoveFile}

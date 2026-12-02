@@ -112,11 +112,12 @@ export interface DisputeListParams {
 export interface SubmitPublicDisputePayload {
   submitterName: string
   submitterContact: string
-  indicatorType: DisputeIndicatorType
+  indicatorType: Exclude<DisputeIndicatorType, "BRANDNAME">
   indicatorValue: string
   legalRelationship: DisputeLegalRelationship
   reason: string
   agreeTerms: boolean
+  evidenceDescriptions?: string[]
 }
 
 export interface PublicDisputeSubmissionResponse {
