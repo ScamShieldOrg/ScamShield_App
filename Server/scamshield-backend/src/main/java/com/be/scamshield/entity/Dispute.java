@@ -40,6 +40,9 @@ public class Dispute {
     @Column(name = "submitter_contact")
     private String submitterContact;
 
+    @Column(name = "tracking_token_hash", length = 64)
+    private String trackingTokenHash;
+
     @Column(name = "reason", columnDefinition = "text")
     private String reason;
 

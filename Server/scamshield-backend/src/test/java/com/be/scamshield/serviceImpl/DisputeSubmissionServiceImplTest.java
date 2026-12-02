@@ -9,7 +9,10 @@ import com.be.scamshield.constant.DisputeLegalRelationship;
 import com.be.scamshield.constant.DisputeStatus;
 import com.be.scamshield.dto.request.SaveDisputeDraftRequest;
 import com.be.scamshield.dto.request.SubmitDisputeRequest;
+import com.be.scamshield.dto.request.SubmitPublicDisputeRequest;
 import com.be.scamshield.dto.response.DisputeFormResponse;
+import com.be.scamshield.dto.response.PublicDisputeSubmissionResponse;
+import com.be.scamshield.dto.response.PublicDisputeTrackingResponse;
 import com.be.scamshield.entity.ConfirmedIndicator;
 import com.be.scamshield.entity.Dispute;
 import com.be.scamshield.entity.DisputeEvidence;
@@ -732,6 +735,87 @@ class DisputeSubmissionServiceImplTest {
                         .isInstanceOf(BadRequestException.class);
                 verify(disputeRepository, never()).saveAndFlush(any());
                 verifyNoInteractions(partnerIncidents, storage);
+        }
+
+        @Test
+        @DisplayName("submitPublic: Anonymous owner submits valid public dispute and receives one-time tracking token")
+        void submitPublic_ValidRequest_SuccessAndTrackable() {
+                SubmitPublicDisputeRequest req = new SubmitPublicDisputeRequest();
+                req.setSubmitterName("Công ty TNHH ABC");
+                req.setSubmitterContact("Legal@ABC.vn");
+                req.setIndicatorType(DisputeIndicatorType.PHONE);
+                req.setIndicatorValue("0912348899");
+                req.setLegalRelationship(DisputeLegalRelationship.OWNER);
+                req.setReason("Số hotline chính chủ của doanh nghiệp bị cộng đồng gắn nhãn nhầm.");
+                req.setAgreeTerms(true);
+
+                when(confirmedRepository.findForDispute(any(), any())).thenReturn(List.of(sampleConfirmedIndicator));
+                when(disputeRepository.existsBySubmitterContactIgnoreCaseAndConfirmedIndicatorIdAndStatusIn(
+                                eq("legal@abc.vn"), eq(50L), any())).thenReturn(false);
+
+                final Dispute[] savedHolder = new Dispute[1];
+                when(disputeRepository.saveAndFlush(any(Dispute.class))).thenAnswer(inv -> {
+                        Dispute d = inv.getArgument(0);
+                        d.setId(305L);
+                        savedHolder[0] = d;
+                        return d;
+                });
+                when(storage.uploadDisputeFile(any())).thenReturn(
+                                new SupabaseStorageService.UploadResult("https://storage.test/file.pdf", "hash123",
+                                                "disputes/305/file.pdf", "giay_phep_kinh_doanh.pdf"));
+                when(storage.createDisputeDownloadUrl(anyString())).thenReturn("https://signed.test/file.pdf");
+                when(evidenceRepository.save(any(DisputeEvidence.class))).thenAnswer(inv -> {
+                        DisputeEvidence ev = inv.getArgument(0);
+                        ev.setId(88L);
+                        return ev;
+                });
+
+                PublicDisputeSubmissionResponse res = service.submitPublic(req, List.of(validPdfFile), "127.0.0.1");
+
+                assertThat(res.id()).isEqualTo(305L);
+                assertThat(res.disputeCode()).isEqualTo("DSP-305");
+                assertThat(res.trackingToken()).isNotBlank().hasSize(24);
+                assertThat(res.submitterContactMasked()).isEqualTo("l***@abc.vn");
+                assertThat(res.status()).isEqualTo(DisputeStatus.PENDING);
+                assertThat(res.evidenceCount()).isEqualTo(1);
+                assertThat(savedHolder[0].getSubmittedByUser()).isNull();
+                assertThat(savedHolder[0].getTrackingTokenHash()).isNotBlank().isNotEqualTo(res.trackingToken());
+
+                // Verify tracking with the returned token succeeds
+                when(disputeRepository.findById(305L)).thenReturn(Optional.of(savedHolder[0]));
+                when(evidenceRepository.findByDisputeIdOrderByCreatedAtAscIdAsc(305L))
+                                .thenReturn(List.of(DisputeEvidence.builder().id(88L).build()));
+
+                PublicDisputeTrackingResponse tracked = service.trackPublicDispute("DSP-305", res.trackingToken());
+                assertThat(tracked.disputeCode()).isEqualTo("DSP-305");
+                assertThat(tracked.status()).isEqualTo(DisputeStatus.PENDING);
+                assertThat(tracked.blacklistStatus()).isEqualTo(ConfirmedIndicatorStatus.ACTIVE);
+                assertThat(tracked.evidenceCount()).isEqualTo(1);
+
+                // Wrong tracking token is rejected without revealing existence
+                assertThatThrownBy(() -> service.trackPublicDispute("DSP-305", "WRONG-TOKEN"))
+                                .isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("submitPublic: Rejects duplicate open dispute for same email and indicator")
+        void submitPublic_DuplicateOpenByEmail_ThrowsConflict() {
+                SubmitPublicDisputeRequest req = new SubmitPublicDisputeRequest();
+                req.setSubmitterName("Nguyễn Văn B");
+                req.setSubmitterContact("owner@abc.vn");
+                req.setIndicatorType(DisputeIndicatorType.PHONE);
+                req.setIndicatorValue("0912348899");
+                req.setLegalRelationship(DisputeLegalRelationship.OWNER);
+                req.setReason("Số điện thoại chính chủ bị báo cáo nhầm, đề nghị gỡ bỏ khỏi blacklist.");
+                req.setAgreeTerms(true);
+
+                when(confirmedRepository.findForDispute(any(), any())).thenReturn(List.of(sampleConfirmedIndicator));
+                when(disputeRepository.existsBySubmitterContactIgnoreCaseAndConfirmedIndicatorIdAndStatusIn(
+                                eq("owner@abc.vn"), eq(50L), any())).thenReturn(true);
+
+                assertThatThrownBy(() -> service.submitPublic(req, List.of(validPdfFile), "127.0.0.1"))
+                                .isInstanceOf(DisputeConflictException.class)
+                                .hasMessageContaining("Email này đã có hồ sơ khiếu nại đang xử lý");
         }
 
 }

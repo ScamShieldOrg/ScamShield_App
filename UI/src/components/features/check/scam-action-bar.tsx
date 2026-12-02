@@ -282,6 +282,14 @@ export function ScamActionBar({
               />
 
               <ExpandableIconLink
+                href={`/guest/dispute?scanId=${encodeURIComponent(scanId)}`}
+                onClick={handleDisputeClick}
+                icon={<Scales aria-hidden="true" size={16} weight="bold" />}
+                label="Khiếu nại"
+                variant="outline"
+              />
+
+              <ExpandableIconLink
                 href="/login"
                 icon={<SignIn aria-hidden="true" size={16} weight="bold" />}
                 label="Đăng nhập"
