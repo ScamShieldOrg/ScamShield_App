@@ -107,7 +107,7 @@ public class ModeratorAbuseEscalationServiceImpl implements IModeratorAbuseEscal
                 .reason(reason).evidence(evidence == null || evidence.isEmpty() ? null : evidence)
                 .status(AbuseFlagStatus.PENDING.name()).createdAt(now).build());
 
-        auditLogRepository.save(AuditLog.builder()
+        auditLogRepository.append(AuditLog.builder()
                 .actorUser(moderator).action("CREATE_ABUSE_ESCALATION")
                 .entityType("ABUSE_FLAG").entityId(flag.getId())
                 .newValue(AbuseFlagStatus.PENDING.name()).reason(reason).createdAt(now).build());

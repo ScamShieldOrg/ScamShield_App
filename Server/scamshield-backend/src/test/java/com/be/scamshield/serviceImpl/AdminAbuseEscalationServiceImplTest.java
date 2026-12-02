@@ -128,7 +128,7 @@ class AdminAbuseEscalationServiceImplTest {
         assertThat(escalationFlag.getStatus()).isEqualTo(AbuseFlagStatus.DISMISSED.name());
         assertThat(escalationFlag.getResolvedAt()).isEqualTo(now);
         verify(abuseFlagRepository).save(escalationFlag);
-        verify(auditLogRepository).save(argThat(log ->
+        verify(auditLogRepository).append(argThat(log ->
                 "DECIDE_ABUSE_ESCALATION_DISMISS".equals(log.getAction()) &&
                 "DISMISSED".equals(log.getNewValue()) &&
                 request.getReason().equals(log.getReason())
@@ -152,7 +152,7 @@ class AdminAbuseEscalationServiceImplTest {
         assertThat(escalationFlag.getStatus()).isEqualTo(AbuseFlagStatus.OPEN.name());
         assertThat(escalationFlag.getResolvedAt()).isNull();
         verify(abuseFlagRepository).save(escalationFlag);
-        verify(auditLogRepository).save(argThat(log ->
+        verify(auditLogRepository).append(argThat(log ->
                 "DECIDE_ABUSE_ESCALATION_FLAG".equals(log.getAction()) &&
                 "OPEN".equals(log.getNewValue())
         ));
@@ -175,7 +175,7 @@ class AdminAbuseEscalationServiceImplTest {
         assertThat(escalationFlag.getStatus()).isEqualTo(AbuseFlagStatus.OPEN.name());
         assertThat(targetUser.getStatus()).isEqualTo("SUSPENDED");
         verify(userRepository).save(targetUser);
-        verify(auditLogRepository).save(argThat(log ->
+        verify(auditLogRepository).append(argThat(log ->
                 "UPDATE_STATUS".equals(log.getAction()) &&
                 "USER".equals(log.getEntityType()) &&
                 "SUSPENDED".equals(log.getNewValue())
@@ -198,7 +198,7 @@ class AdminAbuseEscalationServiceImplTest {
         assertThat(escalationFlag.getStatus()).isEqualTo(AbuseFlagStatus.OPEN.name());
         assertThat(targetUser.getStatus()).isEqualTo("BANNED");
         verify(userRepository).save(targetUser);
-        verify(auditLogRepository).save(argThat(log ->
+        verify(auditLogRepository).append(argThat(log ->
                 "UPDATE_STATUS".equals(log.getAction()) &&
                 "USER".equals(log.getEntityType()) &&
                 "BANNED".equals(log.getNewValue())
@@ -360,7 +360,7 @@ class AdminAbuseEscalationServiceImplTest {
 
         assertThat(response).isNotNull();
         assertThat(escalationFlag.getStatus()).isEqualTo(AbuseFlagStatus.OPEN.name());
-        verify(auditLogRepository).save(argThat(log ->
+        verify(auditLogRepository).append(argThat(log ->
                 "12345678901234567890".equals(log.getReason())
         ));
     }
@@ -396,7 +396,7 @@ class AdminAbuseEscalationServiceImplTest {
         assertThat(escalationFlag.getStatus()).isEqualTo(AbuseFlagStatus.DISMISSED.name());
         assertThat(targetUser.getStatus()).isEqualTo("BANNED");
         verify(userRepository, never()).save(targetUser); // oldStatus == newStatus == "BANNED"
-        verify(auditLogRepository).save(argThat(log ->
+        verify(auditLogRepository).append(argThat(log ->
                 "DECIDE_ABUSE_ESCALATION_DISMISS".equals(log.getAction()) &&
                 "DISMISSED".equals(log.getNewValue())
         ));

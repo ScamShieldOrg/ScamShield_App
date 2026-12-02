@@ -384,7 +384,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                     .reason(reason)
                     .createdAt(now)
                     .build();
-            auditLogRepository.save(auditLog);
+            auditLogRepository.append(auditLog);
 
             // Reporter rewards and notifications
             if (r.getReporterUser() != null) {
@@ -492,7 +492,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                 }
             });
             evidenceToPublish.setPublicImageObjectKey(objectKey);
-            auditLogRepository.save(AuditLog.builder()
+            auditLogRepository.append(AuditLog.builder()
                     .actorUser(moderatorUser).entityType("REPORT_EVIDENCE").entityId(evidenceToPublish.getId())
                     .action("PUBLISH_REPORT_IMAGE").newValue("PUBLISHED")
                     .reason("Đã xác nhận rà soát thông tin nhạy cảm trong ảnh").createdAt(now).build());
@@ -573,7 +573,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                 moderationActionRepository.save(ModerationAction.builder().report(report).moderatorUser(moderator)
                         .action("IN_REVIEW").previousStatus("PENDING").newStatus("IN_REVIEW")
                         .reason("Báo cáo đang được kiểm duyệt").createdAt(now).build());
-                auditLogRepository.save(AuditLog.builder().actorUser(moderator).entityType("REPORT").entityId(id)
+                auditLogRepository.append(AuditLog.builder().actorUser(moderator).entityType("REPORT").entityId(id)
                         .action("IN_REVIEW").previousValue("PENDING").newValue("IN_REVIEW")
                         .reason("Báo cáo đang được kiểm duyệt").createdAt(now).build());
             }

@@ -117,7 +117,7 @@ class AdminPartnerRegistrationServiceImplTest {
         assertThat(entry.getAllValues()).allSatisfy(value ->
                 assertThat(value.getVerificationStatus()).isEqualTo(WhitelistVerificationStatus.VERIFIED));
         ArgumentCaptor<AuditLog> audit = ArgumentCaptor.forClass(AuditLog.class);
-        verify(auditLogs).save(audit.capture());
+        verify(auditLogs).append(audit.capture());
         assertThat(audit.getValue().getActorUser()).isSameAs(reviewer);
         assertThat(audit.getValue().getNewValue()).isEqualTo("VERIFIED");
         assertThat(audit.getValue().getReason()).isEqualTo(profile.getVerificationReason());
@@ -162,7 +162,7 @@ class AdminPartnerRegistrationServiceImplTest {
             verify(auditLogs, never()).findByEntityTypeAndEntityIdOrderByCreatedAtDesc(any(), any());
             verifyNoInteractions(indicators, whitelistEntries, emailService);
             ArgumentCaptor<AuditLog> audit = ArgumentCaptor.forClass(AuditLog.class);
-            verify(auditLogs).save(audit.capture());
+            verify(auditLogs).append(audit.capture());
             assertThat(audit.getValue().getReason()).isEqualTo("Không đủ bằng chứng");
             TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
             verify(emailService).sendRejection(10L, "a@example.com", "Công ty A", "Không đủ bằng chứng");
@@ -206,7 +206,7 @@ class AdminPartnerRegistrationServiceImplTest {
         assertThatThrownBy(() -> service.review(10L,
                 request(PartnerVerificationStatus.REJECTED, "Lý do"), 1L))
                 .isInstanceOf(PartnerReviewConflictException.class);
-        verify(auditLogs, never()).save(any());
+        verify(auditLogs, never()).append(any());
     }
 
     @Test
@@ -222,7 +222,7 @@ class AdminPartnerRegistrationServiceImplTest {
                 request(PartnerVerificationStatus.VERIFIED, "Đã xác minh hồ sơ"), 1L))
                 .isInstanceOf(PartnerReviewConflictException.class);
         assertThat(profile.getUser().getStatus()).isEqualTo(UserStatus.INACTIVE.name());
-        verify(auditLogs, never()).save(any());
+        verify(auditLogs, never()).append(any());
     }
 
     @Test

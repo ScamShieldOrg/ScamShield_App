@@ -90,7 +90,7 @@ public class AdminScamCategoryServiceImpl implements IAdminScamCategoryService {
     }
 
     private void audit(Long actorId, String action, Long categoryId, String previous, String current, String reason) {
-        auditLogRepository.save(AuditLog.builder()
+        auditLogRepository.append(AuditLog.builder()
                 .actorUser(userRepository.getReferenceById(actorId))
                 .action(action).entityType("SCAM_CATEGORY").entityId(categoryId)
                 .previousValue(previous).newValue(current).reason(reason)

@@ -257,7 +257,7 @@ class PartnerSubmissionServiceImplTest {
                 n.getUser().getId().equals(partnerUser.getId()) &&
                 n.getType() == NotificationType.SYSTEM
         ));
-        verify(auditLogRepository).save(argThat(l ->
+        verify(auditLogRepository).append(argThat(l ->
                 "REJECT_PARTNER_SUBMISSION".equals(l.getAction()) &&
                 "REJECTED".equals(l.getNewValue()) &&
                 "Bằng chứng chưa đủ cơ sở chứng minh hành vi lừa đảo.".equals(l.getReason())
@@ -327,7 +327,7 @@ class PartnerSubmissionServiceImplTest {
 
         // Kiểm tra thông báo và audit log
         verify(notificationRepository).save(argThat(n -> n.getType() == NotificationType.SYSTEM));
-        verify(auditLogRepository).save(argThat(l -> "CONFIRM_INDICATOR_FROM_PARTNER_INTEL".equals(l.getAction())));
+        verify(auditLogRepository).append(argThat(l -> "CONFIRM_INDICATOR_FROM_PARTNER_INTEL".equals(l.getAction())));
     }
 
     @Test

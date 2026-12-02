@@ -330,7 +330,7 @@ class ModeratorReportServiceImplTest {
 
         verify(confirmedIndicatorRepository).save(any(ConfirmedIndicator.class));
         verify(moderationActionRepository, times(1)).save(any(ModerationAction.class));
-        verify(auditLogRepository, times(1)).save(any(AuditLog.class));
+        verify(auditLogRepository, times(1)).append(any(AuditLog.class));
         verify(notificationRepository, times(1)).save(any(Notification.class));
         verify(reputationTransactionRepository, times(1)).save(any(ReputationTransaction.class));
         assertThat(testUser.getReputationPoints()).isEqualTo(100); // 50 + 50
@@ -644,7 +644,7 @@ class ModeratorReportServiceImplTest {
         assertThat(action.getValue().getPreviousStatus()).isEqualTo("PENDING");
         assertThat(action.getValue().getNewStatus()).isEqualTo("IN_REVIEW");
         verify(reportRepository, times(1)).save(testReport);
-        verify(auditLogRepository, times(1)).save(any(AuditLog.class));
+        verify(auditLogRepository, times(1)).append(any(AuditLog.class));
     }
 
     @Test
@@ -859,7 +859,7 @@ class ModeratorReportServiceImplTest {
         verify(moderationActionRepository).save(argThat(a -> "MERGE".equals(a.getAction())
                 && ModerationReasonCode.DUPLICATE_ACTIVE_INDICATOR.name().equals(a.getReasonCode())
                 && request.getReason().equals(a.getReason())));
-        verify(auditLogRepository).save(argThat(a -> "MODERATION_MERGE".equals(a.getAction())
+        verify(auditLogRepository).append(argThat(a -> "MODERATION_MERGE".equals(a.getAction())
                 && ModerationReasonCode.DUPLICATE_ACTIVE_INDICATOR.name().equals(a.getReasonCode())
                 && "MERGED -> #1820".equals(a.getNewValue())));
         verify(notificationRepository).save(argThat(n -> n.getTitle().contains("gộp trùng lặp")));

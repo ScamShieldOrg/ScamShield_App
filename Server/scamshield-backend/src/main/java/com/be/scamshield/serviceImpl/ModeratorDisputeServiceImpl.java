@@ -670,6 +670,6 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
                 .reason(reason)
                 .createdAt(LocalDateTime.now(VIETNAM_ZONE))
                 .build();
-        auditLogRepository.save(auditLog);
+        auditLogRepository.append(auditLog);
     }
 }
