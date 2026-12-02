@@ -27,6 +27,9 @@ public class ModerationAction {
     @Column(name = "action", nullable = false)
     private String action;
 
+    @Column(name = "reason_code", length = 64)
+    private String reasonCode;
+
     @Column(name = "reason", nullable = false)
     private String reason;
 

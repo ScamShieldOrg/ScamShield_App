@@ -1,3 +1,5 @@
+import type { ModerationReasonCode } from "../constants/moderation-reason-codes"
+
 export type DisputeStatus =
   | "Đang xét"
   | "Chấp nhận"
@@ -26,6 +28,7 @@ export interface ModeratorDisputeItem {
   partnerDispute?: boolean
   partnerName?: string | null
   resolutionAction?: "RETRACT" | "UPHOLD" | "CORRECT_PARTNER" | null
+  resolutionReasonCode?: string | null
   id: string
   rawId?: number
   originalReportId: string | null
@@ -70,5 +73,6 @@ export interface DisputeQueueResponseData {
 export interface DisputeVerdictPayload {
   disputeId: string | number
   verdict: "RETRACT" | "UPHOLD"
+  reasonCode: ModerationReasonCode
   reason: string
 }

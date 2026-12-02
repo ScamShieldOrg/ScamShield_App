@@ -39,6 +39,10 @@ public class Report {
     @JoinColumn(name = "source_check_request_id")
     private CheckRequest sourceCheckRequest;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "merged_into_report_id")
+    private Report mergedIntoReport;
+
     @Column(name = "reported_message", columnDefinition = "text")
     private String reportedMessage;
 

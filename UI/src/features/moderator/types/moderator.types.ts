@@ -1,10 +1,12 @@
+import type { ModerationReasonCode } from "../constants/moderation-reason-codes"
+
 export type QueueItemPriority = "URGENT" | "HIGH" | "NORMAL"
 
 export type QueueItemStatus =
-  "Pending" | "In Review" | "Approved" | "Rejected" | "Withdrawn"
+  "Pending" | "In Review" | "Approved" | "Rejected" | "Merged" | "Withdrawn"
 
 export type QueueFilterTab =
-  "ALL" | "PENDING" | "IN_REVIEW" | "APPROVED" | "REJECTED" | "WITHDRAWN"
+  "ALL" | "PENDING" | "IN_REVIEW" | "APPROVED" | "REJECTED" | "MERGED" | "WITHDRAWN"
 
 export interface QueueEvidence {
   id: string
@@ -45,6 +47,7 @@ export interface QueueEvidence {
 
 export interface ModeratorReportItem {
   confirmedIndicatorId?: number | null
+  mergedIntoReportId?: number | null
   indicatorContext?: {
     blacklistStatus: string | null
     reports: number
@@ -123,8 +126,10 @@ export interface ModerationDecisionPayload {
   publicEvidenceSummary?: string
   reportId: string | number
   rawId?: number
-  decision: "APPROVE" | "REJECT"
+  decision: "APPROVE" | "REJECT" | "MERGE"
+  reasonCode: ModerationReasonCode
   reason: string
+  targetReportId?: number
   categoryId?: number
   selectedTaxonomies?: string[]
   publicImages?: { evidenceId: number; file: File }[]
