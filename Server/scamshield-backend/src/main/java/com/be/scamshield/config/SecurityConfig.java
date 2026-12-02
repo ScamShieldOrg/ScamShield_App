@@ -120,6 +120,8 @@ public class SecurityConfig {
                                 "/api/v1/scam-check/ping"
                         ).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMINISTRATOR")
+                        .requestMatchers("/api/moderator/disputes/**", "/api/moderator/reports/**")
+                            .hasAnyRole("MODERATOR", "ADMINISTRATOR")
                         .requestMatchers("/api/moderator/**").hasRole("MODERATOR")
                         .requestMatchers("/api/partner/**").hasRole("BUSINESS_PARTNER")
                         .anyRequest().authenticated()
