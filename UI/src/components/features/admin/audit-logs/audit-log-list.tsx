@@ -33,7 +33,7 @@ export function AuditLogList({
       <div className="hidden overflow-x-auto xl:block">
         <table className="w-full table-fixed text-left text-xs">
           <caption className="sr-only">
-            Nhật ký hoạt động minh họa, sắp xếp mới nhất trước
+            Nhật ký hoạt động, sắp xếp mới nhất trước
           </caption>
           <thead className="border-b border-border bg-muted/40 text-[11px] text-muted-foreground">
             <tr>

@@ -40,7 +40,7 @@ export function AuditLogDetailDialog({
                 Chi tiết nhật ký #{entry.id}
               </Dialog.Title>
               <Dialog.Description className="mt-1 text-xs text-muted-foreground">
-                Bản ghi minh họa · {formatAuditTime(entry.createdAt)} (UTC+7)
+                {formatAuditTime(entry.createdAt)} (UTC+7)
               </Dialog.Description>
             </div>
             <Dialog.Close
@@ -88,6 +88,11 @@ export function AuditLogDetailDialog({
             </div>
           </dl>
           <h2 className="mt-5 font-heading text-sm font-semibold">Lý do</h2>
+          {entry.reasonCode && (
+            <code className="mt-2 block text-xs break-all text-muted-foreground">
+              {entry.reasonCode}
+            </code>
+          )}
           <p className="mt-2 text-sm leading-6 break-words whitespace-pre-wrap text-muted-foreground">
             {entry.reason}
           </p>
