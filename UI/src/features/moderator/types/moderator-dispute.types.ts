@@ -22,6 +22,7 @@ export interface DisputeEvidence {
 
 export interface ModeratorDisputeItem {
   confirmedIndicatorId?: number
+  publicDispute?: boolean
   partnerDispute?: boolean
   partnerName?: string | null
   resolutionAction?: "RETRACT" | "UPHOLD" | "CORRECT_PARTNER" | null

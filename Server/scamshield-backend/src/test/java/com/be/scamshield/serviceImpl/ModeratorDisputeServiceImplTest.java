@@ -516,8 +516,9 @@ class ModeratorDisputeServiceImplTest {
                 .reason("Đã xác minh hồ sơ sở hữu tên miền và thông tin doanh nghiệp hợp lệ.")
                 .build();
 
-        service.makeDecision("41", request, "moderator@scamshield.vn");
+        ModeratorDisputeResponse response = service.makeDecision("41", request, "moderator@scamshield.vn");
 
+        assertThat(response.isPublicDispute()).isTrue();
         verify(notificationRepository, never()).save(any());
         verify(blacklistLookupCacheService).evict(indicator.getId());
         verify(disputeEmailService).sendDisputeResolution(
