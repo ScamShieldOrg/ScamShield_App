@@ -96,6 +96,10 @@ public class PartnerRegistrationBackgroundWorker {
 
     @Scheduled(fixedDelayString = "${PARTNER_REGISTRATION_OCR_INTERVAL_MS:15000}")
     public void verifyReadyProfiles() {
+        if (!verificationService.isOcrEnabled()) {
+            return;
+        }
+
         profiles.resetStaleDocumentVerification(LocalDateTime.now(applicationClock).minusMinutes(5));
         for (var profile : profiles.findTop20ByDocumentVerificationStatusOrderByCreatedAtAsc("PENDING_OCR")) {
             if (documents.existsByPartnerIdAndStorageStatus(profile.getId(), "FAILED")) {
