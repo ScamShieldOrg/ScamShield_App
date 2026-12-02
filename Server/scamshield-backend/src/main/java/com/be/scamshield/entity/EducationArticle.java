@@ -5,6 +5,7 @@ import com.be.scamshield.constant.EducationPublicationStatus;
 import com.be.scamshield.entity.content.EducationStructuredContent;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -64,7 +65,8 @@ public class EducationArticle {
     private Integer imageHeight;
 
     @Builder.Default
-    @Column(name = "display_order", nullable = false, columnDefinition = "integer default 0")
+    @Column(name = "display_order", nullable = false)
+    @ColumnDefault("0")
     private Integer displayOrder = 0;
 
     @ManyToOne(fetch = FetchType.LAZY)

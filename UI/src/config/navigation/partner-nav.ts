@@ -19,11 +19,6 @@ export const PARTNER_NAV_ITEMS: PartnerNavItem[] = [
     iconName: "Gauge",
   },
   {
-    title: "Tổ chức & Whitelist",
-    href: "/business-partner/organization",
-    iconName: "ShieldCheck",
-  },
-  {
     title: "Phát lệnh cảnh báo",
     href: "/business-partner/alerts",
     iconName: "Megaphone",

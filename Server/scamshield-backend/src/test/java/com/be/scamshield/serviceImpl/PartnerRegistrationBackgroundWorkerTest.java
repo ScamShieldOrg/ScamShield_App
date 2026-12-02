@@ -155,7 +155,20 @@ class PartnerRegistrationBackgroundWorkerTest {
     }
 
     @Test
+    void disabledOcrDoesNotAccessRepositoriesOrStorage() {
+        when(verification.isOcrEnabled()).thenReturn(false);
+
+        new PartnerRegistrationBackgroundWorker(documents, profiles, storage, verification, new ObjectMapper(), clock)
+                .verifyReadyProfiles();
+
+        verify(verification).isOcrEnabled();
+        verifyNoMoreInteractions(verification);
+        verifyNoInteractions(profiles, documents, storage);
+    }
+
+    @Test
     void failedDocumentCannotHoldTheOcrQueue() {
+        when(verification.isOcrEnabled()).thenReturn(true);
         var profile = PartnerProfile.builder().id(12L).documentVerificationStatus("PENDING_OCR").build();
         when(profiles.findTop20ByDocumentVerificationStatusOrderByCreatedAtAsc("PENDING_OCR"))
                 .thenReturn(List.of(profile));
@@ -166,6 +179,8 @@ class PartnerRegistrationBackgroundWorkerTest {
 
         assertThat(profile.getDocumentVerificationStatus()).isEqualTo("FLAGGED");
         verify(profiles).save(profile);
-        verifyNoInteractions(storage, verification);
+        verifyNoInteractions(storage);
+        verify(verification).isOcrEnabled();
+        verifyNoMoreInteractions(verification);
     }
 }
