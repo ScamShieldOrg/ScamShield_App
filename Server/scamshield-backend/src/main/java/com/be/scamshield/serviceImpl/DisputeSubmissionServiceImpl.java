@@ -123,7 +123,7 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     ) {
         validate(request);
         enforcePublicRateLimit(clientIp);
-        List<ValidatedFile> validated = validateFiles(files);
+        List<ValidatedFile> validated = validateFiles(files, request.getEvidenceDescriptions());
         requireFileCount(validated.size(), true);
 
         ConfirmedIndicator confirmed = requireActiveIndicator(request.getIndicatorType(), request.getIndicatorValue());
@@ -445,6 +445,14 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     }
 
     private List<ValidatedFile> validateFiles(List<MultipartFile> files) {
+        return validateFiles(files, null);
+    }
+
+    private List<ValidatedFile> validateFiles(List<MultipartFile> files, List<String> descriptions) {
+        int fileCount = files == null ? 0 : files.size();
+        if (descriptions != null && descriptions.size() != fileCount) {
+            throw new BadRequestException("Danh sách mô tả phải khớp số lượng và thứ tự của các tài liệu đính kèm");
+        }
         if (files == null) return List.of();
         requireFileCount(files.size(), false);
         List<ValidatedFile> result = new ArrayList<>();
@@ -474,7 +482,8 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
             if (!extensionMatches || !contentType.equalsIgnoreCase(file.getContentType())) {
                 throw new BadRequestException("Chỉ hỗ trợ PDF, JPG, PNG; phần mở rộng, MIME và nội dung tệp phải khớp");
             }
-            result.add(new ValidatedFile(file, name, contentType, bytes.length));
+            String description = descriptions == null ? null : trimToNull(descriptions.get(result.size()));
+            result.add(new ValidatedFile(file, name, contentType, bytes.length, description));
         }
         return result;
     }
@@ -520,6 +529,7 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
                     .evidenceType("application/pdf".equals(file.contentType()) ? "DOCUMENT" : "IMAGE")
                     .fileName(file.name()).fileUrl(uploaded.fileUrl()).fileHash(uploaded.fileHash())
                     .storageObjectKey(uploaded.objectKey()).fileSize(file.size()).contentType(file.contentType())
+                    .description(file.description())
                     .verificationStatus(EvidenceVerificationStatus.PENDING.name()).createdAt(now).build();
             evidence.add(evidenceRepository.save(attachment));
         }
@@ -652,6 +662,6 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         return email.charAt(0) + "***" + email.substring(at);
     }
 
-    private record ValidatedFile(MultipartFile file, String name, String contentType, long size) {
+    private record ValidatedFile(MultipartFile file, String name, String contentType, long size, String description) {
     }
 }

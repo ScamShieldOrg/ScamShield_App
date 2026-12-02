@@ -461,8 +461,6 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
             if (ci.getSourceReport() != null) {
                 int repYear = ci.getSourceReport().getCreatedAt() != null ? ci.getSourceReport().getCreatedAt().getYear() : 2024;
                 originalReportId = String.format("CS-%d-%04d", repYear, ci.getSourceReport().getId());
-            } else {
-                originalReportId = String.format("CS-%d-%04d", 2024, ci.getId() + 1800);
             }
 
             if (ci.getIndicator() != null) {
@@ -476,9 +474,6 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
                 categoryName = ci.getCategory().getName();
             }
 
-            if (ci.getStatus() == ConfirmedIndicatorStatus.RETRACTED) {
-                originalDecision = "Rejected";
-            }
         } else if (StringUtils.hasText(dispute.getDraftIndicatorValue())) {
             targetIdentifier = dispute.getDraftIndicatorValue();
             targetType = dispute.getDraftIndicatorType() != null ? dispute.getDraftIndicatorType().name() : "PHONE";
@@ -585,6 +580,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
                 .rawId(ev.getId())
                 .name(ev.getFileName() != null ? ev.getFileName() : "tai-lieu-" + ev.getId())
                 .type(determineEvidenceType(ev))
+                .description(ev.getDescription())
                 .url(fileUrl)
                 .downloadUrl(downloadUrl)
                 .build();

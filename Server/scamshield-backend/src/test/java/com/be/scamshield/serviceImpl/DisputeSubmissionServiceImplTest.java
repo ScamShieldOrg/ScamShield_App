@@ -748,6 +748,7 @@ class DisputeSubmissionServiceImplTest {
                 req.setLegalRelationship(DisputeLegalRelationship.OWNER);
                 req.setReason("Số hotline chính chủ của doanh nghiệp bị cộng đồng gắn nhãn nhầm.");
                 req.setAgreeTerms(true);
+                req.setEvidenceDescriptions(List.of("  Hợp đồng thuê bao chính chủ  ", ""));
 
                 when(confirmedRepository.findForDispute(any(), any())).thenReturn(List.of(sampleConfirmedIndicator));
                 when(disputeRepository.existsBySubmitterContactIgnoreCaseAndConfirmedIndicatorIdAndStatusIn(
@@ -770,14 +771,21 @@ class DisputeSubmissionServiceImplTest {
                         return ev;
                 });
 
-                PublicDisputeSubmissionResponse res = service.submitPublic(req, List.of(validPdfFile), "127.0.0.1");
+                var secondFile = new MockMultipartFile("files", "bo_sung.pdf", "application/pdf", PDF_BYTES);
+                PublicDisputeSubmissionResponse res = service.submitPublic(req, List.of(validPdfFile, secondFile), "127.0.0.1");
 
                 assertThat(res.id()).isEqualTo(305L);
                 assertThat(res.disputeCode()).isEqualTo("DSP-305");
                 assertThat(res.trackingToken()).isNotBlank().hasSize(24);
                 assertThat(res.submitterContactMasked()).isEqualTo("l***@abc.vn");
                 assertThat(res.status()).isEqualTo(DisputeStatus.PENDING);
-                assertThat(res.evidenceCount()).isEqualTo(1);
+                assertThat(res.evidenceCount()).isEqualTo(2);
+                assertThat(res.attachments().get(0).description()).isEqualTo("Hợp đồng thuê bao chính chủ");
+                assertThat(res.attachments().get(1).fileName()).isEqualTo("bo_sung.pdf");
+                assertThat(res.attachments().get(1).description()).isNull();
+                verify(evidenceRepository).save(argThat(evidence ->
+                                "Hợp đồng thuê bao chính chủ".equals(evidence.getDescription())
+                                        && evidence.getDispute().getConfirmedIndicator().getId().equals(50L)));
                 assertThat(savedHolder[0].getSubmittedByUser()).isNull();
                 assertThat(savedHolder[0].getTrackingTokenHash()).isNotBlank().isNotEqualTo(res.trackingToken());
 

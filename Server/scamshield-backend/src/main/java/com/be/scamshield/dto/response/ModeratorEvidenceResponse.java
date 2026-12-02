@@ -34,6 +34,9 @@ public class ModeratorEvidenceResponse {
     @Schema(description = "Đường dẫn tải xuống tệp, buộc trình duyệt tải thay vì mở nội tuyến")
     private String downloadUrl;
 
+    @Schema(description = "Mô tả tài liệu do người gửi khiếu nại cung cấp")
+    private String description;
+
     @Schema(description = "Có hash để đối chiếu file giống hệt; chỉ dùng hỗ trợ quyết định")
     private boolean hasPublishedImage;
     private boolean duplicateCheckAvailable;

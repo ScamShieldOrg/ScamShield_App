@@ -10,6 +10,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+import java.util.List;
+
 @Data
 @Schema(description = "Thông tin gửi khiếu nại công khai không cần tài khoản; gửi JSON trong multipart part request")
 public class SubmitPublicDisputeRequest {
@@ -26,7 +28,7 @@ public class SubmitPublicDisputeRequest {
     private String submitterContact;
 
     @NotNull(message = "Vui lòng chọn loại chỉ số cần khiếu nại")
-    @Schema(example = "PHONE")
+    @Schema(example = "PHONE", allowableValues = {"PHONE", "URL", "BANK_ACCOUNT"})
     private DisputeIndicatorType indicatorType;
 
     @NotBlank(message = "Chỉ số cần khiếu nại không được để trống")
@@ -42,6 +44,10 @@ public class SubmitPublicDisputeRequest {
     @Size(min = 20, max = 10000, message = "Lý do khiếu nại phải từ 20 đến 10000 ký tự")
     @Schema(example = "Đây là số điện thoại chính chủ của tôi và chưa từng thực hiện hành vi lừa đảo.")
     private String reason;
+
+    @Size(max = 10, message = "Mỗi hồ sơ tối đa 10 mô tả tài liệu")
+    @Schema(description = "Mô tả tùy chọn theo thứ tự của các tệp trong multipart part files. Dùng chuỗi rỗng cho tệp không có mô tả.")
+    private List<@Size(max = 255, message = "Mô tả tài liệu tối đa 255 ký tự") String> evidenceDescriptions;
 
     @AssertTrue(message = "Bạn phải cam kết thông tin và tài liệu chính xác, chịu trách nhiệm pháp lý")
     @Schema(description = "Phải true khi gửi hồ sơ; backend tự ghi thời điểm đồng ý cam kết", example = "true")

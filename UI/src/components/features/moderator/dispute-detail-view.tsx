@@ -249,28 +249,35 @@ export function DisputeDetailView({
 
       {/* Main Content Area */}
       <div className="flex-1 space-y-5 overflow-y-auto p-6">
-        {/* Partner Context Summary (only for Business Partner disputes) */}
-        {isPartnerDispute && item.confirmedIndicatorId && (
-          <div className="space-y-3">
-            <div className="flex items-start gap-2.5 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-xs text-sky-900 dark:border-sky-900 dark:bg-sky-950/35 dark:text-sky-100">
-              <Buildings
-                size={16}
-                weight="fill"
-                className="mt-0.5 shrink-0 text-sky-600 dark:text-sky-400"
-                aria-hidden="true"
-              />
-              <p className="leading-relaxed">
-                <strong>Khiếu nại từ Đối tác doanh nghiệp:</strong> Hồ sơ được
-                gửi trực tiếp từ cổng Đối tác đối với chỉ báo đã xác nhận liên
-                kết thương hiệu. Kiểm tra thông tin liên kết đối tác bên dưới
-                trước khi ra phán quyết.
-              </p>
-            </div>
-            <ConfirmedIndicatorSummary
-              key={item.confirmedIndicatorId}
-              id={item.confirmedIndicatorId}
+        {isPartnerDispute && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-xs text-sky-900 dark:border-sky-900 dark:bg-sky-950/35 dark:text-sky-100">
+            <Buildings
+              size={16}
+              weight="fill"
+              className="mt-0.5 shrink-0 text-sky-600 dark:text-sky-400"
+              aria-hidden="true"
             />
+            <p className="leading-relaxed">
+              <strong>Khiếu nại từ Đối tác doanh nghiệp:</strong> Hồ sơ được
+              gửi trực tiếp từ cổng Đối tác đối với chỉ báo đã xác nhận liên
+              kết thương hiệu. Kiểm tra thông tin liên kết đối tác bên dưới
+              trước khi ra phán quyết.
+            </p>
           </div>
+        )}
+        {item.confirmedIndicatorId != null ? (
+          <ConfirmedIndicatorSummary
+            key={`${item.id}:${item.statusCode}`}
+            id={item.confirmedIndicatorId}
+            sourceReportCode={item.originalReportId ?? null}
+          />
+        ) : (
+          <section className="space-y-2 rounded-xl border border-border bg-card p-5">
+            <h2 className="font-semibold">Chỉ báo đã xác nhận</h2>
+            <p className="text-sm text-muted-foreground">
+              Hồ sơ này chưa có liên kết với chỉ báo đã xác nhận.
+            </p>
+          </section>
         )}
 
         {/* Card: Lý do kháng nghị */}
