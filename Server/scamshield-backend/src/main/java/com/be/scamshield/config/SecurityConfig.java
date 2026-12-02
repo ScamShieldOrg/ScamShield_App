@@ -67,7 +67,7 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(List.of(allowedOrigin));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "X-Guest-Session"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "X-Guest-Session", "X-Domain-CSRF"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 
@@ -94,9 +94,14 @@ public class SecurityConfig {
                         .requestMatchers("/firebase-otp-test.html", "/firebase-otp-test.js")
                             .access((authentication, context) -> new AuthorizationDecision(testUiEnabled))
                         .requestMatchers(HttpMethod.POST, "/api/partners/registrations").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/partners/domain-verification").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/partners/domain-verification/challenge",
+                                "/api/partners/domain-verification/check", "/api/partners/domain-verification/recovery/request-otp",
+                                "/api/partners/domain-verification/recovery/verify-otp").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/partners/registrations/precheck",
                                 "/api/partners/registrations/finalize").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/partners/registrations/*/status").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/partners/registrations/domain-availability").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/partners/registrations/*/refresh",
                                 "/api/partners/registrations/*/uploads/*/renew").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()

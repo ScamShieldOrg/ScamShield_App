@@ -37,7 +37,7 @@ export function InputOTPPattern({
       {displayLabel && (
         <FieldLabel
           htmlFor="otp-input"
-          className="mb-2 text-center text-xs font-semibold text-[#131B2E] dark:text-foreground"
+          className="mb-2 justify-center text-center text-xs font-semibold text-[#131B2E] dark:text-foreground"
         >
           {displayLabel}
         </FieldLabel>
@@ -50,6 +50,7 @@ export function InputOTPPattern({
         onChange={onChange}
         disabled={disabled}
         autoFocus={autoFocus}
+        containerClassName="justify-center"
       >
         <InputOTPGroup className="gap-2">
           <InputOTPSlot

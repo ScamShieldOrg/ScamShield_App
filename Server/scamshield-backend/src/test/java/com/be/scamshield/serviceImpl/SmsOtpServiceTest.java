@@ -32,6 +32,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class SmsOtpServiceTest {
+    @Test
+    void domainRecoveryReservesSeparateOtpPurpose() {
+        otp.setType(OtpType.PARTNER_DOMAIN_PHONE);
+        when(reservations.reserve("0912345678", OtpType.PARTNER_DOMAIN_PHONE)).thenReturn(otp);
+        when(client.send("+84912345678", "captcha")).thenReturn("domain-session");
+        service.sendDomainRecoveryOtp("0912345678", "captcha");
+        verify(reservations).reserve("0912345678", OtpType.PARTNER_DOMAIN_PHONE);
+        verify(reservations, never()).reserve("0912345678");
+        verify(repository).save(eq(otp), any(Duration.class));
+        assertThat(otp.getProviderSessionInfo()).isEqualTo("domain-session");
+    }
     private IOtpStore repository;
     private FirebasePhoneClient client;
     private SmsOtpReservationService reservations;

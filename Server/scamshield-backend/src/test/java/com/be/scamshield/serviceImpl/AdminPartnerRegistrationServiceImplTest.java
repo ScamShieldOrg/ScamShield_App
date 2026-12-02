@@ -1,5 +1,8 @@
 package com.be.scamshield.serviceImpl;
 
+import com.be.scamshield.service.PartnerDomainVerificationService;
+import static org.mockito.Mockito.mock;
+
 import com.be.scamshield.constant.WhitelistVerificationStatus;
 import com.be.scamshield.constant.IndicatorType;
 
@@ -70,7 +73,7 @@ class AdminPartnerRegistrationServiceImplTest {
         service = new AdminPartnerRegistrationServiceImpl(profiles, documents, users, indicators,
                 whitelistEntries, auditLogs, new ObjectMapper(),
                 Clock.fixed(Instant.parse("2026-10-28T08:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh")), passwordSetupService,
-                emailService, documentStorage);
+                emailService, documentStorage, mock(PartnerDomainVerificationService.class));
         User partnerUser = User.builder().id(20L).fullName("Người đăng ký").status(UserStatus.INACTIVE.name()).build();
         reviewer = User.builder().id(1L).fullName("Quản trị viên").build();
         profile = PartnerProfile.builder().id(10L).user(partnerUser).legalName("Công ty A")

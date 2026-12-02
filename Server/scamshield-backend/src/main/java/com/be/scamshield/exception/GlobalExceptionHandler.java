@@ -26,6 +26,11 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(PartnerDomainConflictException.class)
+    public ResponseEntity<BaseResponse<Map<String, String>>> handleDomainConflict(PartnerDomainConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new BaseResponse<>(false, ex.getMessage(),
+                Map.of("code", "DOMAIN_ALREADY_REGISTERED", "field", "officialDomains")));
+    }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<BaseResponse<Void>> handleUnsupportedMethod(HttpRequestMethodNotSupportedException ex) {
