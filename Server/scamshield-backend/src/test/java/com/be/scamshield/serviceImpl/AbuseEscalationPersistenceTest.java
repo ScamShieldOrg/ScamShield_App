@@ -146,7 +146,7 @@ class AbuseEscalationPersistenceTest extends PostgresIntegrationTest {
     @Test
     void auditFailureRollsBackFlagAndReportLinks() {
         doThrow(new IllegalStateException("Audit storage unavailable"))
-                .when(auditLogRepository).save(any(AuditLog.class));
+                .when(auditLogRepository).append(any(AuditLog.class));
         assertThatThrownBy(() -> service.createEscalation(fixture.targetId(), request(), principal()))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(flagRepository.findByUserIdOrderByCreatedAtDesc(fixture.targetId())).isEmpty();
