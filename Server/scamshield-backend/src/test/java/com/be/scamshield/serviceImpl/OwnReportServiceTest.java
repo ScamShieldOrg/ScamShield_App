@@ -51,7 +51,7 @@ class OwnReportServiceTest {
         assertThat(report.getStatus()).isEqualTo(ReportStatus.WITHDRAWN);
         verify(reports).save(report);
         verify(reports, never()).delete(any(Report.class));
-        verify(audits).save(any(AuditLog.class));
+        verify(audits).append(any(AuditLog.class));
     }
 
     @ParameterizedTest

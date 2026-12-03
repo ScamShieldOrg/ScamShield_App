@@ -136,6 +136,8 @@ export function ScamCheckActiveStage({
                   reportedMessage={lastSubmittedContent || null}
                   description={result.verdict.summary}
                   riskLevel={result.verdict.risk_level}
+                  decidedByStage={result.decided_by_stage}
+                  matchedIndicator={result.matched_indicator}
                   onReset={onReset}
                 />
               </div>

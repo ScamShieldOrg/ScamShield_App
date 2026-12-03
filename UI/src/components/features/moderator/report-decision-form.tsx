@@ -4,14 +4,18 @@ import { useEffect, useRef, useState } from "react"
 import {
   ArrowSquareOut,
   CheckCircle,
+  GitMerge,
   ListChecks,
-  LockSimple,
   NotePencil,
   ShieldWarning,
   Tag,
   XCircle,
 } from "@phosphor-icons/react"
 import type { ModerationDecisionPayload } from "@/features/moderator/types/moderator.types"
+import {
+  getReasonCodesForAction,
+  type ModerationReasonCode,
+} from "@/features/moderator/constants/moderation-reason-codes"
 
 import { getReportCategories } from "@/features/report/services/report.service"
 import type { ScamCategoryItem } from "@/features/report/types/report.types"
@@ -32,7 +36,7 @@ interface ReportDecisionFormProps {
   approvalBlocked?: boolean
 }
 
-type DecisionType = "APPROVE" | "REJECT"
+type DecisionType = "APPROVE" | "REJECT" | "MERGE" | "MERGE"
 
 const VERIFICATION_CHECKLIST = [
   {
@@ -77,7 +81,9 @@ export function ReportDecisionForm({
     publicEvidenceSummary: "",
   })
   const [decision, setDecision] = useState<DecisionType | null>(null)
+  const [reasonCode, setReasonCode] = useState<ModerationReasonCode | "">("")
   const [reason, setReason] = useState<string>("")
+  const [targetReportIdInput, setTargetReportIdInput] = useState<string>("")
   const [categories, setCategories] = useState<ScamCategoryItem[] | null>(null)
   const [categoryId, setCategoryId] = useState<number>()
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({})
@@ -96,13 +102,22 @@ export function ReportDecisionForm({
   const minLength = 20
   const trimmedLength = reason.trim().length
   const remainingChars = Math.max(0, minLength - trimmedLength)
+  const reasonCodeOptions = decision ? getReasonCodesForAction(decision) : []
+  const parsedTargetReportId =
+    targetReportIdInput.trim() === ""
+      ? undefined
+      : Number(targetReportIdInput.trim())
+  const isTargetReportIdValid =
+    decision !== "MERGE" ||
+    parsedTargetReportId === undefined ||
+    (Number.isInteger(parsedTargetReportId) && parsedTargetReportId > 0)
   const isReasonValid =
-    trimmedLength <= 2000 &&
-    (decision !== "REJECT" || trimmedLength >= minLength)
+    reasonCode !== "" && trimmedLength >= minLength && trimmedLength <= 2000
   const canSubmit =
     decision !== null &&
     !(decision === "APPROVE" && approvalBlocked) &&
     isReasonValid &&
+    isTargetReportIdValid &&
     (decision !== "APPROVE" || !imageDraftActive || Boolean(publicImages)) &&
     !isSubmitting
 
@@ -117,13 +132,15 @@ export function ReportDecisionForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!canSubmit || !decision) return
+    if (!canSubmit || !decision || !reasonCode) return
 
     await onSubmit({
       ...(decision === "APPROVE" ? publication : {}),
       reportId,
       decision,
+      reasonCode,
       reason: reason.trim(),
+      targetReportId: decision === "MERGE" ? parsedTargetReportId : undefined,
       selectedTaxonomies,
       categoryId: categoryId === currentCategoryId ? undefined : categoryId,
       publicImages: decision === "APPROVE" ? publicImages : undefined,
@@ -155,7 +172,9 @@ export function ReportDecisionForm({
               ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200"
               : decision === "REJECT"
                 ? "border-rose-500/30 bg-rose-500/10 text-rose-800 dark:border-rose-400/30 dark:bg-rose-500/15 dark:text-rose-200"
-                : "border-border bg-muted/60 text-muted-foreground"
+                : decision === "MERGE"
+                  ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-800 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                  : "border-border bg-muted/60 text-muted-foreground"
           )}
         >
           {decision === "APPROVE" ? (
@@ -168,6 +187,11 @@ export function ReportDecisionForm({
               <XCircle size={14} weight="fill" aria-hidden="true" />
               Đang chọn: Từ chối
             </>
+          ) : decision === "MERGE" ? (
+            <>
+              <GitMerge size={14} weight="fill" aria-hidden="true" />
+              Đang chọn: Gộp báo cáo trùng
+            </>
           ) : (
             "Chưa chọn quyết định"
           )}
@@ -176,7 +200,7 @@ export function ReportDecisionForm({
 
       <form ref={formRef} onSubmit={handleSubmit} className="mt-5">
         <fieldset disabled={isSubmitting} className="space-y-5">
-          {decision !== "REJECT" && (
+          {decision === "APPROVE" && (
             <IncidentPublicationFields
               suggestionContext={{
                 reportId: Number(String(reportId).split("-").at(-1)),
@@ -350,12 +374,13 @@ export function ReportDecisionForm({
             </div>
 
             {/* Calm Authority Decision Choice (leaves Submit as the single Primary CTA) */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <button
                 type="button"
                 disabled={approvalBlocked}
                 onClick={() => {
                   setDecision("APPROVE")
+                  setReasonCode("")
                   onDirtyChange?.(true)
                 }}
                 aria-pressed={decision === "APPROVE"}
@@ -393,6 +418,7 @@ export function ReportDecisionForm({
                 type="button"
                 onClick={() => {
                   setDecision("REJECT")
+                  setReasonCode("")
                   onDirtyChange?.(true)
                 }}
                 aria-pressed={decision === "REJECT"}
@@ -416,43 +442,124 @@ export function ReportDecisionForm({
                   </span>
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDecision("MERGE")
+                  setReasonCode("")
+                  onDirtyChange?.(true)
+                }}
+                aria-pressed={decision === "MERGE"}
+                className={cn(
+                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-left transition-[background-color,border-color,transform] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98]",
+                  decision === "MERGE"
+                    ? "border-indigo-500/60 bg-indigo-500/12 text-indigo-950 ring-2 ring-indigo-500/25 dark:border-indigo-400/50 dark:bg-indigo-500/20 dark:text-indigo-100"
+                    : "border-black/10 bg-background text-foreground hover:border-indigo-500/40 hover:bg-indigo-500/5 dark:border-white/10"
+                )}
+              >
+                <GitMerge
+                  aria-hidden="true"
+                  size={20}
+                  weight={decision === "MERGE" ? "fill" : "bold"}
+                  className="shrink-0 text-indigo-600 dark:text-indigo-400"
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold">Gộp trùng</span>
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    Gộp vào báo cáo / chỉ số đã có
+                  </span>
+                </span>
+              </button>
             </div>
 
-            {/* Reason / Notes */}
+            {decision === "MERGE" && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="moderation-merge-target"
+                  className="block text-xs font-semibold text-foreground"
+                >
+                  ID báo cáo gốc cần gộp (tùy chọn)
+                </label>
+                <input
+                  id="moderation-merge-target"
+                  type="number"
+                  min={1}
+                  value={targetReportIdInput}
+                  onChange={(e) => {
+                    setTargetReportIdInput(e.target.value)
+                    onDirtyChange?.(true)
+                  }}
+                  placeholder="Để trống để hệ thống tự gắn với báo cáo gốc cùng chỉ số (VD: 1820)"
+                  className="w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
+                />
+                {!isTargetReportIdValid && (
+                  <p className="text-xs text-rose-600 dark:text-rose-400">
+                    ID báo cáo gốc phải là số nguyên dương.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Structured Reason Code (Mandatory for APPROVE, REJECT, MERGE) */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="moderation-reason-code"
+                className="flex items-center gap-1 text-xs font-semibold text-foreground"
+              >
+                <span>Mã lý do kiểm duyệt</span>
+                <span className="text-rose-600 dark:text-rose-400">*</span>
+              </label>
+              <select
+                id="moderation-reason-code"
+                required
+                disabled={!decision}
+                value={reasonCode}
+                onChange={(e) => {
+                  setReasonCode(e.target.value as ModerationReasonCode | "")
+                  onDirtyChange?.(true)
+                }}
+                className="w-full rounded-lg border border-black/10 bg-background px-3 py-2.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground dark:border-white/10"
+              >
+                <option value="">
+                  {decision
+                    ? "— Chọn mã lý do chuẩn hóa bắt buộc —"
+                    : "Vui lòng chọn quyết định trước"}
+                </option>
+                {reasonCodeOptions.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.label} ({item.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Reason / Notes (Mandatory for ALL decisions) */}
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <label
                   htmlFor="moderation-reason"
                   className="flex items-center gap-1.5 font-semibold text-foreground"
                 >
-                  {decision === "REJECT" ? (
-                    <>
-                      <span>Lý do từ chối</span>
-                      <span className="text-rose-600 dark:text-rose-400">
-                        *
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <LockSimple
-                        size={13}
-                        className="text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                      <span>Ghi chú nội bộ</span>
-                    </>
-                  )}
+                  <span>
+                    {decision === "REJECT"
+                      ? "Lý do từ chối bắt buộc"
+                      : decision === "MERGE"
+                        ? "Lý do gộp báo cáo bắt buộc"
+                        : "Lý do phê duyệt / kiểm duyệt bắt buộc"}
+                  </span>
+                  <span className="text-rose-600 dark:text-rose-400">*</span>
                 </label>
 
                 <div className="flex items-center gap-2 font-medium tabular-nums">
-                  {decision === "REJECT" && remainingChars > 0 && (
+                  {remainingChars > 0 && (
                     <span className="text-rose-600 dark:text-rose-400">
                       Còn thiếu {remainingChars} ký tự
                     </span>
                   )}
                   <span className="text-muted-foreground">
-                    {trimmedLength.toLocaleString("vi-VN")}/2.000 ký tự
-                    {decision === "REJECT" ? " · tối thiểu 20" : ""}
+                    {trimmedLength.toLocaleString("vi-VN")}/2.000 ký tự · tối
+                    thiểu 20
                   </span>
                 </div>
               </div>
@@ -461,7 +568,7 @@ export function ReportDecisionForm({
                 id="moderation-reason"
                 rows={3}
                 maxLength={2000}
-                required={decision === "REJECT"}
+                required
                 value={reason}
                 onChange={(e) => {
                   setReason(e.target.value)
@@ -489,7 +596,9 @@ export function ReportDecisionForm({
                 placeholder={
                   decision === "REJECT"
                     ? "Nhập lý do từ chối báo cáo (tối thiểu 20 ký tự)..."
-                    : "Thêm nhận xét nội bộ về nội dung hoặc bằng chứng báo cáo..."
+                    : decision === "MERGE"
+                      ? "Nêu rõ căn cứ gộp trùng lặp với báo cáo/chỉ số gốc (tối thiểu 20 ký tự)..."
+                      : "Nêu rõ căn cứ xác minh bằng chứng và lý do phê duyệt (tối thiểu 20 ký tự)..."
                 }
                 className="w-full scroll-mt-24 rounded-lg border border-black/10 bg-background p-3 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
               />

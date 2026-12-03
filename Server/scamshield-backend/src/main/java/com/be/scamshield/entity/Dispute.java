@@ -40,6 +40,9 @@ public class Dispute {
     @Column(name = "submitter_contact")
     private String submitterContact;
 
+    @Column(name = "tracking_token_hash", length = 64)
+    private String trackingTokenHash;
+
     @Column(name = "reason", columnDefinition = "text")
     private String reason;
 
@@ -87,6 +90,9 @@ public class Dispute {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "resolved_by")
     private User resolvedByUser;
+
+    @Column(name = "resolution_reason_code", length = 64)
+    private String resolutionReasonCode;
 
     @Column(name = "resolution_reason")
     private String resolutionReason;

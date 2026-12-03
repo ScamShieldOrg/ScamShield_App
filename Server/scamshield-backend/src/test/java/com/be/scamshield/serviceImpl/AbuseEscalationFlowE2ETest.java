@@ -4,6 +4,7 @@ import com.be.scamshield.constant.*;
 import com.be.scamshield.dto.admin.AdminAbuseEscalationResponse;
 import com.be.scamshield.dto.request.CreateAbuseEscalationRequest;
 import com.be.scamshield.dto.request.DecideAbuseEscalationRequest;
+import com.be.scamshield.constant.ModerationReasonCode;
 import com.be.scamshield.dto.request.ModeratorDecisionRequest;
 import com.be.scamshield.dto.response.ModeratorAbuseEscalationResponse;
 import com.be.scamshield.dto.response.ModeratorReportResponse;
@@ -160,6 +161,7 @@ class AbuseEscalationFlowE2ETest {
         // 2. Moderator A ra quyết định APPROVE
         ModeratorDecisionRequest decision = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Đã xác minh số điện thoại có dấu hiệu lừa đảo rõ ràng.")
                 .build();
 
@@ -192,6 +194,7 @@ class AbuseEscalationFlowE2ETest {
 
         ModeratorDecisionRequest rejectDecision = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.REJECT)
+                .reasonCode(ModerationReasonCode.FALSE_OR_MALICIOUS_REPORT)
                 .reason("Báo cáo thông tin sai lệch, không có bằng chứng xác thực hợp lệ.")
                 .build();
 
@@ -200,7 +203,7 @@ class AbuseEscalationFlowE2ETest {
         assertThat(rejected.getStatus()).isEqualTo("Rejected");
 
         // Lưu log lịch sử xử lý
-        verify(auditLogRepository, atLeastOnce()).save(any(AuditLog.class));
+        verify(auditLogRepository, atLeastOnce()).append(any(AuditLog.class));
     }
 
     @Test
@@ -234,6 +237,7 @@ class AbuseEscalationFlowE2ETest {
         when(userRepository.findById(202L)).thenReturn(Optional.of(moderatorBUser));
         ModeratorDecisionRequest attempt = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Moderator B cố duyệt đè ca của người khác")
                 .build();
 
@@ -303,7 +307,7 @@ class AbuseEscalationFlowE2ETest {
         assertThat(response.getStatus()).isEqualTo(AbuseFlagStatus.PENDING);
 
         // Verify audit log được lưu
-        verify(auditLogRepository, times(1)).save(any(AuditLog.class));
+        verify(auditLogRepository, times(1)).append(any(AuditLog.class));
     }
 
     @Test
@@ -344,6 +348,6 @@ class AbuseEscalationFlowE2ETest {
         // Trạng thái của user trong DB được chuyển thành BANNED
         assertThat(reporterUser.getStatus()).isEqualTo("BANNED");
         verify(userRepository, times(1)).save(reporterUser);
-        verify(auditLogRepository, atLeastOnce()).save(any(AuditLog.class));
+        verify(auditLogRepository, atLeastOnce()).append(any(AuditLog.class));
     }
 }

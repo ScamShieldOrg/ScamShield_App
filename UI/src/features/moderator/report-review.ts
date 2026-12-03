@@ -8,6 +8,7 @@ export const reportStatusLabel: Record<QueueItemStatus, string> = {
   "In Review": "Đang duyệt",
   Approved: "Đã phê duyệt",
   Rejected: "Đã từ chối",
+  Merged: "Đã gộp trùng",
   Withdrawn: "Đã thu hồi",
 }
 export const reportStatusClass: Record<QueueItemStatus, string> = {
@@ -15,6 +16,7 @@ export const reportStatusClass: Record<QueueItemStatus, string> = {
   "In Review": reportStatusClasses.IN_REVIEW,
   Approved: reportStatusClasses.APPROVED,
   Rejected: reportStatusClasses.REJECTED,
+  Merged: reportStatusClasses.MERGED,
   Withdrawn: reportStatusClasses.WITHDRAWN,
 }
 export function ownsReportReview(item: ModeratorReportItem): boolean {

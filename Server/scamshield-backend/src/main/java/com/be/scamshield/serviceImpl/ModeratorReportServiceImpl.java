@@ -11,6 +11,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.be.scamshield.constant.ConfirmedIndicatorStatus;
+import com.be.scamshield.constant.ModerationReasonCode;
 
 import com.be.scamshield.constant.ReportStatus;
 import com.be.scamshield.constant.PartnerVerificationStatus;
@@ -83,6 +84,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
     private final ReputationTransactionRepository reputationTransactionRepository;
     private final ReputationRankRepository reputationRankRepository;
     private final WhitelistEntryRepository whitelistEntryRepository;
+    private final BlacklistLookupCacheService blacklistLookupCacheService;
     private final ReportAssignmentService reviewAssignments;
     private final EvidenceComparisonService evidenceSimilarities;
     private final SupabaseStorageService evidenceStorage;
@@ -219,20 +221,27 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
     public ModeratorReportResponse makeDecision(Long reportId, UserPrincipal currentUser, ModeratorDecisionRequest request,
                                                  List<Long> publicEvidenceIds, List<MultipartFile> publicImages) {
         if (request == null || request.getDecision() == null) throw new BadRequestException("Quyết định không được để trống");
-        String reason = request.getReason();
-        if (request.getDecision() == ModeratorDecisionRequest.DecisionType.REJECT
-                && (reason == null || reason.strip().length() < 20 || reason.strip().length() > 2000)) {
-            throw new BadRequestException("Lý do từ chối phải từ 20 đến 2000 ký tự");
+        ModerationReasonCode reasonCode = request.getReasonCode();
+        ModerationReasonCode.ActionGroup expectedGroup = switch (request.getDecision()) {
+            case APPROVE -> ModerationReasonCode.ActionGroup.APPROVE;
+            case REJECT -> ModerationReasonCode.ActionGroup.REJECT;
+            case MERGE -> ModerationReasonCode.ActionGroup.MERGE;
+        };
+        if (reasonCode == null || !reasonCode.supports(expectedGroup)) {
+            throw new BadRequestException("Mã lý do kiểm duyệt bắt buộc và phải khớp với quyết định " + request.getDecision().name());
         }
-        if (reason != null && reason.length() > 2000) throw new BadRequestException("Lý do tối đa 2000 ký tự");
-        reason = StringUtils.hasText(reason) ? reason.strip() : "Phê duyệt báo cáo và toàn bộ bằng chứng";
+        String rawReason = request.getReason();
+        String reason = rawReason != null ? rawReason.strip() : "";
+        if (reason.length() < 20 || reason.length() > 2000) {
+            throw new BadRequestException("Lý do kiểm duyệt bắt buộc từ 20 đến 2000 ký tự cho mọi quyết định APPROVE, REJECT, MERGE");
+        }
         indicatorRepository.lockForReport(reportId);
         Report report = reportRepository.findById(reportId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hồ sơ báo cáo với ID: " + reportId));
 
         ReportStatus previousStatus = report.getStatus();
         if (previousStatus == null || !DECIDABLE_STATUSES.contains(previousStatus)) {
-            if (previousStatus == ReportStatus.APPROVED || previousStatus == ReportStatus.REJECTED) {
+            if (previousStatus == ReportStatus.APPROVED || previousStatus == ReportStatus.REJECTED || previousStatus == ReportStatus.MERGED) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Hồ sơ đã có quyết định xử lý trước đó");
             }
             throw new BadRequestException("Không thể xử lý hồ sơ ở trạng thái hiện tại (" + previousStatus + ")");
@@ -248,11 +257,55 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
         ReportStatus newReportStatus = switch (request.getDecision()) {
             case APPROVE -> ReportStatus.APPROVED;
             case REJECT -> ReportStatus.REJECTED;
+            case MERGE -> ReportStatus.MERGED;
         };
         if (newReportStatus == ReportStatus.APPROVED && report.getIndicator() != null
                 && !whitelistEntryRepository.findVerifiedForCheck(List.of(report.getIndicator().getId()),
                         PartnerVerificationStatus.VERIFIED, now).isEmpty()) {
             throw new BadRequestException("Không thể phê duyệt báo cáo vì đối tượng đang thuộc danh sách tin cậy.");
+        }
+
+        Report mergedIntoReport = null;
+        if (newReportStatus == ReportStatus.MERGED) {
+            if (request.getImpersonatedPartnerId() != null) {
+                throw new BadRequestException("Không hỗ trợ liên kết thương hiệu khi gộp báo cáo trùng lặp");
+            }
+            if (request.getTargetReportId() != null) {
+                if (Objects.equals(request.getTargetReportId(), reportId)) {
+                    throw new BadRequestException("Không thể gộp báo cáo vào chính nó");
+                }
+                Report target = reportRepository.findById(request.getTargetReportId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo gốc với ID: " + request.getTargetReportId()));
+                if (target.getStatus() == ReportStatus.REJECTED
+                        || target.getStatus() == ReportStatus.WITHDRAWN
+                        || target.getStatus() == ReportStatus.MERGED) {
+                    throw new BadRequestException("Báo cáo gốc không hợp lệ để gộp (trạng thái hiện tại: " + target.getStatus() + ")");
+                }
+                if (report.getIndicator() != null && target.getIndicator() != null
+                        && !Objects.equals(report.getIndicator().getId(), target.getIndicator().getId())) {
+                    throw new BadRequestException("Báo cáo gốc phải cùng đối tượng/chỉ số với báo cáo cần gộp");
+                }
+                mergedIntoReport = target;
+            } else {
+                if (report.getIndicator() == null) {
+                    throw new BadRequestException("Không thể gộp báo cáo chưa có đối tượng xác định");
+                }
+                var existingConfirmed = confirmedIndicatorRepository.findByIndicatorId(report.getIndicator().getId())
+                        .filter(entry -> entry.getStatus() == ConfirmedIndicatorStatus.ACTIVE);
+                if (existingConfirmed.isPresent()) {
+                    Report sourceReport = existingConfirmed.get().getSourceReport();
+                    if (sourceReport != null && !Objects.equals(sourceReport.getId(), reportId)) {
+                        mergedIntoReport = sourceReport;
+                    }
+                } else {
+                    mergedIntoReport = reportRepository.findFirstByIndicatorIdAndIdNotAndStatusInOrderByIdAsc(
+                                    report.getIndicator().getId(),
+                                    reportId,
+                                    List.of(ReportStatus.APPROVED, ReportStatus.IN_REVIEW, ReportStatus.PENDING))
+                            .orElseThrow(() -> new BadRequestException(
+                                    "Không tìm thấy báo cáo gốc hoặc chỉ số đang có hiệu lực để gộp trùng lặp"));
+                }
+            }
         }
 
         boolean createsBlacklistEntry = false;
@@ -293,6 +346,9 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
             ReportStatus prevStatus = r.getStatus();
             r.setStatus(newReportStatus);
             r.setUpdatedAt(now);
+            if (newReportStatus == ReportStatus.MERGED) {
+                r.setMergedIntoReport(mergedIntoReport);
+            }
 
             if (matchedCategory != null) {
                 r.setCategory(matchedCategory);
@@ -305,6 +361,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                     .report(r)
                     .moderatorUser(moderatorUser)
                     .action(request.getDecision().name())
+                    .reasonCode(reasonCode.name())
                     .reason(reason)
                     .previousStatus(prevStatus.name())
                     .newStatus(newReportStatus.name())
@@ -313,17 +370,21 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
             moderationActionRepository.save(action);
 
             // Save AuditLog
+            String auditNewValue = newReportStatus == ReportStatus.MERGED && mergedIntoReport != null
+                    ? newReportStatus.name() + " -> #" + mergedIntoReport.getId()
+                    : newReportStatus.name();
             AuditLog auditLog = AuditLog.builder()
                     .actorUser(moderatorUser)
                     .action("MODERATION_" + request.getDecision().name())
                     .entityType("REPORT")
                     .entityId(r.getId())
                     .previousValue(prevStatus.name())
-                    .newValue(newReportStatus.name())
+                    .newValue(auditNewValue)
+                    .reasonCode(reasonCode.name())
                     .reason(reason)
                     .createdAt(now)
                     .build();
-            auditLogRepository.save(auditLog);
+            auditLogRepository.append(auditLog);
 
             // Reporter rewards and notifications
             if (r.getReporterUser() != null) {
@@ -364,6 +425,18 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                             .createdAt(now)
                             .build();
                     notificationRepository.save(notification);
+                } else if (request.getDecision() == ModeratorDecisionRequest.DecisionType.MERGE) {
+                    String mergeRef = mergedIntoReport != null ? " vào hồ sơ #" + mergedIntoReport.getId() : "";
+                    Notification notification = Notification.builder()
+                            .user(reporter)
+                            .type(NotificationType.REPORT)
+                            .title("Báo cáo đã được gộp trùng lặp")
+                            .message("Báo cáo của bạn về " + targetVal + " đã được gộp" + mergeRef + ". Lý do: " + reason)
+                            .referenceId(r.getId())
+                            .isRead(false)
+                            .createdAt(now)
+                            .build();
+                    notificationRepository.save(notification);
                 } else {
                     // Send rejection notification
                     Notification notification = Notification.builder()
@@ -392,6 +465,9 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                     .publicReason(PUBLIC_APPROVAL_REASON)
                     .build();
             confirmedIndicatorRepository.save(newConfirmed);
+            if (blacklistLookupCacheService != null && report.getIndicator() != null) {
+                blacklistLookupCacheService.evict(report.getIndicator().getId());
+            }
         }
 
         if (newReportStatus == ReportStatus.APPROVED && request.getImpersonatedPartnerId() != null) {
@@ -416,7 +492,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                 }
             });
             evidenceToPublish.setPublicImageObjectKey(objectKey);
-            auditLogRepository.save(AuditLog.builder()
+            auditLogRepository.append(AuditLog.builder()
                     .actorUser(moderatorUser).entityType("REPORT_EVIDENCE").entityId(evidenceToPublish.getId())
                     .action("PUBLISH_REPORT_IMAGE").newValue("PUBLISHED")
                     .reason("Đã xác nhận rà soát thông tin nhạy cảm trong ảnh").createdAt(now).build());
@@ -500,7 +576,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                 moderationActionRepository.save(ModerationAction.builder().report(report).moderatorUser(moderator)
                         .action("IN_REVIEW").previousStatus("PENDING").newStatus("IN_REVIEW")
                         .reason("Báo cáo đang được kiểm duyệt").createdAt(now).build());
-                auditLogRepository.save(AuditLog.builder().actorUser(moderator).entityType("REPORT").entityId(id)
+                auditLogRepository.append(AuditLog.builder().actorUser(moderator).entityType("REPORT").entityId(id)
                         .action("IN_REVIEW").previousValue("PENDING").newValue("IN_REVIEW")
                         .reason("Báo cáo đang được kiểm duyệt").createdAt(now).build());
             }
@@ -715,6 +791,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
         return ModeratorReportResponse.builder()
                 .id(formattedCode)
                 .rawId(report.getId())
+                .mergedIntoReportId(report.getMergedIntoReport() != null ? report.getMergedIntoReport().getId() : null)
                 .confirmedIndicatorId(report.getIndicator() == null ? null
                         : lookups != null ? lookups.confirmationIds().get(report.getIndicator().getId()) : confirmedIndicatorRepository
                         .findByIndicatorId(report.getIndicator().getId()).map(ConfirmedIndicator::getId).orElse(null))
@@ -732,7 +809,9 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                 .reportCount(1)
                 .reportedBy(reportedBy)
                 .reportedAt(reportedAt)
-                .processedAt((report.getStatus() == ReportStatus.APPROVED || report.getStatus() == ReportStatus.REJECTED)
+                .processedAt((report.getStatus() == ReportStatus.APPROVED
+                        || report.getStatus() == ReportStatus.REJECTED
+                        || report.getStatus() == ReportStatus.MERGED)
                         && report.getUpdatedAt() != null
                         ? report.getUpdatedAt().format(DATE_TIME_FORMATTER) : null)
                 .status(uiStatus)
@@ -852,6 +931,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
             case "IN_REVIEW" -> "In Review";
             case "APPROVED", "APPROVED_BLACKLIST", "VERIFIED" -> "Approved";
             case "REJECTED" -> "Rejected";
+            case "MERGED", "MERGED_DUPLICATE" -> "Merged";
             default -> dbStatus;
         };
     }

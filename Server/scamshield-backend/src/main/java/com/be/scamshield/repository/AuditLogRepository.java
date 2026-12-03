@@ -1,14 +1,18 @@
 package com.be.scamshield.repository;
 
 import com.be.scamshield.entity.AuditLog;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.repository.Repository;
 
 import java.util.List;
 
-@Repository
-public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
+public interface AuditLogRepository extends Repository<AuditLog, Long>, AuditLogAppender {
+
+    @EntityGraph(attributePaths = "actorUser")
+    Page<AuditLog> findAll(Specification<AuditLog> specification, Pageable pageable);
 
     List<AuditLog> findByEntityTypeAndEntityIdOrderByCreatedAtDesc(String entityType, Long entityId);
 

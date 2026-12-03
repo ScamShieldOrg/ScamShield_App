@@ -3,6 +3,7 @@ package com.be.scamshield.serviceImpl;
 import com.be.scamshield.external.SupabaseStorageService;
 
 import com.be.scamshield.constant.ConfirmedIndicatorStatus;
+import com.be.scamshield.constant.ModerationReasonCode;
 import com.be.scamshield.constant.IndicatorType;
 
 import com.be.scamshield.constant.ReportEvidenceType;
@@ -46,6 +47,7 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -312,6 +314,7 @@ class ModeratorReportServiceImplTest {
 
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Xác minh bằng chứng đối chiếu với sao kê ngân hàng thành công đầy đủ")
                 .categoryId(1L)
                 .build();
@@ -327,7 +330,7 @@ class ModeratorReportServiceImplTest {
 
         verify(confirmedIndicatorRepository).save(any(ConfirmedIndicator.class));
         verify(moderationActionRepository, times(1)).save(any(ModerationAction.class));
-        verify(auditLogRepository, times(1)).save(any(AuditLog.class));
+        verify(auditLogRepository, times(1)).append(any(AuditLog.class));
         verify(notificationRepository, times(1)).save(any(Notification.class));
         verify(reputationTransactionRepository, times(1)).save(any(ReputationTransaction.class));
         assertThat(testUser.getReputationPoints()).isEqualTo(100); // 50 + 50
@@ -346,6 +349,8 @@ class ModeratorReportServiceImplTest {
         when(userRepository.findByIdForUpdate(testUser.getId())).thenReturn(Optional.of(testUser));
         when(reportRepository.save(any(Report.class))).thenAnswer(invocation -> invocation.getArgument(0));
         var request = ModeratorDecisionRequest.builder().decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.CONFIRMED_IMPERSONATION)
+                .reason("Xác minh đối tượng mạo danh thương hiệu đối tác với đầy đủ căn cứ")
                 .impersonatedPartnerId(10L).publicReason("Reviewed reason").publicEvidenceSummary("Safe summary").build();
 
         service.makeDecision(1891L, moderatorPrincipal, request);
@@ -380,6 +385,7 @@ class ModeratorReportServiceImplTest {
 
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.REJECT)
+                .reasonCode(ModerationReasonCode.INSUFFICIENT_EVIDENCE)
                 .reason("Bằng chứng cung cấp không đủ rõ ràng và thông tin số điện thoại chưa chính xác")
                 .build();
 
@@ -401,6 +407,7 @@ class ModeratorReportServiceImplTest {
 
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Thử lại quyết định kiểm duyệt cho hồ sơ đã hoàn thành")
                 .build();
 
@@ -415,6 +422,7 @@ class ModeratorReportServiceImplTest {
 
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Thử lại quyết định kiểm duyệt cho hồ sơ không tồn tại")
                 .build();
 
@@ -430,6 +438,7 @@ class ModeratorReportServiceImplTest {
 
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Thử lại quyết định kiểm duyệt cho hồ sơ không có trạng thái hợp lệ")
                 .build();
 
@@ -468,6 +477,7 @@ class ModeratorReportServiceImplTest {
 
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Xác minh bằng chứng đối chiếu với sao kê ngân hàng thành công đầy đủ")
                 .build();
 
@@ -485,6 +495,7 @@ class ModeratorReportServiceImplTest {
 
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Thẩm định kiểm duyệt với principal null")
                 .build();
 
@@ -500,6 +511,7 @@ class ModeratorReportServiceImplTest {
 
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Thẩm định kiểm duyệt với principal không có id")
                 .build();
 
@@ -515,6 +527,7 @@ class ModeratorReportServiceImplTest {
 
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Thẩm định kiểm duyệt với tài khoản kiểm duyệt viên không tồn tại trong DB")
                 .build();
 
@@ -529,7 +542,11 @@ class ModeratorReportServiceImplTest {
         doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN))
                 .when(reviewAssignments).requireAssigned(testReport, moderatorPrincipal);
         assertThatThrownBy(() -> service.makeDecision(1891L, moderatorPrincipal,
-                ModeratorDecisionRequest.builder().decision(ModeratorDecisionRequest.DecisionType.APPROVE).build()))
+                ModeratorDecisionRequest.builder()
+                        .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                        .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
+                        .reason("Bằng chứng lừa đảo đã được đối chiếu đầy đủ bởi kiểm duyệt viên")
+                        .build()))
                 .isInstanceOf(ResponseStatusException.class);
         verify(moderationActionRepository, never()).save(any());
     }
@@ -629,7 +646,7 @@ class ModeratorReportServiceImplTest {
         assertThat(action.getValue().getPreviousStatus()).isEqualTo("PENDING");
         assertThat(action.getValue().getNewStatus()).isEqualTo("IN_REVIEW");
         verify(reportRepository, times(1)).save(testReport);
-        verify(auditLogRepository, times(1)).save(any(AuditLog.class));
+        verify(auditLogRepository, times(1)).append(any(AuditLog.class));
     }
 
     @Test
@@ -686,7 +703,10 @@ class ModeratorReportServiceImplTest {
         when(reportEvidenceRepository.findByReportId(1891L)).thenReturn(List.of(testEvidence));
 
         var request = ModeratorDecisionRequest.builder()
-                .decision(ModeratorDecisionRequest.DecisionType.APPROVE).build();
+                .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.MULTIPLE_CORROBORATED_REPORTS)
+                .reason("Báo cáo bổ sung khớp chỉ số đã xác nhận trước đó với bằng chứng hợp lệ")
+                .build();
         service.makeDecision(1891L, moderatorPrincipal, request);
 
         assertThat(testReport.getStatus()).isEqualTo(ReportStatus.APPROVED);
@@ -712,6 +732,7 @@ class ModeratorReportServiceImplTest {
 
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Báo cáo mới từ bão tố cáo sau khi gỡ blacklist")
                 .build();
 
@@ -755,6 +776,7 @@ class ModeratorReportServiceImplTest {
 
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Quản trị viên xác thực căn cứ vi phạm mới xác đáng sau khi gỡ blacklist")
                 .build();
 
@@ -792,5 +814,64 @@ class ModeratorReportServiceImplTest {
         assertThat(response.isCanReview()).isTrue();
         assertThat(response.isAssignedToMe()).isFalse();
         verify(reviewAssignments, never()).requireAssigned(any(), eq(adminPrincipal));
+    }
+
+    @Test
+    void makeDecision_WhenApproveMissingReasonOrReasonCode_ThrowsBadRequestException() {
+        ModeratorDecisionRequest missingReason = ModeratorDecisionRequest.builder()
+                .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
+                .reason("   ")
+                .build();
+        assertThatThrownBy(() -> service.makeDecision(1891L, moderatorPrincipal, missingReason))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("20 đến 2000");
+
+        ModeratorDecisionRequest mismatchedCode = ModeratorDecisionRequest.builder()
+                .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.INSUFFICIENT_EVIDENCE)
+                .reason("Bằng chứng đối soát đã xác minh đầy đủ thông tin lừa đảo hợp lệ")
+                .build();
+        assertThatThrownBy(() -> service.makeDecision(1891L, moderatorPrincipal, mismatchedCode))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Mã lý do");
+    }
+
+    @Test
+    void makeDecision_MergeWithTargetReport_Success() {
+        Report canonicalReport = Report.builder()
+                .id(1820L)
+                .indicator(testIndicator)
+                .status(ReportStatus.APPROVED)
+                .build();
+
+        when(reportRepository.findById(1891L)).thenReturn(Optional.of(testReport));
+        when(reportRepository.findById(1820L)).thenReturn(Optional.of(canonicalReport));
+        when(userRepository.findById(99L)).thenReturn(Optional.of(moderatorUser));
+        when(userRepository.findByIdForUpdate(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(reportEvidenceRepository.findByReportId(1891L)).thenReturn(List.of(testEvidence));
+
+        ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
+                .decision(ModeratorDecisionRequest.DecisionType.MERGE)
+                .reasonCode(ModerationReasonCode.DUPLICATE_ACTIVE_INDICATOR)
+                .reason("Báo cáo trùng số điện thoại và thủ đoạn với báo cáo gốc đã được phê duyệt")
+                .targetReportId(1820L)
+                .build();
+
+        ModeratorReportResponse response = service.makeDecision(1891L, moderatorPrincipal, request);
+
+        assertThat(response.getStatus()).isEqualTo("Merged");
+        assertThat(response.getMergedIntoReportId()).isEqualTo(1820L);
+        assertThat(testReport.getStatus()).isEqualTo(ReportStatus.MERGED);
+        assertThat(testReport.getMergedIntoReport()).isEqualTo(canonicalReport);
+        verify(moderationActionRepository).save(argThat(a -> "MERGE".equals(a.getAction())
+                && ModerationReasonCode.DUPLICATE_ACTIVE_INDICATOR.name().equals(a.getReasonCode())
+                && request.getReason().equals(a.getReason())));
+        verify(auditLogRepository).append(argThat(a -> "MODERATION_MERGE".equals(a.getAction())
+                && ModerationReasonCode.DUPLICATE_ACTIVE_INDICATOR.name().equals(a.getReasonCode())
+                && "MERGED -> #1820".equals(a.getNewValue())));
+        verify(notificationRepository).save(argThat(n -> n.getTitle().contains("gộp trùng lặp")));
+        verify(confirmedIndicatorRepository, never()).save(any());
+        verify(reputationTransactionRepository, never()).save(any());
     }
 }

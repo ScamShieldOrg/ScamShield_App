@@ -100,6 +100,9 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
     @EntityGraph(attributePaths = {"indicator", "category", "reporterUser"})
     List<Report> findByIndicatorIdAndStatus(Long indicatorId, ReportStatus status);
 
+    Optional<Report> findFirstByIndicatorIdAndIdNotAndStatusInOrderByIdAsc(
+            Long indicatorId, Long excludeId, List<ReportStatus> statuses);
+
     List<Report> findByReporterUserIdOrderByCreatedAtDesc(Long reporterUserId);
     long countByReporterUserId(Long reporterUserId);
     long countByReporterUserIdAndCreatedAtAfter(Long reporterUserId, LocalDateTime createdAt);

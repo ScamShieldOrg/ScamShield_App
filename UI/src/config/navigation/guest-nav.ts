@@ -26,4 +26,8 @@ export const GUEST_NAV_ITEMS: NavItem[] = [
     title: "Bảng vinh danh",
     href: "/guest/leaderboard",
   },
+  {
+    title: "Khiếu nại",
+    href: "/guest/dispute",
+  },
 ]
