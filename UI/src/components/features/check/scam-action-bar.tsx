@@ -16,7 +16,10 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
-import type { RiskLevel } from "@/features/check/types/check.types"
+import type {
+  MatchedIndicatorInfo,
+  RiskLevel,
+} from "@/features/check/types/check.types"
 import {
   ExpandableIconButton,
   ExpandableIconLink,
@@ -71,6 +74,8 @@ interface ScamActionBarProps {
   description?: string | null
   /** Drives single-primary CTA weighting (e.g. elevate Report on high-risk scans). */
   riskLevel?: RiskLevel
+  decidedByStage?: string
+  matchedIndicator?: MatchedIndicatorInfo | null
   /** Optional callback for quick loop back to a fresh check. */
   onReset?: () => void
 }
@@ -103,6 +108,8 @@ export function ScamActionBar({
   reportedMessage = null,
   description = null,
   riskLevel,
+  decidedByStage,
+  matchedIndicator,
   onReset,
 }: ScamActionBarProps) {
   const [sharing, setSharing] = useState(false)
@@ -176,12 +183,11 @@ export function ScamActionBar({
   }
 
   const handleDisputeClick = () => {
-    if (mode !== "user") return
     const draft: DisputePrefillDraft = {
       scanId,
       checkId,
-      inputType,
-      indicatorValue: targetIdentifier,
+      inputType: mode === "guest" ? disputeInputType : inputType,
+      indicatorValue: mode === "guest" ? disputeValue : targetIdentifier,
       savedAt: new Date().toISOString(),
     }
     try {
@@ -195,9 +201,21 @@ export function ScamActionBar({
     window.print()
   }
 
-  const reportIsPrimary =
-    mode === "user" &&
-    (riskLevel === "DANGEROUS" || riskLevel === "SUSPICIOUS")
+  const hasRiskWarning = riskLevel === "DANGEROUS" || riskLevel === "SUSPICIOUS"
+  const isBlacklistResult = decidedByStage === "BLACKLIST"
+  const matchedInputType = isBlacklistResult
+    ? (matchedIndicator?.type ?? inputType)
+    : inputType
+  const disputeInputType =
+    matchedInputType === "DOMAIN" ? "URL" : matchedInputType
+  const disputeValue = isBlacklistResult
+    ? (matchedIndicator?.value ?? targetIdentifier)
+    : targetIdentifier
+  const showGuestDispute =
+    (hasRiskWarning || isBlacklistResult) &&
+    Boolean(disputeValue) &&
+    ["PHONE", "URL", "BANK_ACCOUNT"].includes(disputeInputType ?? "")
+  const reportIsPrimary = mode === "user" && hasRiskWarning
 
   return (
     <motion.div
@@ -223,7 +241,9 @@ export function ScamActionBar({
                 <ExpandableIconLink
                   href={`/user/reports/new?scanId=${encodeURIComponent(scanId)}`}
                   onClick={handleReportClick}
-                  icon={<Megaphone aria-hidden="true" size={16} weight="bold" />}
+                  icon={
+                    <Megaphone aria-hidden="true" size={16} weight="bold" />
+                  }
                   label="Gửi báo cáo"
                   variant="outline"
                 />
@@ -280,6 +300,16 @@ export function ScamActionBar({
                 label={sharing ? "Đang chia sẻ..." : "Chia sẻ"}
                 variant="outline"
               />
+
+              {showGuestDispute && (
+                <ExpandableIconLink
+                  href={`/guest/dispute?scanId=${encodeURIComponent(scanId)}`}
+                  onClick={handleDisputeClick}
+                  icon={<Scales aria-hidden="true" size={16} weight="bold" />}
+                  label="Khiếu nại"
+                  variant="outline"
+                />
+              )}
 
               <ExpandableIconLink
                 href="/login"
@@ -340,7 +370,7 @@ export function ScamActionBar({
         )}
       </AnimatePresence>
 
-      {mode === "user" && targetIdentifier && (
+      {(mode === "guest" ? showGuestDispute : Boolean(targetIdentifier)) && (
         <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/35 px-4 py-3 text-xs leading-relaxed text-muted-foreground dark:border-white/10">
           <Info
             aria-hidden="true"
@@ -354,7 +384,9 @@ export function ScamActionBar({
             </strong>{" "}
             Chọn{" "}
             <strong className="font-semibold text-foreground">Khiếu nại</strong>{" "}
-            kèm bằng chứng xác thực để được xem xét gỡ khỏi danh sách cảnh báo.
+            {mode === "guest" && !isBlacklistResult
+              ? "nếu chỉ báo đã được công khai trong danh sách cảnh báo."
+              : "kèm bằng chứng xác thực để được xem xét gỡ khỏi danh sách cảnh báo."}
           </p>
         </div>
       )}

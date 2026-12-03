@@ -3,6 +3,7 @@ package com.be.scamshield.serviceImpl;
 import com.be.scamshield.constant.IndicatorType;
 
 import com.be.scamshield.constant.ConfirmedIndicatorStatus;
+import com.be.scamshield.constant.NotificationType;
 
 import com.be.scamshield.external.SupabaseStorageService;
 
@@ -15,6 +16,7 @@ import com.be.scamshield.entity.*;
 import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.exception.ResourceNotFoundException;
 import com.be.scamshield.repository.*;
+import com.be.scamshield.service.IDisputeEmailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,6 +67,15 @@ class ModeratorDisputeServiceImplTest {
 
     @Mock
     private PartnerProfileRepository partnerProfileRepository;
+
+    @Mock
+    private NotificationRepository notificationRepository;
+
+    @Mock
+    private IDisputeEmailService disputeEmailService;
+
+    @Mock
+    private BlacklistLookupCacheService blacklistLookupCacheService;
 
 
     @InjectMocks
@@ -394,13 +405,31 @@ class ModeratorDisputeServiceImplTest {
         assertThat(response).isNotNull();
         assertThat(response.getStatus()).isEqualTo("Chấp nhận");
         assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.APPROVED);
+        assertThat(sampleDispute.getProgressMessage()).contains("gỡ bỏ khỏi danh sách cảnh báo công khai");
         assertThat(confirmedIndicator.getStatus()).isEqualTo(ConfirmedIndicatorStatus.RETRACTED);
         assertThat(confirmedIndicator.getRetractedAt()).isNotNull();
         assertThat(confirmedIndicator.getRetractionReason()).isEqualTo(request.getReason());
 
         verify(confirmedIndicatorRepository).save(confirmedIndicator);
+        verify(blacklistLookupCacheService).evict(indicator.getId());
         verify(disputeRepository).save(sampleDispute);
         verify(auditLogRepository).save(any(AuditLog.class));
+
+        ArgumentCaptor<Notification> notificationCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notificationCaptor.capture());
+        assertThat(notificationCaptor.getValue().getType()).isEqualTo(NotificationType.DISPUTE);
+        assertThat(notificationCaptor.getValue().getUser()).isEqualTo(submitter);
+        assertThat(notificationCaptor.getValue().getReferenceId()).isEqualTo(41L);
+        assertThat(notificationCaptor.getValue().getTitle()).contains("chấp thuận");
+
+        verify(disputeEmailService).sendDisputeResolution(
+                eq(41L),
+                eq("contact@tungbiz.vn"),
+                eq("lehoangtung_biz"),
+                eq("0383 456 789"),
+                eq(true),
+                eq(request.getReason())
+        );
     }
 
     @Test
@@ -419,6 +448,7 @@ class ModeratorDisputeServiceImplTest {
 
         assertThat(response.getStatus()).isEqualTo("Chấp nhận");
         assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.APPROVED);
+        assertThat(sampleDispute.getProgressMessage()).contains("gỡ bỏ khỏi danh sách cảnh báo công khai");
         assertThat(sampleDispute.getResolutionAction()).isEqualTo("RETRACT");
         assertThat(sampleDispute.getResolutionReason()).isEqualTo(request.getReason());
         assertThat(sampleDispute.getResolvedByUser()).isEqualTo(moderator);
@@ -450,11 +480,58 @@ class ModeratorDisputeServiceImplTest {
         assertThat(response).isNotNull();
         assertThat(response.getStatus()).isEqualTo("Từ chối");
         assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.REJECTED);
+        assertThat(sampleDispute.getProgressMessage()).contains("cảnh báo gốc được giữ nguyên");
         assertThat(confirmedIndicator.getStatus()).isEqualTo(ConfirmedIndicatorStatus.ACTIVE);
 
         verify(confirmedIndicatorRepository, never()).save(any());
+        verify(blacklistLookupCacheService, never()).evict(any());
         verify(disputeRepository).save(sampleDispute);
         verify(auditLogRepository).save(any(AuditLog.class));
+
+        ArgumentCaptor<Notification> notificationCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notificationCaptor.capture());
+        assertThat(notificationCaptor.getValue().getType()).isEqualTo(NotificationType.DISPUTE);
+        assertThat(notificationCaptor.getValue().getTitle()).contains("từ chối");
+        verify(disputeEmailService).sendDisputeResolution(
+                eq(41L),
+                eq("contact@tungbiz.vn"),
+                eq("lehoangtung_biz"),
+                eq("0383 456 789"),
+                eq(false),
+                eq(request.getReason())
+        );
+    }
+
+    @Test
+    @DisplayName("makeDecision sends email to anonymous submitterContact without creating in-app notification")
+    void makeDecision_AnonymousSubmitter_SendsEmailOnly() {
+        sampleDispute.setSubmittedByUser(null);
+        sampleDispute.setSubmitterName("Công ty TNHH ABC");
+        sampleDispute.setSubmitterContact("legal@abc.vn");
+
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(userRepository.findByEmailOrPhoneNumber("moderator@scamshield.vn")).thenReturn(Optional.of(moderator));
+        when(confirmedIndicatorRepository.findLockedById(confirmedIndicator.getId())).thenReturn(Optional.of(confirmedIndicator));
+        when(disputeRepository.save(any(Dispute.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        DisputeVerdictRequest request = DisputeVerdictRequest.builder()
+                .verdict("RETRACT")
+                .reason("Đã xác minh hồ sơ sở hữu tên miền và thông tin doanh nghiệp hợp lệ.")
+                .build();
+
+        ModeratorDisputeResponse response = service.makeDecision("41", request, "moderator@scamshield.vn");
+
+        assertThat(response.isPublicDispute()).isTrue();
+        verify(notificationRepository, never()).save(any());
+        verify(blacklistLookupCacheService).evict(indicator.getId());
+        verify(disputeEmailService).sendDisputeResolution(
+                eq(41L),
+                eq("legal@abc.vn"),
+                eq("Công ty TNHH ABC"),
+                eq("0383 456 789"),
+                eq(true),
+                eq(request.getReason())
+        );
     }
 
     @Test
@@ -586,6 +663,7 @@ class ModeratorDisputeServiceImplTest {
         assertThat(response).isNotNull();
         assertThat(response.getStatus()).isEqualTo("Chấp nhận");
         assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.APPROVED);
+        assertThat(sampleDispute.getProgressMessage()).contains("gỡ bỏ khỏi danh sách cảnh báo công khai");
         assertThat(confirmedIndicator.getStatus()).isEqualTo(ConfirmedIndicatorStatus.RETRACTED);
     }
 
@@ -606,6 +684,7 @@ class ModeratorDisputeServiceImplTest {
         assertThat(response).isNotNull();
         assertThat(response.getStatus()).isEqualTo("Từ chối");
         assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.REJECTED);
+        assertThat(sampleDispute.getProgressMessage()).contains("cảnh báo gốc được giữ nguyên");
         assertThat(confirmedIndicator.getStatus()).isEqualTo(ConfirmedIndicatorStatus.ACTIVE);
     }
 

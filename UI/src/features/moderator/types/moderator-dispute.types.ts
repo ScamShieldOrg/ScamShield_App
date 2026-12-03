@@ -17,16 +17,18 @@ export interface DisputeEvidence {
   type: "pdf" | "image" | "video" | string
   url?: string
   downloadUrl?: string
+  description?: string | null
 }
 
 export interface ModeratorDisputeItem {
   confirmedIndicatorId?: number
+  publicDispute?: boolean
   partnerDispute?: boolean
   partnerName?: string | null
   resolutionAction?: "RETRACT" | "UPHOLD" | "CORRECT_PARTNER" | null
   id: string
   rawId?: number
-  originalReportId: string
+  originalReportId: string | null
   targetIdentifier: string
   targetType?: string
   category: string

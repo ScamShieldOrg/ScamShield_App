@@ -14,6 +14,8 @@ interface DisputeEvidenceSectionProps {
   indicatorType: DisputeIndicatorType
   indicatorLabel: string
   files: File[]
+  evidenceDescriptions?: string[]
+  onEvidenceDescriptionChange?: (index: number, description: string) => void
   maxFiles: number
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void
   onRemoveFile: (index: number) => void
@@ -24,6 +26,8 @@ export function DisputeEvidenceSection({
   indicatorType,
   indicatorLabel,
   files,
+  evidenceDescriptions,
+  onEvidenceDescriptionChange,
   maxFiles,
   onFileChange,
   onRemoveFile,
@@ -69,8 +73,8 @@ export function DisputeEvidenceSection({
           vui lòng <strong>chủ động che mờ (mask/redact)</strong> các trường dữ
           liệu định danh cá nhân nhạy cảm trước khi tải lên (gồm:{" "}
           <em>
-            Số CCCD/CMND – chỉ để lộ 3–4 số cuối, ngày tháng năm sinh cụ thể, ảnh
-            chân dung, địa chỉ nhà chi tiết
+            Số CCCD/CMND – chỉ để lộ 3–4 số cuối, ngày tháng năm sinh cụ thể,
+            ảnh chân dung, địa chỉ nhà chi tiết
           </em>
           ).
         </p>
@@ -125,8 +129,8 @@ export function DisputeEvidenceSection({
             <p>
               • <strong>Sở hữu tên miền hợp pháp</strong>: Giấy chứng nhận quyền
               sử dụng tên miền từ VNNIC (đối với tên miền <code>.vn</code>) hoặc
-              Registrar quốc tế (kèm hóa đơn gia hạn, đã che mờ thông tin cá nhân
-              của người đại diện).
+              Registrar quốc tế (kèm hóa đơn gia hạn, đã che mờ thông tin cá
+              nhân của người đại diện).
             </p>
             <p>
               •{" "}
@@ -201,39 +205,56 @@ export function DisputeEvidenceSection({
               return (
                 <div
                   key={`${file.name}-${idx}`}
-                  className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/50 p-3 dark:border-slate-800 dark:bg-slate-800/60"
+                  className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/50 p-3 dark:border-slate-800 dark:bg-slate-800/60"
                 >
-                  <div className="flex items-center gap-2.5 overflow-hidden">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-white text-slate-600 dark:bg-slate-700 dark:text-slate-200">
-                      {isPdf ? (
-                        <FilePdf
-                          weight="fill"
-                          className="text-lg text-red-500"
-                        />
-                      ) : (
-                        <FileImage
-                          weight="fill"
-                          className="text-lg text-blue-500"
-                        />
-                      )}
-                    </div>
-                    <div className="overflow-hidden">
-                      <div className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                        {file.name}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5 overflow-hidden">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-white text-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                        {isPdf ? (
+                          <FilePdf
+                            weight="fill"
+                            className="text-lg text-red-500"
+                          />
+                        ) : (
+                          <FileImage
+                            weight="fill"
+                            className="text-lg text-blue-500"
+                          />
+                        )}
                       </div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                        {formatFileSize(file.size)}
+                      <div className="overflow-hidden">
+                        <div className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                          {file.name}
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {formatFileSize(file.size)}
+                        </div>
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveFile(idx)}
+                      className="rounded-md p-1.5 text-slate-400 transition-colors hover:text-red-500"
+                      title="Xóa tệp này"
+                    >
+                      <Trash weight="bold" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveFile(idx)}
-                    className="rounded-md p-1.5 text-slate-400 transition-colors hover:text-red-500"
-                    title="Xóa tệp này"
-                  >
-                    <Trash weight="bold" />
-                  </button>
+                  {onEvidenceDescriptionChange && (
+                    <label className="block space-y-1 text-xs text-muted-foreground">
+                      <span>Mô tả bằng chứng (không bắt buộc)</span>
+                      <input
+                        type="text"
+                        maxLength={255}
+                        value={evidenceDescriptions?.[idx] ?? ""}
+                        onChange={(event) =>
+                          onEvidenceDescriptionChange(idx, event.target.value)
+                        }
+                        placeholder="Ví dụ: Hợp đồng xác nhận số điện thoại chính chủ"
+                        className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-foreground"
+                      />
+                    </label>
+                  )}
                 </div>
               )
             })}

@@ -32,6 +32,7 @@ public class ConfirmedIndicatorController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('MODERATOR', 'ADMINISTRATOR')")
     @Operation(summary = "Xem thông tin chỉ báo đã xác nhận (chỉ đọc)")
     public ResponseEntity<BaseResponse<PartnerIncidentResponse>> detail(@PathVariable Long id) {
         return response(service.detail(id));
