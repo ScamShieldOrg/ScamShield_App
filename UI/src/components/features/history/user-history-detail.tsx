@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { AnimatePresence, MotionConfig } from "motion/react"
-import { ArrowLeft, CalendarBlank, Hash } from "@phosphor-icons/react"
+import { ArrowLeft, CalendarBlank, FileText, Hash } from "@phosphor-icons/react"
 import {
   getScamCheckResult,
   mapBackendDtoToScanResponse,
@@ -126,6 +126,7 @@ export function UserHistoryDetail({
       scanResponse?.deterministic_features?.url_analysis?.detected_urls?.[0] ??
       null)
 
+  const checkedContent = result?.checkedContent?.trim()
   const normalizedInputType = (result?.inputType || "").toUpperCase()
 
   return (
@@ -204,6 +205,26 @@ export function UserHistoryDetail({
 
         {/* Loading State */}
         {isLoading && <HistoryDetailSkeleton />}
+
+        {!isLoading && checkedContent && (
+          <section className="overflow-hidden rounded-2xl border border-border bg-card" aria-labelledby="checked-content-title">
+            <header className="flex items-center gap-3 border-b border-border bg-muted/35 px-4 py-3 sm:px-6">
+              <FileText size={20} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+              <h2 id="checked-content-title" className="font-heading text-xl leading-tight font-bold text-balance text-foreground sm:text-2xl">
+                Nội dung đã tra cứu
+              </h2>
+            </header>
+            <div className="px-4 py-4 sm:px-6 sm:py-5">
+              <div className="max-w-[70ch] space-y-2 text-base leading-relaxed wrap-anywhere text-foreground">
+                {checkedContent
+                  .split(/\r?\n\s*\r?\n|\r?\n(?=\s*(?:[·•*-]\s|https?:\/\/))|(?<=[.!?:])\r?\n/)
+                  .map((line, index) => (
+                    <p key={index}>{line}</p>
+                  ))}
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* Unified Verdict + Evidence + Action Bar */}
         {!isLoading && scanResponse && (

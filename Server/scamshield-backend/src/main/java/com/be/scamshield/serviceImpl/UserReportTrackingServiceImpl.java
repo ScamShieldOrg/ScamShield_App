@@ -40,6 +40,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
     private final ModerationActionRepository moderationActionRepository;
     private final ScamCategorieRepository scamCategorieRepository;
     private final ReputationRankRepository reputationRankRepository;
+    private final ReputationTransactionRepository reputationTransactionRepository;
     private final UserRepository userRepository;
     private final Clock applicationClock;
     private final SupabaseStorageService evidenceStorage;
@@ -153,12 +154,22 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
 
         LocalDateTime now = LocalDateTime.now(applicationClock);
 
+        Map<Long, Integer> rewardsByReport = reportIds.isEmpty() ? Map.of()
+                : reputationTransactionRepository
+                        .findByUserIdAndReferenceTypeAndReasonCodeAndReferenceIdIn(
+                                userId, "REPORT", "REPORT_APPROVED", reportIds)
+                        .stream()
+                        .collect(Collectors.groupingBy(
+                                ReputationTransaction::getReferenceId,
+                                Collectors.summingInt(ReputationTransaction::getPointsDelta)));
+
         List<TrackingReportResponse> responses = pageResult.getContent().stream()
                 .map(report -> mapToTrackingResponse(
                         report,
                         evidenceMap.getOrDefault(report.getId(), Collections.emptyList()),
                         moderationMap.getOrDefault(report.getId(), Collections.emptyList()),
-                        now
+                        now,
+                        rewardsByReport.get(report.getId())
                 ))
                 .toList();
 
@@ -205,7 +216,8 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                     report,
                     evidenceMap.getOrDefault(report.getId(), Collections.emptyList()),
                     moderationMap.getOrDefault(report.getId(), Collections.emptyList()),
-                    now
+                    now,
+                    null
             );
 
             csv.append(escapeCsv(item.getId())).append(',')
@@ -374,7 +386,8 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
             Report report,
             List<ReportEvidence> evidences,
             List<ModerationAction> moderationActions,
-            LocalDateTime now) {
+            LocalDateTime now,
+            Integer rewardPoints) {
 
         String targetType = resolveTargetType(report);
         String targetValue = resolveTargetValue(report);
@@ -407,6 +420,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                 .slaStatus(slaInfo.slaStatus())
                 .evidenceBadge(evidenceBadge)
                 .evidenceCount(evidences.size())
+                .rewardPoints(rewardPoints)
                 .status(report.getStatus() == null ? null : report.getStatus().name())
                 .build();
     }

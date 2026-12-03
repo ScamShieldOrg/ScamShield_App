@@ -57,6 +57,9 @@ class UserReportTrackingServiceImplTest {
     private ReputationRankRepository reputationRankRepository;
 
     @Mock
+    private ReputationTransactionRepository reputationTransactionRepository;
+
+    @Mock
     private UserRepository userRepository;
 
     @Mock
@@ -201,6 +204,13 @@ class UserReportTrackingServiceImplTest {
         when(moderationActionRepository.findByReportIdInOrderByCreatedAtDesc(List.of(8492L)))
                 .thenReturn(List.of());
 
+        when(reputationTransactionRepository.findByUserIdAndReferenceTypeAndReasonCodeAndReferenceIdIn(
+                userId, "REPORT", "REPORT_APPROVED", List.of(8492L)))
+                .thenReturn(List.of(ReputationTransaction.builder()
+                        .referenceId(8492L)
+                        .pointsDelta(50)
+                        .build()));
+
         PaginatedResponse<TrackingReportResponse> response = service.getTrackingReports(
                 userId, null, "ALL", null, null, PageRequest.of(0, 10));
 
@@ -214,6 +224,7 @@ class UserReportTrackingServiceImplTest {
         assertThat(item.getSlaStatus()).isEqualTo("completed");
         assertThat(item.getEvidenceBadge()).isEqualTo("1 ảnh • OCR Pass");
         assertThat(item.getStatus()).isEqualTo("APPROVED");
+        assertThat(item.getRewardPoints()).isEqualTo(50);
     }
 
     @Test

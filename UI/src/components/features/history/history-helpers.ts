@@ -160,9 +160,10 @@ export function getHistoryTargetMeta(
           "border-sky-500/20 bg-sky-500/10 text-sky-800 dark:bg-sky-500/15 dark:text-sky-200",
       }
     case "URL":
+    case "DOMAIN":
       return {
         iconKey: "url",
-        label: "Đường dẫn (URL)",
+        label: normalized === "DOMAIN" ? "Tên miền" : "Đường dẫn (URL)",
         surfaceClass:
           "border-amber-500/20 bg-amber-500/10 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200",
       }
@@ -222,6 +223,7 @@ export function isIdentifierTargetType(targetType?: string | null): boolean {
   return (
     normalized === "PHONE" ||
     normalized === "URL" ||
+    normalized === "DOMAIN" ||
     normalized === "BANK_ACCOUNT" ||
     normalized === "SMS_BANK" ||
     normalized === "TELEGRAM" ||
@@ -254,6 +256,25 @@ export function shouldShowHistorySnippet(
 
   if (!cleanTarget) return true
   return !cleanTarget.toLowerCase().startsWith(cleanSnippet.toLowerCase())
+}
+
+export function getHistorySecondaryText(
+  targetValue: string,
+  snippet: string | null | undefined,
+  targetType: string | null | undefined,
+  targetMeta: HistoryTargetMeta
+): string | null {
+  const text = snippet?.trim()
+  const type = targetType?.toUpperCase()
+  if (text === "[NUMBER]" && targetMeta.iconKey === "phone") return targetMeta.label
+  if (text && /^\[(?:URL|DOMAIN|MESSAGE|TEXT)\]$/i.test(text)) {
+    return getHistoryTargetMeta(text.slice(1, -1)).label
+  }
+  if (text && shouldShowHistorySnippet(targetValue, text)) return text
+  if (type === "URL" || type === "DOMAIN" || type === "MESSAGE" || type === "TEXT") {
+    return targetMeta.label
+  }
+  return null
 }
 
 /**

@@ -31,7 +31,7 @@ import {
   formatHistoryTarget,
   getHistoryTargetMeta,
   isIdentifierTargetType,
-  shouldShowHistorySnippet,
+  getHistorySecondaryText,
   type HistoryTargetMeta,
 } from "./history-helpers"
 
@@ -82,7 +82,14 @@ function TargetCopyButton({
   const [copied, setCopied] = useState(false)
 
   const handleCopy = async () => {
-    const textToCopy = (item.snippet || item.targetValue || "").trim()
+    const textToCopy =
+      targetMeta.iconKey === "phone"
+        ? item.targetValue.trim()
+        : (item.snippet || item.targetValue || "").trim()
+    if (targetMeta.iconKey === "phone" && /^(?:\[NUMBER\]|N\/A)$/i.test(textToCopy)) {
+      toast.info("Bản ghi này không có số điện thoại để sao chép")
+      return
+    }
     if (!textToCopy) return
     try {
       if (navigator.clipboard?.writeText) {
@@ -312,6 +319,7 @@ export function HistoryDataTable({
               {items.map((item) => {
                 const isSelected = selectedIds.includes(item.id)
                 const targetMeta = getHistoryTargetMeta(item.targetType)
+                const secondaryText = getHistorySecondaryText(item.targetValue, item.snippet, item.targetType, targetMeta)
                 return (
                   <li
                     key={item.id}
@@ -349,9 +357,9 @@ export function HistoryDataTable({
                       </div>
                     </div>
 
-                    {shouldShowHistorySnippet(item.targetValue, item.snippet) && (
+                    {secondaryText && (
                       <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
-                        {item.snippet}
+                        {secondaryText}
                       </p>
                     )}
 
@@ -416,6 +424,7 @@ export function HistoryDataTable({
                   {items.map((item) => {
                     const isSelected = selectedIds.includes(item.id)
                     const targetMeta = getHistoryTargetMeta(item.targetType)
+                    const secondaryText = getHistorySecondaryText(item.targetValue, item.snippet, item.targetType, targetMeta)
                     return (
                       <tr
                         key={item.id}
@@ -476,12 +485,9 @@ export function HistoryDataTable({
                               >
                                 {formatHistoryTarget(item.targetValue, item.targetType)}
                               </p>
-                              {shouldShowHistorySnippet(
-                                item.targetValue,
-                                item.snippet
-                              ) && (
+                              {secondaryText && (
                                 <p className="line-clamp-2 max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
-                                  {item.snippet}
+                                  {secondaryText}
                                 </p>
                               )}
                             </div>

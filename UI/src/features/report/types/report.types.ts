@@ -29,6 +29,7 @@ export interface TrackingReportItem {
   slaTime: string
   slaStatus: "completed" | "processing" | "merged" | "withdrawn"
   evidenceBadge: string
+  rewardPoints: number | null
   status: ReportStatus
 }
 

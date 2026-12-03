@@ -153,6 +153,7 @@ export async function getTrackingReports(
           (item.evidenceCount
             ? `${item.evidenceCount} bằng chứng`
             : "Không có"),
+        rewardPoints: item.rewardPoints ?? null,
         status: item.status || "PENDING",
       }))
 
