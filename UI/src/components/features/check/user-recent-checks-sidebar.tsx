@@ -10,6 +10,7 @@ import {
   SidebarSimple,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+import { formatHistoryTarget } from "@/components/features/history/history-helpers"
 import { getScamCheckHistory } from "@/features/history/services/history.service"
 import type {
   HistoryItem,
@@ -240,7 +241,7 @@ export function UserRecentChecksSidebar({
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="line-clamp-1 flex-1 text-xs font-semibold text-foreground">
-                    {displayText}
+                    {formatHistoryTarget(displayText, item.targetType)}
                   </p>
                   <span
                     className={cn(

@@ -28,6 +28,7 @@ import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 import {
   getHistoryRiskMeta,
+  formatHistoryTarget,
   getHistoryTargetMeta,
   isIdentifierTargetType,
   shouldShowHistorySnippet,
@@ -339,7 +340,7 @@ export function HistoryDataTable({
                                 : "leading-relaxed break-words"
                             )}
                           >
-                            {item.targetValue}
+                            {formatHistoryTarget(item.targetValue, item.targetType)}
                           </p>
                           <p className="text-xs text-muted-foreground tabular-nums">
                             {item.timestamp}
@@ -473,7 +474,7 @@ export function HistoryDataTable({
                                     : "leading-relaxed break-words"
                                 )}
                               >
-                                {item.targetValue}
+                                {formatHistoryTarget(item.targetValue, item.targetType)}
                               </p>
                               {shouldShowHistorySnippet(
                                 item.targetValue,

@@ -1,4 +1,9 @@
 import type { HistoryRiskStatus } from "@/features/history/types/history.types"
+import { formatReportPhoneInput } from "@/features/report/utils/report-phone"
+
+export function formatHistoryTarget(value: string, targetType?: string | null): string {
+  return targetType?.toUpperCase() === "PHONE" ? formatReportPhoneInput(value) : value
+}
 
 export type PaginationToken = number | "ellipsis"
 
