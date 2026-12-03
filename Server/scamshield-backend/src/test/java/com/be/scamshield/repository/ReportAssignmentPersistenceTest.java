@@ -13,6 +13,7 @@ import com.be.scamshield.entity.*;
 import com.be.scamshield.external.SupabaseStorageService;
 import com.be.scamshield.service.IConfirmedIndicatorService;
 import com.be.scamshield.security.UserPrincipal;
+import com.be.scamshield.serviceImpl.BlacklistLookupCacheService;
 import com.be.scamshield.serviceImpl.ReportAssignmentService;
 import com.be.scamshield.serviceImpl.ModeratorReportServiceImpl;
 import com.be.scamshield.serviceImpl.ResourceServiceImpl;
@@ -52,6 +53,7 @@ class ReportAssignmentPersistenceTest extends PostgresIntegrationTest {
     @Autowired ResourceServiceImpl resourceService;
     @MockitoBean SupabaseStorageService storage;
     @MockitoBean IConfirmedIndicatorService confirmedIndicators;
+    @MockitoBean BlacklistLookupCacheService blacklistCache;
 
     @Test
     void imageIsDiscoverableOnlyForTheCurrentApprovedReportOfAnActiveBlacklistEntry() throws Exception {
