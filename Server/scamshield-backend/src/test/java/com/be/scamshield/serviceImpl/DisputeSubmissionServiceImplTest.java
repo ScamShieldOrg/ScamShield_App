@@ -37,9 +37,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -84,7 +88,11 @@ class DisputeSubmissionServiceImplTest {
         @Mock
         private Clock clock;
 
-        @Mock private IPartnerIncidentService partnerIncidents;
+        @Mock
+        private IPartnerIncidentService partnerIncidents;
+
+        @Mock
+        private ObjectProvider<StringRedisTemplate> redisProvider;
 
         @InjectMocks
         private DisputeSubmissionServiceImpl service;
@@ -716,13 +724,15 @@ class DisputeSubmissionServiceImplTest {
                                 .isInstanceOf(DisputeConflictException.class)
                                 .hasMessageContaining("Hồ sơ đã nộp; không thể chỉnh sửa hoặc gửi lại như bản nháp");
         }
+
         @Test
         void dashboardContextCannotSubmitForAnotherPartnersIncident() {
                 sampleSubmitRequest.setConfirmedIndicatorId(50L);
                 when(confirmedRepository.findForDispute(any(), any())).thenReturn(List.of(sampleConfirmedIndicator));
-                when(partnerIncidents.detail(10L, 50L)).thenThrow(new ResourceNotFoundException("Không tìm thấy vụ việc"));
+                when(partnerIncidents.detail(10L, 50L))
+                                .thenThrow(new ResourceNotFoundException("Không tìm thấy vụ việc"));
                 assertThatThrownBy(() -> service.submit(10L, sampleSubmitRequest, List.of(validPdfFile)))
-                        .isInstanceOf(ResourceNotFoundException.class);
+                                .isInstanceOf(ResourceNotFoundException.class);
                 verify(disputeRepository, never()).saveAndFlush(any());
                 verifyNoInteractions(storage);
         }
@@ -732,7 +742,7 @@ class DisputeSubmissionServiceImplTest {
                 sampleSubmitRequest.setConfirmedIndicatorId(999L);
                 when(confirmedRepository.findForDispute(any(), any())).thenReturn(List.of(sampleConfirmedIndicator));
                 assertThatThrownBy(() -> service.submit(10L, sampleSubmitRequest, List.of(validPdfFile)))
-                        .isInstanceOf(BadRequestException.class);
+                                .isInstanceOf(BadRequestException.class);
                 verify(disputeRepository, never()).saveAndFlush(any());
                 verifyNoInteractions(partnerIncidents, storage);
         }
@@ -772,7 +782,8 @@ class DisputeSubmissionServiceImplTest {
                 });
 
                 var secondFile = new MockMultipartFile("files", "bo_sung.pdf", "application/pdf", PDF_BYTES);
-                PublicDisputeSubmissionResponse res = service.submitPublic(req, List.of(validPdfFile, secondFile), "127.0.0.1");
+                PublicDisputeSubmissionResponse res = service.submitPublic(req, List.of(validPdfFile, secondFile),
+                                "127.0.0.1");
 
                 assertThat(res.id()).isEqualTo(305L);
                 assertThat(res.disputeCode()).isEqualTo("DSP-305");
@@ -783,9 +794,9 @@ class DisputeSubmissionServiceImplTest {
                 assertThat(res.attachments().get(0).description()).isEqualTo("Hợp đồng thuê bao chính chủ");
                 assertThat(res.attachments().get(1).fileName()).isEqualTo("bo_sung.pdf");
                 assertThat(res.attachments().get(1).description()).isNull();
-                verify(evidenceRepository).save(argThat(evidence ->
-                                "Hợp đồng thuê bao chính chủ".equals(evidence.getDescription())
-                                        && evidence.getDispute().getConfirmedIndicator().getId().equals(50L)));
+                verify(evidenceRepository).save(
+                                argThat(evidence -> "Hợp đồng thuê bao chính chủ".equals(evidence.getDescription())
+                                                && evidence.getDispute().getConfirmedIndicator().getId().equals(50L)));
                 assertThat(savedHolder[0].getSubmittedByUser()).isNull();
                 assertThat(savedHolder[0].getTrackingTokenHash()).isNotBlank().isNotEqualTo(res.trackingToken());
 
@@ -824,6 +835,41 @@ class DisputeSubmissionServiceImplTest {
                 assertThatThrownBy(() -> service.submitPublic(req, List.of(validPdfFile), "127.0.0.1"))
                                 .isInstanceOf(DisputeConflictException.class)
                                 .hasMessageContaining("Email này đã có hồ sơ khiếu nại đang xử lý");
+        }
+
+        @Test
+        @DisplayName("submitPublic: Enforces rate limit via atomic Redis script and rejects over-limit requests")
+        void submitPublic_RateLimitExceeded_UsesAtomicScriptAndThrowsTooManyRequests() {
+                StringRedisTemplate redis = mock(StringRedisTemplate.class);
+                when(redisProvider.getIfAvailable()).thenReturn(redis);
+                when(redis.execute(
+                                eq(DisputeSubmissionServiceImpl.PUBLIC_RATE_LIMIT_SCRIPT),
+                                anyList(),
+                                eq("900"))).thenReturn(6L);
+
+                SubmitPublicDisputeRequest req = new SubmitPublicDisputeRequest();
+                req.setSubmitterName("Nguyễn Văn B");
+                req.setSubmitterContact("owner@abc.vn");
+                req.setIndicatorType(DisputeIndicatorType.PHONE);
+                req.setIndicatorValue("0912348899");
+                req.setLegalRelationship(DisputeLegalRelationship.OWNER);
+                req.setReason("Số điện thoại chính chủ bị báo cáo nhầm, đề nghị gỡ bỏ khỏi blacklist.");
+                req.setAgreeTerms(true);
+
+                assertThatThrownBy(() -> service.submitPublic(req, List.of(validPdfFile), "203.0.113.10"))
+                                .isInstanceOf(ResponseStatusException.class)
+                                .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
+                                                .isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+
+                verify(redis).execute(
+                                eq(DisputeSubmissionServiceImpl.PUBLIC_RATE_LIMIT_SCRIPT),
+                                argThat(keys -> keys.size() == 1
+                                                && keys.getFirst().startsWith("scamshield:public-dispute:rate:")),
+                                eq("900"));
+                assertThat(DisputeSubmissionServiceImpl.PUBLIC_RATE_LIMIT_SCRIPT.getScriptAsString())
+                                .contains("INCR")
+                                .contains("TTL")
+                                .contains("EXPIRE");
         }
 
 }

@@ -145,14 +145,14 @@ function ModeratorDisputesWorkspace({
   const displayedDetail = !selectedId
     ? null
     : selectedDetail &&
-        (selectedDetail.id === selectedId ||
-          (selectedDetail.rawId != null && String(selectedDetail.rawId) === selectedId))
+      (selectedDetail.id === selectedId ||
+        (selectedDetail.rawId != null && String(selectedDetail.rawId) === selectedId))
       ? selectedDetail
       : (items.find(
-          (i) =>
-            i.id === selectedId ||
-            (i.rawId != null && String(i.rawId) === selectedId)
-        ) ?? null)
+        (i) =>
+          i.id === selectedId ||
+          (i.rawId != null && String(i.rawId) === selectedId)
+      ) ?? null)
 
   // Handle verdict submit
   const handleVerdictSubmitted = async (payload: DisputeVerdictPayload) => {
@@ -253,7 +253,7 @@ function ModeratorDisputesWorkspace({
           <div className="flex min-h-64 items-center justify-center p-6 text-sm text-slate-500 dark:text-slate-400">
             Đang tải chi tiết kháng nghị...
           </div>
-        ) : !displayedDetail && detailError ? (
+        ) : detailError ? (
           <div className="m-6 rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
             <p className="font-semibold">Không thể tải chi tiết kháng nghị</p>
             <p className="mt-1 text-xs opacity-90">{detailError}</p>

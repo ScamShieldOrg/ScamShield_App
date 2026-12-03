@@ -32,8 +32,7 @@ public class DisputeEmailServiceImpl implements IDisputeEmailService {
     public DisputeEmailServiceImpl(
             ObjectProvider<JavaMailSender> mailSenderProvider,
             @Value("${app.mail.from-email:}") String fromEmail,
-            @Value("${spring.mail.display-name:ScamShield}") String mailDisplayName
-    ) {
+            @Value("${spring.mail.display-name:ScamShield}") String mailDisplayName) {
         ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "dispute-email-delivery");
             thread.setDaemon(true);
@@ -50,8 +49,7 @@ public class DisputeEmailServiceImpl implements IDisputeEmailService {
             ObjectProvider<JavaMailSender> mailSenderProvider,
             String fromEmail,
             String mailDisplayName,
-            Executor deliveryExecutor
-    ) {
+            Executor deliveryExecutor) {
         this.mailSenderProvider = mailSenderProvider;
         this.fromEmail = fromEmail;
         this.mailDisplayName = mailDisplayName;
@@ -73,14 +71,14 @@ public class DisputeEmailServiceImpl implements IDisputeEmailService {
             String recipientName,
             String indicatorDisplay,
             boolean retracted,
-            String resolutionReason
-    ) {
+            String resolutionReason) {
         if (!isDeliverableEmail(recipientEmail)) {
             log.debug("Bỏ qua gửi email kết quả khiếu nại {}: không có địa chỉ email hợp lệ", disputeId);
             return;
         }
         JavaMailSender mailSender = mailSenderProvider != null ? mailSenderProvider.getIfAvailable() : null;
-        if (mailSender == null || !StringUtils.hasText(fromEmail) || PLACEHOLDER_EMAIL.equalsIgnoreCase(fromEmail.trim())) {
+        if (mailSender == null || !StringUtils.hasText(fromEmail)
+                || PLACEHOLDER_EMAIL.equalsIgnoreCase(fromEmail.trim())) {
             log.debug("Bỏ qua gửi email kết quả khiếu nại {}: dịch vụ email chưa được cấu hình", disputeId);
             return;
         }
@@ -89,7 +87,8 @@ public class DisputeEmailServiceImpl implements IDisputeEmailService {
         String safeIndicator = StringUtils.hasText(indicatorDisplay) ? indicatorDisplay.trim() : ("#DSP-" + disputeId);
         String safeReason = StringUtils.hasText(resolutionReason) ? resolutionReason.trim() : "";
 
-        deliveryExecutor.execute(() -> deliver(mailSender, disputeId, recipientEmail.trim(), safeName, safeIndicator, retracted, safeReason));
+        deliveryExecutor.execute(() -> deliver(mailSender, disputeId, recipientEmail.trim(), safeName, safeIndicator,
+                retracted, safeReason));
     }
 
     private void deliver(
@@ -99,8 +98,7 @@ public class DisputeEmailServiceImpl implements IDisputeEmailService {
             String recipientName,
             String indicatorDisplay,
             boolean retracted,
-            String resolutionReason
-    ) {
+            String resolutionReason) {
         try {
             var message = mailSender.createMimeMessage();
             var helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -114,8 +112,10 @@ public class DisputeEmailServiceImpl implements IDisputeEmailService {
                     ? "CHẤP THUẬN (ĐÃ GỠ KHỎI BLACKLIST)"
                     : "TỪ CHỐI (GIỮ NGUYÊN CẢNH BÁO)";
             String outcomeDescription = retracted
-                    ? "Chỉ số " + indicatorDisplay + " đã được gỡ bỏ khỏi danh sách cảnh báo công khai (Active Blacklist) của ScamShield."
-                    : "Cảnh báo hiện hành đối với chỉ số " + indicatorDisplay + " vẫn được giữ nguyên trên hệ thống ScamShield.";
+                    ? "Chỉ số " + indicatorDisplay
+                            + " đã được gỡ bỏ khỏi danh sách cảnh báo công khai (Active Blacklist) của ScamShield."
+                    : "Cảnh báo hiện hành đối với chỉ số " + indicatorDisplay
+                            + " vẫn được giữ nguyên trên hệ thống ScamShield.";
 
             String plain = "Kính gửi " + recipientName + ",\n\n"
                     + "Hồ sơ khiếu nại #DSP-" + disputeId + " của bạn đã hoàn tất quá trình thẩm định.\n"
@@ -135,10 +135,13 @@ public class DisputeEmailServiceImpl implements IDisputeEmailService {
             String html = "<div style=\"font-family:Arial,sans-serif;line-height:1.6;color:#1e293b;max-width:600px;margin:0 auto;\">"
                     + "<h2 style=\"color:#0f172a;\">Thông báo kết quả thẩm định khiếu nại</h2>"
                     + "<p>Kính gửi <strong>" + escapedName + "</strong>,</p>"
-                    + "<p>Hồ sơ khiếu nại <strong>#DSP-" + disputeId + "</strong> đối với chỉ số <strong>" + escapedIndicator + "</strong> đã hoàn tất quá trình thẩm định.</p>"
-                    + "<p><strong>Kết quả:</strong> <span style=\"color:" + badgeColor + ";font-weight:bold;\">" + outcomeLabel + "</span></p>"
+                    + "<p>Hồ sơ khiếu nại <strong>#DSP-" + disputeId + "</strong> đối với chỉ số <strong>"
+                    + escapedIndicator + "</strong> đã hoàn tất quá trình thẩm định.</p>"
+                    + "<p><strong>Kết quả:</strong> <span style=\"color:" + badgeColor + ";font-weight:bold;\">"
+                    + outcomeLabel + "</span></p>"
                     + "<p>" + HtmlUtils.htmlEscape(outcomeDescription) + "</p>"
-                    + "<div style=\"background:#f8fafc;border-left:4px solid " + badgeColor + ";padding:12px 16px;margin:16px 0;\">"
+                    + "<div style=\"background:#f8fafc;border-left:4px solid " + badgeColor
+                    + ";padding:12px 16px;margin:16px 0;\">"
                     + "<strong>Lý do thẩm định:</strong><br/>" + escapedReason
                     + "</div>"
                     + "<p style=\"color:#64748b;font-size:13px;\">Trân trọng,<br/>Đội ngũ ScamShield</p>"
@@ -147,9 +150,9 @@ public class DisputeEmailServiceImpl implements IDisputeEmailService {
             helper.setSubject(subject);
             helper.setText(plain, html);
             mailSender.send(message);
-            log.info("Đã gửi email thông báo kết quả khiếu nại #DSP-{} tới {}", disputeId, recipientEmail);
+            log.info("Đã gửi email thông báo kết quả khiếu nại #DSP-{} thành công", disputeId);
         } catch (Exception ex) {
-            log.warn("Không thể gửi email kết quả khiếu nại #DSP-{} tới {}: {}", disputeId, recipientEmail, ex.getMessage());
+            log.warn("Không thể gửi email kết quả khiếu nại #DSP-{}: {}", disputeId, ex.getMessage());
         }
     }
 

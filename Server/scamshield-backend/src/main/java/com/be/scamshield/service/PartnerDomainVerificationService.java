@@ -13,4 +13,5 @@ public interface PartnerDomainVerificationService {
     String recover(DomainRecoveryRequest request);
     DomainVerificationResponse evidence(Long profileId);
     void processSafeBrowsing();
+    void requireReviewable(Long profileId);
 }

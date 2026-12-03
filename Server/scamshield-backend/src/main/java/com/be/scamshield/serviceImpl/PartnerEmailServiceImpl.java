@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -28,6 +29,9 @@ public class PartnerEmailServiceImpl implements PartnerEmailService {
 
     @Value("${app.mail.from-email}")
     private String fromEmail;
+
+    @Value("${app.mail.provider:smtp}")
+    private String mailProvider;
 
     @Value("${spring.mail.display-name:ScamShield}")
     private String mailDisplayName;
@@ -73,24 +77,42 @@ public class PartnerEmailServiceImpl implements PartnerEmailService {
     @Override
     public void sendRejection(Long partnerId, String email, String partnerName, String reason) {
         try {
-            String html = getHtmlTemplate("partner-rejection-email.html")
-                    .replace("{{PARTNER_NAME}}", HtmlUtils.htmlEscape(partnerName))
-                    .replace("{{REJECTION_REASON}}", HtmlUtils.htmlEscape(reason)
-                            .replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>"));
-            String plain = "Kính gửi " + partnerName + ",\n\n"
-                    + "Hồ sơ đăng ký đối tác ScamShield của doanh nghiệp chưa được phê duyệt.\n"
-                    + "Lý do từ chối: " + reason + "\n\n"
-                    + "Trân trọng,\nĐội ngũ ScamShield";
-            var message = mailSender.createMimeMessage();
-            var helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setFrom(fromEmail, mailDisplayName);
-            helper.setTo(email);
-            helper.setSubject("Thông báo kết quả đăng ký đối tác ScamShield");
-            helper.setText(plain, html);
-            mailSender.send(message);
+            sendRejectionMessage(email, partnerName, reason, null);
             log.info("Đã gửi thông báo từ chối hồ sơ đối tác {}", partnerId);
         } catch (Exception ex) {
             log.error("Không thể gửi thông báo từ chối hồ sơ đối tác {}", partnerId, ex);
         }
+    }
+
+    @Override
+    public void sendDomainExpiryRejection(Long partnerId, String email, String partnerName, String idempotencyKey) {
+        if (!"resend".equalsIgnoreCase(mailProvider)) {
+            throw new MailSendException("Domain expiry requires MAIL_PROVIDER=resend");
+        }
+        try {
+            sendRejectionMessage(email, partnerName,
+                    "Từ chối đăng kí doanh nghiệp vì xác thực tên miền thất bại!", idempotencyKey);
+        } catch (Exception ex) {
+            throw new MailSendException("Could not send domain expiry rejection for profile " + partnerId, ex);
+        }
+    }
+
+    private void sendRejectionMessage(String email, String partnerName, String reason, String idempotencyKey) throws Exception {
+        String html = getHtmlTemplate("partner-rejection-email.html")
+                .replace("{{PARTNER_NAME}}", HtmlUtils.htmlEscape(partnerName))
+                .replace("{{REJECTION_REASON}}", HtmlUtils.htmlEscape(reason)
+                    .replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>"));
+        String plain = "Kính gửi " + partnerName + ",\n\n"
+                + "Hồ sơ đăng ký đối tác ScamShield của doanh nghiệp chưa được phê duyệt.\n"
+                + "Lý do từ chối: " + reason + "\n\n"
+                + "Trân trọng,\nĐội ngũ ScamShield";
+        var message = mailSender.createMimeMessage();
+        var helper = new MimeMessageHelper(message, true, "UTF-8");
+        helper.setFrom(fromEmail, mailDisplayName);
+        helper.setTo(email);
+        helper.setSubject("Thông báo kết quả đăng ký đối tác ScamShield");
+        helper.setText(plain, html);
+        if (idempotencyKey != null) message.setHeader("Resend-Idempotency-Key", idempotencyKey);
+        mailSender.send(message);
     }
 }

@@ -30,8 +30,8 @@ public class DisputeVerdictRequest {
     private ModerationReasonCode reasonCode;
 
     @NotBlank(message = "Lý do phán quyết không được để trống")
-    @Size(max = 2000, message = "Lý do phán quyết tối đa 2000 ký tự")
-    @Schema(description = "Lý do giải thích đánh giá bằng chứng phản bác và căn cứ ra quyết định (20–2000 ký tự)", example = "Bằng chứng giấy phép kinh doanh và chứng từ thuế hợp lệ, xác minh số tổng đài chính thức.")
+    @Size(min = 20, max = 255, message = "Lý do bắt buộc phải có từ 20 đến 255 ký tự")
+    @Schema(description = "Lý do giải thích đánh giá bằng chứng phản bác và căn cứ ra quyết định (20 đến 255 ký tự)", example = "Bằng chứng giấy phép kinh doanh và chứng từ thuế hợp lệ, xác minh số tổng đài chính thức.")
     private String reason;
 
     @JsonIgnore

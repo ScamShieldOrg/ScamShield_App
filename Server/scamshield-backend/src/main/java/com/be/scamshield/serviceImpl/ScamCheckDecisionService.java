@@ -37,8 +37,7 @@ public class ScamCheckDecisionService {
             IndicatorRepository indicatorRepository,
             ConfirmedIndicatorRepository confirmedIndicators,
             WhitelistEntryRepository whitelistEntries,
-            ScamCheckAiClient aiClient
-    ) {
+            ScamCheckAiClient aiClient) {
         this(indicatorRepository, confirmedIndicators, whitelistEntries, aiClient, null);
     }
 
@@ -48,8 +47,7 @@ public class ScamCheckDecisionService {
             ConfirmedIndicatorRepository confirmedIndicators,
             WhitelistEntryRepository whitelistEntries,
             ScamCheckAiClient aiClient,
-            BlacklistLookupCacheService blacklistCache
-    ) {
+            BlacklistLookupCacheService blacklistCache) {
         this.indicatorRepository = indicatorRepository;
         this.confirmedIndicators = confirmedIndicators;
         this.whitelistEntries = whitelistEntries;
@@ -57,7 +55,8 @@ public class ScamCheckDecisionService {
         this.blacklistCache = blacklistCache;
     }
 
-    public record Decision(CheckVerdict verdict, List<Indicator> knownIndicators) { }
+    public record Decision(CheckVerdict verdict, List<Indicator> knownIndicators) {
+    }
 
     public Decision decide(CheckRequest check, List<ScamCheckInputProcessor.Candidate> candidates) {
         return decide(check, candidates, false);
@@ -88,11 +87,15 @@ public class ScamCheckDecisionService {
                         + (match.getPublicReason() == null ? "" : " " + match.getPublicReason()));
 
                 if ("PHONE".equalsIgnoreCase(check.getInputType())) {
-                    verdict.setSafetyGuidance("Dừng nghe máy hoặc chặn số điện thoại này ngay. Tuyệt đối không chuyển tiền, không làm theo hướng dẫn đe dọa và không cung cấp thông tin cá nhân hay mã OTP.");
-                } else if ("URL".equalsIgnoreCase(check.getInputType()) || "DOMAIN".equalsIgnoreCase(check.getInputType())) {
-                    verdict.setSafetyGuidance("Tuyệt đối không truy cập đường dẫn này, không tải tệp lạ và không nhập thông tin tài khoản hay mật khẩu.");
+                    verdict.setSafetyGuidance(
+                            "Dừng nghe máy hoặc chặn số điện thoại này ngay. Tuyệt đối không chuyển tiền, không làm theo hướng dẫn đe dọa và không cung cấp thông tin cá nhân hay mã OTP.");
+                } else if ("URL".equalsIgnoreCase(check.getInputType())
+                        || "DOMAIN".equalsIgnoreCase(check.getInputType())) {
+                    verdict.setSafetyGuidance(
+                            "Tuyệt đối không truy cập đường dẫn này, không tải tệp lạ và không nhập thông tin tài khoản hay mật khẩu.");
                 } else {
-                    verdict.setSafetyGuidance("Dừng tương tác, không chuyển tiền và không cung cấp mật khẩu hoặc OTP. Xác minh lại qua kênh chính thức của tổ chức liên quan.");
+                    verdict.setSafetyGuidance(
+                            "Dừng tương tác, không chuyển tiền và không cung cấp mật khẩu hoặc OTP. Xác minh lại qua kênh chính thức của tổ chức liên quan.");
                 }
 
                 addReason(verdict, "CONFIRMED_INDICATOR_MATCH");
@@ -100,7 +103,8 @@ public class ScamCheckDecisionService {
                         check.getId(), match.getIndicator().getId(), blacklist.size());
                 return new Decision(verdict, List.copyOf(known.values()));
             }
-            // A trusted identifier inside a message cannot establish that the entire message is legitimate.
+            // A trusted identifier inside a message cannot establish that the entire
+            // message is legitimate.
             if (List.of("PHONE", "URL", "DOMAIN", "BANK_ACCOUNT").contains(check.getInputType())) {
                 var whitelist = whitelistEntries.findVerifiedForCheck(known.keySet(),
                         PartnerVerificationStatus.VERIFIED, check.getCreatedAt());
@@ -111,16 +115,20 @@ public class ScamCheckDecisionService {
                     verdict.setExplanation("Chỉ số khớp với thông tin chính thức đã được xác minh của đối tác.");
 
                     if ("PHONE".equalsIgnoreCase(check.getInputType())) {
-                        verdict.setSafetyGuidance("Số điện thoại thuộc danh bạ đối tác chính thức đã được xác minh. Luôn cảnh giác nếu đầu số gọi đến yêu cầu chia sẻ mật khẩu hay mã OTP.");
-                    } else if ("URL".equalsIgnoreCase(check.getInputType()) || "DOMAIN".equalsIgnoreCase(check.getInputType())) {
-                        verdict.setSafetyGuidance("Đường dẫn website thuộc danh bạ đối tác chính thức đã được xác minh. Luôn kiểm tra chứng chỉ an toàn (HTTPS) khi giao dịch.");
+                        verdict.setSafetyGuidance(
+                                "Số điện thoại thuộc danh bạ đối tác chính thức đã được xác minh. Luôn cảnh giác nếu đầu số gọi đến yêu cầu chia sẻ mật khẩu hay mã OTP.");
+                    } else if ("URL".equalsIgnoreCase(check.getInputType())
+                            || "DOMAIN".equalsIgnoreCase(check.getInputType())) {
+                        verdict.setSafetyGuidance(
+                                "Đường dẫn website thuộc danh bạ đối tác chính thức đã được xác minh. Luôn kiểm tra chứng chỉ an toàn (HTTPS) khi giao dịch.");
                     } else {
-                        verdict.setSafetyGuidance("Kết quả xác minh chỉ áp dụng cho chỉ số này. Không chia sẻ mật khẩu hoặc OTP; kiểm tra kỹ yêu cầu chuyển tiền và nội dung liên quan.");
+                        verdict.setSafetyGuidance(
+                                "Kết quả xác minh chỉ áp dụng cho chỉ số này. Không chia sẻ mật khẩu hoặc OTP; kiểm tra kỹ yêu cầu chuyển tiền và nội dung liên quan.");
                     }
 
                     addReason(verdict, "VERIFIED_INDICATOR_MATCH");
                     log.info("Scam check whitelist match: checkId={}, indicatorId={}, matchCount={}",
-                        check.getId(), whitelist.getFirst().getIndicator().getId(), whitelist.size());
+                            check.getId(), whitelist.getFirst().getIndicator().getId(), whitelist.size());
                     return new Decision(verdict, List.copyOf(known.values()));
                 }
             }
@@ -131,9 +139,11 @@ public class ScamCheckDecisionService {
             verdict.setUnknownReason("NO_DECISIVE_CURATED_MATCH");
             verdict.setExplanation("Chưa có thông tin xác minh cho chỉ số này.");
             if ("PHONE".equalsIgnoreCase(check.getInputType())) {
-                verdict.setSafetyGuidance("Số điện thoại chưa có trong danh bạ xác minh. Khuyến nghị kiểm chứng danh tính người gọi qua kênh chính thức trước khi cung cấp thông tin hoặc chuyển tiền.");
+                verdict.setSafetyGuidance(
+                        "Số điện thoại chưa có trong danh bạ xác minh. Khuyến nghị kiểm chứng danh tính người gọi qua kênh chính thức trước khi cung cấp thông tin hoặc chuyển tiền.");
             } else {
-                verdict.setSafetyGuidance("Xác minh số điện thoại hoặc tài khoản qua kênh chính thức trước khi chuyển tiền hay cung cấp thông tin cá nhân.");
+                verdict.setSafetyGuidance(
+                        "Xác minh số điện thoại hoặc tài khoản qua kênh chính thức trước khi chuyển tiền hay cung cấp thông tin cá nhân.");
             }
             addReason(verdict, "NO_DECISIVE_CURATED_MATCH");
             return new Decision(verdict, List.copyOf(known.values()));
@@ -166,8 +176,9 @@ public class ScamCheckDecisionService {
         var lookup = blacklistCache.lookupActive(known, checkTime);
         List<ConfirmedIndicator> matches = new ArrayList<>(lookup.activeHits());
         if (!lookup.cacheMissIds().isEmpty()) {
-            List<ConfirmedIndicator> dbMatches = confirmedIndicators.findActiveForCheck(lookup.cacheMissIds(), checkTime);
-            blacklistCache.populate(lookup.cacheMissIds(), dbMatches);
+            List<ConfirmedIndicator> dbMatches = confirmedIndicators.findActiveForCheck(lookup.cacheMissIds(),
+                    checkTime);
+            blacklistCache.populate(lookup.cacheMissIds(), dbMatches, lookup.missGenerations());
             matches.addAll(dbMatches);
         }
         matches.sort(Comparator.comparing(ConfirmedIndicator::getId, Comparator.nullsLast(Comparator.naturalOrder())));

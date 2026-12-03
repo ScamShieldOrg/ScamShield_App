@@ -52,6 +52,19 @@ class ResendMailConfigTest {
         server.verify();
     }
 
+    @Test
+    void forwardsStableIdempotencyHeaderForExpiryRetries() throws Exception {
+        var builder = RestClient.builder().baseUrl("https://api.resend.com");
+        var server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://api.resend.com/emails"))
+                .andExpect(header("Idempotency-Key", "partner-domain-expired/123"))
+                .andRespond(withSuccess("{\"id\":\"email-1\"}", MediaType.APPLICATION_JSON));
+        var message = message();
+        message.setHeader("Resend-Idempotency-Key", "partner-domain-expired/123");
+        new ResendMailConfig.ResendMailSender(builder.build()).send(message);
+        server.verify();
+    }
+
     private MimeMessage message() throws Exception {
         var message = new MimeMessage(Session.getInstance(new Properties()));
         var helper = new MimeMessageHelper(message, true, "UTF-8");

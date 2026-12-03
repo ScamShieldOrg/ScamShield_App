@@ -5,7 +5,10 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "partner_domain_verifications", indexes = @Index(name = "idx_domain_session", columnList = "session_hash", unique = true))
+@Table(name = "partner_domain_verifications", indexes = {
+        @Index(name = "idx_domain_session", columnList = "session_hash", unique = true),
+        @Index(name = "idx_domain_expiry", columnList = "verified_at,expires_at")
+})
 @Getter @Setter @NoArgsConstructor
 public class PartnerDomainVerification {
     @Id

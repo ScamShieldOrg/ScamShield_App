@@ -124,6 +124,7 @@ public class AdminPartnerRegistrationServiceImpl implements AdminPartnerRegistra
         if (profile.getVerificationStatus() != PartnerVerificationStatus.PENDING) {
             throw new PartnerReviewConflictException("Hồ sơ đã được xét duyệt; hãy tải lại trạng thái mới nhất");
         }
+        domainVerification.requireReviewable(id);
         if (decision == PartnerVerificationStatus.VERIFIED &&
                 (("PENDING_OCR".equals(profile.getDocumentVerificationStatus())
                         || "RUNNING_OCR".equals(profile.getDocumentVerificationStatus()))

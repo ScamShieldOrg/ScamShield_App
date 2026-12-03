@@ -39,6 +39,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,9 +82,19 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     private static final int PUBLIC_DISPUTE_RATE_LIMIT = 5;
     private static final Duration PUBLIC_DISPUTE_RATE_WINDOW = Duration.ofMinutes(15);
     private static final String PUBLIC_RATE_LIMIT_KEY_PREFIX = "scamshield:public-dispute:rate:";
-    private static final Pattern TRACKING_CODE_PATTERN = Pattern.compile("^(?:DSP-|AP-(?:\\d{4}-)?)?(\\d+)$", Pattern.CASE_INSENSITIVE);
+    static final DefaultRedisScript<Long> PUBLIC_RATE_LIMIT_SCRIPT = new DefaultRedisScript<>(
+            """
+                    local count = redis.call('INCR', KEYS[1])
+                    if count == 1 or redis.call('TTL', KEYS[1]) < 0 then
+                        redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+                    end
+                    return count
+                    """,
+            Long.class);
+    private static final Pattern TRACKING_CODE_PATTERN = Pattern.compile("^(?:DSP-|AP-(?:\\d{4}-)?)?(\\d+)$",
+            Pattern.CASE_INSENSITIVE);
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-    private static final byte[] PNG_SIGNATURE = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
+    private static final byte[] PNG_SIGNATURE = { (byte) 137, 80, 78, 71, 13, 10, 26, 10 };
     private static final List<DisputeStatus> OPEN_STATUSES = List.of(
             DisputeStatus.PENDING, DisputeStatus.IN_REVIEW, DisputeStatus.NEEDS_MORE_INFO);
     private final DisputeRepository disputeRepository;
@@ -119,8 +130,7 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     public PublicDisputeSubmissionResponse submitPublic(
             SubmitPublicDisputeRequest request,
             List<MultipartFile> files,
-            String clientIp
-    ) {
+            String clientIp) {
         validate(request);
         enforcePublicRateLimit(clientIp);
         List<ValidatedFile> validated = validateFiles(files, request.getEvidenceDescriptions());
@@ -176,8 +186,7 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
                 dispute.getDeclarationAcceptedAt(),
                 dispute.getCreatedAt(),
                 attachments.size(),
-                attachments
-        );
+                attachments);
     }
 
     @Override
@@ -215,8 +224,8 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
                 }
                 indicatorValue = confirmed.getIndicator().getDisplayValue() != null
                         && !confirmed.getIndicator().getDisplayValue().isBlank()
-                        ? confirmed.getIndicator().getDisplayValue()
-                        : confirmed.getIndicator().getNormalizedValue();
+                                ? confirmed.getIndicator().getDisplayValue()
+                                : confirmed.getIndicator().getNormalizedValue();
             }
         }
         int evidenceCount = evidenceRepository.findByDisputeIdOrderByCreatedAtAscIdAsc(dispute.getId()).size();
@@ -234,8 +243,7 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
                 dispute.getCreatedAt(),
                 dispute.getUpdatedAt(),
                 dispute.getResolvedAt(),
-                evidenceCount
-        );
+                evidenceCount);
     }
 
     @Override
@@ -255,7 +263,8 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     }
 
     @Override
-    public DisputeFormResponse updateDraft(Long userId, Long draftId, SaveDisputeDraftRequest request, List<MultipartFile> files) {
+    public DisputeFormResponse updateDraft(Long userId, Long draftId, SaveDisputeDraftRequest request,
+            List<MultipartFile> files) {
         validate(request);
         requireUser(userId);
         Dispute draft = requireOwnedDraftForUpdate(userId, draftId);
@@ -290,9 +299,13 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         Map<Long, List<Attachment>> attachments = new HashMap<>();
         if (!drafts.isEmpty()) {
             for (var file : evidenceRepository.findFilesForDisputes(drafts.stream().map(Dispute::getId).toList())) {
-                attachments.computeIfAbsent(file.getDisputeId(), key -> new ArrayList<>()).add(new Attachment(file.getId(),
-                        file.getEvidenceType(), file.getFileName(), downloadUrl(file.getFileUrl(), file.getStorageObjectKey()),
-                        file.getFileSize(), file.getContentType(), file.getDescription(), EvidenceVerificationStatus.fromStoredValue(file.getVerificationStatus()), file.getCreatedAt()));
+                attachments.computeIfAbsent(file.getDisputeId(), key -> new ArrayList<>())
+                        .add(new Attachment(file.getId(),
+                                file.getEvidenceType(), file.getFileName(),
+                                downloadUrl(file.getFileUrl(), file.getStorageObjectKey()),
+                                file.getFileSize(), file.getContentType(), file.getDescription(),
+                                EvidenceVerificationStatus.fromStoredValue(file.getVerificationStatus()),
+                                file.getCreatedAt()));
             }
         }
         return PaginatedResponse.buildPaginatedResponse(drafts.map(draft -> formResponse(draft,
@@ -300,7 +313,8 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     }
 
     @Override
-    public DisputeFormResponse submitDraft(Long userId, Long draftId, SubmitDisputeRequest request, List<MultipartFile> files) {
+    public DisputeFormResponse submitDraft(Long userId, Long draftId, SubmitDisputeRequest request,
+            List<MultipartFile> files) {
         validate(request);
         requireUser(userId);
         Dispute draft = requireOwnedDraftForUpdate(userId, draftId);
@@ -313,7 +327,8 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         requireNoOpenDispute(userId, confirmed.getId());
         LocalDateTime now = now();
         applySubmission(draft, request, confirmed, now);
-        // The submitted list and resolution durations begin when the draft is actually submitted.
+        // The submitted list and resolution durations begin when the draft is actually
+        // submitted.
         draft.setCreatedAt(now);
         persistFiles(draft, evidence, validated, removed, now);
         disputeRepository.flush();
@@ -321,7 +336,8 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     }
 
     private void validateIncidentContext(Long userId, SubmitDisputeRequest request, ConfirmedIndicator confirmed) {
-        if (request.getConfirmedIndicatorId() == null) return;
+        if (request.getConfirmedIndicatorId() == null)
+            return;
         if (!request.getConfirmedIndicatorId().equals(confirmed.getId())) {
             throw new BadRequestException("Vụ việc không khớp chỉ báo cần phản bác");
         }
@@ -330,7 +346,8 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     }
 
     private Dispute newDispute(User owner, LocalDateTime now) {
-        return Dispute.builder().submittedByUser(owner).submitterName(owner.getFullName()).submitterContact(owner.getEmail())
+        return Dispute.builder().submittedByUser(owner).submitterName(owner.getFullName())
+                .submitterContact(owner.getEmail())
                 .status(DisputeStatus.DRAFT).priority(DisputePriority.NORMAL).createdAt(now).updatedAt(now).build();
     }
 
@@ -343,7 +360,8 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         draft.setUpdatedAt(now());
     }
 
-    private void applySubmission(Dispute dispute, SubmitDisputeRequest request, ConfirmedIndicator confirmed, LocalDateTime now) {
+    private void applySubmission(Dispute dispute, SubmitDisputeRequest request, ConfirmedIndicator confirmed,
+            LocalDateTime now) {
         dispute.setConfirmedIndicator(confirmed);
         dispute.setDraftIndicatorType(null);
         dispute.setDraftIndicatorValue(null);
@@ -375,9 +393,11 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         String exactValue = value.trim();
         List<ConfirmedIndicator> exactMatches = matches.stream()
                 .filter(c -> c.getIndicator().getNormalizedValue().equals(exactValue)).toList();
-        if (!exactMatches.isEmpty()) matches = exactMatches;
+        if (!exactMatches.isEmpty())
+            matches = exactMatches;
         if (matches.size() > 1) {
-            throw new BadRequestException("Giá trị chỉ số khớp nhiều bản ghi; vui lòng nhập đúng giá trị cần khiếu nại");
+            throw new BadRequestException(
+                    "Giá trị chỉ số khớp nhiều bản ghi; vui lòng nhập đúng giá trị cần khiếu nại");
         }
         ConfirmedIndicator confirmed = matches.getFirst();
         if (confirmed.getStatus() == ConfirmedIndicatorStatus.RETRACTED) {
@@ -396,18 +416,23 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         candidates.add(input.toLowerCase(Locale.ROOT));
         switch (type) {
             case PHONE -> {
-                if (!input.matches("[+0-9\\s().-]+")) throw new BadRequestException("Số điện thoại khiếu nại không hợp lệ");
+                if (!input.matches("[+0-9\\s().-]+"))
+                    throw new BadRequestException("Số điện thoại khiếu nại không hợp lệ");
                 String phone = input.replaceAll("[\\s().-]", "");
-                if (!phone.matches("\\+?[0-9]{6,15}")) throw new BadRequestException("Số điện thoại phải có từ 6 đến 15 chữ số");
+                if (!phone.matches("\\+?[0-9]{6,15}"))
+                    throw new BadRequestException("Số điện thoại phải có từ 6 đến 15 chữ số");
                 candidates.add(phone);
-                if (phone.startsWith("+84")) candidates.add("0" + phone.substring(3));
-                else if (phone.startsWith("0")) candidates.add("+84" + phone.substring(1));
+                if (phone.startsWith("+84"))
+                    candidates.add("0" + phone.substring(3));
+                else if (phone.startsWith("0"))
+                    candidates.add("+84" + phone.substring(1));
             }
             case URL -> {
                 try {
                     URI uri = URI.create(input.contains("://") ? input : "https://" + input);
                     if (uri.getHost() == null || uri.getUserInfo() != null
-                            || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
+                            || !("http".equalsIgnoreCase(uri.getScheme())
+                                    || "https".equalsIgnoreCase(uri.getScheme()))) {
                         throw new IllegalArgumentException();
                     }
                     String hostAndPath = uri.getHost().toLowerCase(Locale.ROOT)
@@ -417,20 +442,23 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
                     candidates.add(hostAndPath);
                     candidates.add(uri.getScheme().toLowerCase(Locale.ROOT) + "://" + hostAndPath);
                     if ((uri.getRawPath() == null || uri.getRawPath().isEmpty() || "/".equals(uri.getRawPath()))
-                            && uri.getRawQuery() == null && uri.getPort() < 0) candidates.add(uri.getHost().toLowerCase(Locale.ROOT));
+                            && uri.getRawQuery() == null && uri.getPort() < 0)
+                        candidates.add(uri.getHost().toLowerCase(Locale.ROOT));
                 } catch (IllegalArgumentException ex) {
                     throw new BadRequestException("Website khiếu nại phải là tên miền hoặc URL HTTP/HTTPS hợp lệ");
                 }
             }
             case BANK_ACCOUNT -> {
                 String account = input.replaceAll("\\s+", "");
-                if (!account.matches("[A-Za-z0-9_-]{1,64}")) throw new BadRequestException("Số tài khoản khiếu nại không hợp lệ");
+                if (!account.matches("[A-Za-z0-9_-]{1,64}"))
+                    throw new BadRequestException("Số tài khoản khiếu nại không hợp lệ");
                 candidates.add(account);
                 candidates.add(account.toLowerCase(Locale.ROOT));
                 candidates.add(account.toUpperCase(Locale.ROOT));
             }
             case BRANDNAME -> {
-                if (!input.matches("[A-Za-z0-9_.-]{1,100}")) throw new BadRequestException("Brandname khiếu nại không hợp lệ");
+                if (!input.matches("[A-Za-z0-9_.-]{1,100}"))
+                    throw new BadRequestException("Brandname khiếu nại không hợp lệ");
                 candidates.add(input.toUpperCase(Locale.ROOT));
             }
         }
@@ -438,8 +466,10 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     }
 
     private void requireNoOpenDispute(Long userId, Long confirmedId) {
-        // The confirmed-indicator row stays locked until commit, serializing concurrent submissions.
-        if (disputeRepository.existsBySubmittedByUserIdAndConfirmedIndicatorIdAndStatusIn(userId, confirmedId, OPEN_STATUSES)) {
+        // The confirmed-indicator row stays locked until commit, serializing concurrent
+        // submissions.
+        if (disputeRepository.existsBySubmittedByUserIdAndConfirmedIndicatorIdAndStatusIn(userId, confirmedId,
+                OPEN_STATUSES)) {
             throw new DisputeConflictException("Bạn đã có khiếu nại đang xử lý cho chỉ số này");
         }
     }
@@ -453,12 +483,15 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         if (descriptions != null && descriptions.size() != fileCount) {
             throw new BadRequestException("Danh sách mô tả phải khớp số lượng và thứ tự của các tài liệu đính kèm");
         }
-        if (files == null) return List.of();
+        if (files == null)
+            return List.of();
         requireFileCount(files.size(), false);
         List<ValidatedFile> result = new ArrayList<>();
         for (MultipartFile file : files) {
-            if (file == null || file.isEmpty()) throw new BadRequestException("Tài liệu đính kèm không được rỗng");
-            if (file.getSize() > MAX_FILE_SIZE) throw new BadRequestException("Mỗi tài liệu không được vượt quá 5MB");
+            if (file == null || file.isEmpty())
+                throw new BadRequestException("Tài liệu đính kèm không được rỗng");
+            if (file.getSize() > MAX_FILE_SIZE)
+                throw new BadRequestException("Mỗi tài liệu không được vượt quá 5MB");
             String name = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().replace('\\', '/');
             name = name.substring(name.lastIndexOf('/') + 1);
             if (name.isBlank() || name.length() > 255 || name.chars().anyMatch(Character::isISOControl)) {
@@ -470,7 +503,8 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
             } catch (IOException ex) {
                 throw new BadRequestException("Không thể đọc tài liệu; vui lòng gửi lại");
             }
-            if (bytes.length == 0 || bytes.length > MAX_FILE_SIZE) throw new BadRequestException("Tài liệu phải có dung lượng từ 1 byte đến 5MB");
+            if (bytes.length == 0 || bytes.length > MAX_FILE_SIZE)
+                throw new BadRequestException("Tài liệu phải có dung lượng từ 1 byte đến 5MB");
             String contentType = detectType(bytes);
             String extension = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
             boolean extensionMatches = switch (contentType) {
@@ -489,24 +523,31 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     }
 
     private String detectType(byte[] content) {
-        if (content.length >= 5 && new String(content, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-")) return "application/pdf";
-        if (content.length >= PNG_SIGNATURE.length && Arrays.equals(PNG_SIGNATURE, Arrays.copyOf(content, PNG_SIGNATURE.length))) return "image/png";
-        if (content.length >= 3 && content[0] == (byte) 255 && content[1] == (byte) 216 && content[2] == (byte) 255) return "image/jpeg";
+        if (content.length >= 5 && new String(content, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-"))
+            return "application/pdf";
+        if (content.length >= PNG_SIGNATURE.length
+                && Arrays.equals(PNG_SIGNATURE, Arrays.copyOf(content, PNG_SIGNATURE.length)))
+            return "image/png";
+        if (content.length >= 3 && content[0] == (byte) 255 && content[1] == (byte) 216 && content[2] == (byte) 255)
+            return "image/jpeg";
         return "unsupported";
     }
 
     private List<DisputeEvidence> selectRemoved(List<DisputeEvidence> evidence, List<Long> ids) {
-        if (ids == null || ids.isEmpty()) return List.of();
+        if (ids == null || ids.isEmpty())
+            return List.of();
         Set<Long> selected = new LinkedHashSet<>(ids);
         List<DisputeEvidence> removed = evidence.stream().filter(e -> selected.contains(e.getId())).toList();
-        if (removed.size() != selected.size()) throw new BadRequestException("Tệp yêu cầu xóa không thuộc hồ sơ nháp này");
+        if (removed.size() != selected.size())
+            throw new BadRequestException("Tệp yêu cầu xóa không thuộc hồ sơ nháp này");
         return removed;
     }
 
     private void persistFiles(Dispute dispute, List<DisputeEvidence> evidence, List<ValidatedFile> files,
-                              List<DisputeEvidence> removed, LocalDateTime now) {
+            List<DisputeEvidence> removed, LocalDateTime now) {
         List<String> uploadedKeys = new ArrayList<>();
-        List<String> removedKeys = removed.stream().map(DisputeEvidence::getStorageObjectKey).filter(k -> k != null && !k.isBlank()).toList();
+        List<String> removedKeys = removed.stream().map(DisputeEvidence::getStorageObjectKey)
+                .filter(k -> k != null && !k.isBlank()).toList();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
@@ -537,9 +578,12 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     }
 
     private DisputeFormResponse toResponse(Dispute dispute, List<DisputeEvidence> evidence) {
-        List<Attachment> attachments = evidence.stream().map(e -> new Attachment(e.getId(), e.getEvidenceType(), e.getFileName(),
-                downloadUrl(e.getFileUrl(), e.getStorageObjectKey()), e.getFileSize(), e.getContentType(), e.getDescription(),
-                EvidenceVerificationStatus.fromStoredValue(e.getVerificationStatus()), e.getCreatedAt())).toList();
+        List<Attachment> attachments = evidence.stream()
+                .map(e -> new Attachment(e.getId(), e.getEvidenceType(), e.getFileName(),
+                        downloadUrl(e.getFileUrl(), e.getStorageObjectKey()), e.getFileSize(), e.getContentType(),
+                        e.getDescription(),
+                        EvidenceVerificationStatus.fromStoredValue(e.getVerificationStatus()), e.getCreatedAt()))
+                .toList();
         return formResponse(dispute, attachments);
     }
 
@@ -549,7 +593,8 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         if (dispute.getConfirmedIndicator() != null) {
             var indicator = dispute.getConfirmedIndicator().getIndicator();
             IndicatorType indicatorType = indicator.getType();
-            if (indicatorType == null) throw new BadRequestException("Loại đối tượng khiếu nại không được hỗ trợ");
+            if (indicatorType == null)
+                throw new BadRequestException("Loại đối tượng khiếu nại không được hỗ trợ");
             type = switch (indicatorType) {
                 case URL -> DisputeIndicatorType.URL;
                 case PHONE, BANK_ACCOUNT -> DisputeIndicatorType.valueOf(indicatorType.name());
@@ -567,23 +612,30 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     }
 
     private void requireFileCount(int count, boolean submitted) {
-        if (count > MAX_FILES) throw new BadRequestException("Mỗi hồ sơ tối đa 10 tài liệu đính kèm");
-        if (submitted && count == 0) throw new BadRequestException("Cần ít nhất một tài liệu xác minh chính chủ");
+        if (count > MAX_FILES)
+            throw new BadRequestException("Mỗi hồ sơ tối đa 10 tài liệu đính kèm");
+        if (submitted && count == 0)
+            throw new BadRequestException("Cần ít nhất một tài liệu xác minh chính chủ");
     }
 
     private void rejectRemovalOnCreate(List<Long> ids) {
-        if (ids != null && !ids.isEmpty()) throw new BadRequestException("Hồ sơ mới chưa có tài liệu để xóa");
+        if (ids != null && !ids.isEmpty())
+            throw new BadRequestException("Hồ sơ mới chưa có tài liệu để xóa");
     }
 
     private User requireUser(Long userId) {
-        if (userId == null || userId <= 0) throw new UnauthorizedException("Vui lòng đăng nhập để gửi khiếu nại");
-        return userRepository.findById(userId).orElseThrow(() -> new UnauthorizedException("Không tìm thấy tài khoản đang đăng nhập"));
+        if (userId == null || userId <= 0)
+            throw new UnauthorizedException("Vui lòng đăng nhập để gửi khiếu nại");
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new UnauthorizedException("Không tìm thấy tài khoản đang đăng nhập"));
     }
 
     private <T> void validate(T request) {
-        if (request == null) throw new BadRequestException("Thiếu thông tin hồ sơ");
+        if (request == null)
+            throw new BadRequestException("Thiếu thông tin hồ sơ");
         var violations = validator.validate(request);
-        if (!violations.isEmpty()) throw new ConstraintViolationException(violations);
+        if (!violations.isEmpty())
+            throw new ConstraintViolationException(violations);
     }
 
     private String trimToNull(String value) {
@@ -601,10 +653,10 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         }
         String key = PUBLIC_RATE_LIMIT_KEY_PREFIX + sha256Hex(clientIp.trim());
         try {
-            Long count = redis.opsForValue().increment(key);
-            if (count != null && count == 1L) {
-                redis.expire(key, PUBLIC_DISPUTE_RATE_WINDOW);
-            }
+            Long count = redis.execute(
+                    PUBLIC_RATE_LIMIT_SCRIPT,
+                    List.of(key),
+                    String.valueOf(PUBLIC_DISPUTE_RATE_WINDOW.toSeconds()));
             if (count != null && count > PUBLIC_DISPUTE_RATE_LIMIT) {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                         "Bạn đã gửi quá nhiều hồ sơ khiếu nại trong thời gian ngắn. Vui lòng thử lại sau 15 phút.");
