@@ -408,7 +408,7 @@ export function ReportEvidencePreview({
                 <EvidenceThumbnail key={evidence.url} evidence={evidence} />
                 <span className="min-w-0 space-y-1.5">
                   <span className="inline-flex rounded-md border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs font-semibold text-foreground tabular-nums">
-                    Minh chứng #{evidence.rawId ?? evidence.id}
+                    Minh chứng {evidence.rawId ?? evidence.id}
                   </span>
                   <span className="block text-sm font-semibold">{evidence.name}</span>
                 </span>

@@ -723,7 +723,8 @@ export function OwnReportDetailView({
                     </p>
                   </section>
                 )}
-                <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-attachments-title">
+                {!editing && (
+                  <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-attachments-title">
                   <h2 id="report-attachments-title" className={sectionHeadingClass}>
                     <span className={sectionIconClass}><Paperclip size={19} aria-hidden="true" /></span>
                     Tệp minh chứng
@@ -738,7 +739,7 @@ export function OwnReportDetailView({
                   ) : (
                     <ul className="grid gap-2.5 @min-[590px]:grid-cols-2">
                       {report.evidences.map((item, index) => {
-                        const url = safeUrl(item.fileUrl)
+                        const url = safeUrl(item.readUrl)
                         const name = item.fileName || `Minh chứng ${index + 1}`
                         return (
                           <li key={item.id ?? index} className="min-w-0">
@@ -771,6 +772,7 @@ export function OwnReportDetailView({
                       </ul>
                     )}
                   </section>
+                )}
               </div>
               <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-history-title">
                 <h2 id="report-history-title" className={sectionHeadingClass}>
