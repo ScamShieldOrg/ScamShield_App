@@ -245,6 +245,21 @@ class ModeratorDisputeControllerTest {
     }
 
     @Test
+    @DisplayName("Validation fails when reason exceeds 255 characters")
+    void makeDecision_ReasonTooLong_BadRequest() throws Exception {
+        DisputeVerdictRequest request = DisputeVerdictRequest.builder()
+                .verdict("RETRACT")
+                .reason("a".repeat(256))
+                .build();
+
+        mvc.perform(put(BASE_URL + "/AP-2024-0041/decision")
+                        .with(authentication(moderatorAuth))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("Moderator evidence download does not fall back to an unauthenticated redirect")
     void downloadEvidence_AsModerator_Success() throws Exception {
         when(moderatorDisputeService.getEvidenceDownloadUrl("AP-2024-0041", 1L))

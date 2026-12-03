@@ -39,6 +39,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,6 +82,16 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     private static final int PUBLIC_DISPUTE_RATE_LIMIT = 5;
     private static final Duration PUBLIC_DISPUTE_RATE_WINDOW = Duration.ofMinutes(15);
     private static final String PUBLIC_RATE_LIMIT_KEY_PREFIX = "scamshield:public-dispute:rate:";
+    static final DefaultRedisScript<Long> PUBLIC_RATE_LIMIT_SCRIPT = new DefaultRedisScript<>(
+            """
+            local count = redis.call('INCR', KEYS[1])
+            if count == 1 or redis.call('TTL', KEYS[1]) < 0 then
+                redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+            end
+            return count
+            """,
+            Long.class
+    );
     private static final Pattern TRACKING_CODE_PATTERN = Pattern.compile("^(?:DSP-|AP-(?:\\d{4}-)?)?(\\d+)$", Pattern.CASE_INSENSITIVE);
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final byte[] PNG_SIGNATURE = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
@@ -601,10 +612,11 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         }
         String key = PUBLIC_RATE_LIMIT_KEY_PREFIX + sha256Hex(clientIp.trim());
         try {
-            Long count = redis.opsForValue().increment(key);
-            if (count != null && count == 1L) {
-                redis.expire(key, PUBLIC_DISPUTE_RATE_WINDOW);
-            }
+            Long count = redis.execute(
+                    PUBLIC_RATE_LIMIT_SCRIPT,
+                    List.of(key),
+                    String.valueOf(PUBLIC_DISPUTE_RATE_WINDOW.toSeconds())
+            );
             if (count != null && count > PUBLIC_DISPUTE_RATE_LIMIT) {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                         "Bạn đã gửi quá nhiều hồ sơ khiếu nại trong thời gian ngắn. Vui lòng thử lại sau 15 phút.");

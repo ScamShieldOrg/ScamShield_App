@@ -139,8 +139,9 @@ class ScamCheckDecisionServiceTest {
 
         when(indicators.findByTypeAndNormalizedValueInOrderByIdAsc(any(IndicatorType.class), anyCollection()))
                 .thenReturn(List.of(indicator));
+        var expectedGenerations = java.util.Map.of(12L, new BlacklistLookupCacheService.CacheGeneration(0L, "0"));
         when(cache.lookupActive(any(), any()))
-                .thenReturn(new BlacklistLookupCacheService.LookupResult(List.of(), java.util.Set.of(12L)));
+                .thenReturn(new BlacklistLookupCacheService.LookupResult(List.of(), java.util.Set.of(12L), expectedGenerations));
         ConfirmedIndicator dbMatch = ConfirmedIndicator.builder()
                 .id(88L)
                 .indicator(indicator)
@@ -151,7 +152,7 @@ class ScamCheckDecisionServiceTest {
         var decision = cachedService.decide(check("URL"), candidates);
 
         assertThat(decision.verdict().getVerdict()).isEqualTo("SCAM_RISK");
-        verify(cache).populate(java.util.Set.of(12L), List.of(dbMatch));
+        verify(cache).populate(java.util.Set.of(12L), List.of(dbMatch), expectedGenerations);
     }
 
     private CheckRequest check(String inputType) {

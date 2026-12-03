@@ -147,9 +147,9 @@ public class DisputeEmailServiceImpl implements IDisputeEmailService {
             helper.setSubject(subject);
             helper.setText(plain, html);
             mailSender.send(message);
-            log.info("Đã gửi email thông báo kết quả khiếu nại #DSP-{} tới {}", disputeId, recipientEmail);
+            log.info("Đã gửi email thông báo kết quả khiếu nại #DSP-{} thành công", disputeId);
         } catch (Exception ex) {
-            log.warn("Không thể gửi email kết quả khiếu nại #DSP-{} tới {}: {}", disputeId, recipientEmail, ex.getMessage());
+            log.warn("Không thể gửi email kết quả khiếu nại #DSP-{}: {}", disputeId, ex.getMessage());
         }
     }
 

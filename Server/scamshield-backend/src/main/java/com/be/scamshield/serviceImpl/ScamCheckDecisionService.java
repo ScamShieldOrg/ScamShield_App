@@ -167,7 +167,7 @@ public class ScamCheckDecisionService {
         List<ConfirmedIndicator> matches = new ArrayList<>(lookup.activeHits());
         if (!lookup.cacheMissIds().isEmpty()) {
             List<ConfirmedIndicator> dbMatches = confirmedIndicators.findActiveForCheck(lookup.cacheMissIds(), checkTime);
-            blacklistCache.populate(lookup.cacheMissIds(), dbMatches);
+            blacklistCache.populate(lookup.cacheMissIds(), dbMatches, lookup.missGenerations());
             matches.addAll(dbMatches);
         }
         matches.sort(Comparator.comparing(ConfirmedIndicator::getId, Comparator.nullsLast(Comparator.naturalOrder())));

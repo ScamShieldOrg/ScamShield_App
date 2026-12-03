@@ -20,7 +20,7 @@ public class DisputeVerdictRequest {
     private String verdict;
 
     @NotBlank(message = "Lý do phán quyết không được để trống")
-    @Size(min = 20, message = "Lý do bắt buộc phải có ít nhất 20 ký tự")
-    @Schema(description = "Lý do giải thích đánh giá bằng chứng phản bác và căn cứ ra quyết định (tối thiểu 20 ký tự)", example = "Bằng chứng giấy phép kinh doanh và chứng từ thuế hợp lệ, xác minh số tổng đài chính thức.")
+    @Size(min = 20, max = 255, message = "Lý do bắt buộc phải có từ 20 đến 255 ký tự")
+    @Schema(description = "Lý do giải thích đánh giá bằng chứng phản bác và căn cứ ra quyết định (20 đến 255 ký tự)", example = "Bằng chứng giấy phép kinh doanh và chứng từ thuế hợp lệ, xác minh số tổng đài chính thức.")
     private String reason;
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import {
   Phone,
@@ -170,6 +170,7 @@ export function PublicDisputeWorkspace() {
   const [trackingResult, setTrackingResult] =
     useState<PublicDisputeTrackingResponse | null>(null)
   const [trackingError, setTrackingError] = useState<string | null>(null)
+  const trackRequestIdRef = useRef(0)
 
   useEffect(() => {
     const prefill = peekDisputePrefill()
@@ -315,12 +316,15 @@ export function PublicDisputeWorkspace() {
       return
     }
 
+    const requestId = ++trackRequestIdRef.current
     setIsTracking(true)
     setTrackingError(null)
     try {
       const result = await trackPublicDispute(codeToQuery, tokenToQuery)
+      if (trackRequestIdRef.current !== requestId) return
       setTrackingResult(result)
     } catch (err) {
+      if (trackRequestIdRef.current !== requestId) return
       setTrackingResult(null)
       const message =
         err instanceof Error
@@ -328,7 +332,9 @@ export function PublicDisputeWorkspace() {
           : "Không tìm thấy hồ sơ khiếu nại hoặc mã theo dõi không chính xác."
       setTrackingError(message)
     } finally {
-      setIsTracking(false)
+      if (trackRequestIdRef.current === requestId) {
+        setIsTracking(false)
+      }
     }
   }
 
@@ -584,6 +590,7 @@ export function PublicDisputeWorkspace() {
                       <button
                         key={item.type}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setIndicatorType(item.type)}
                         className={cn(
                           "flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-all",
@@ -644,6 +651,7 @@ export function PublicDisputeWorkspace() {
                       <button
                         key={rel.value}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setLegalRelationship(rel.value)}
                         className={cn(
                           "rounded-xl border p-3.5 text-left transition-all",
