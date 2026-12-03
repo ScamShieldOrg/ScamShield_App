@@ -14,6 +14,7 @@ import com.be.scamshield.repository.PartnerProfileRepository;
 import com.be.scamshield.service.IOtpService;
 import com.be.scamshield.service.PartnerDomainVerificationService;
 import com.be.scamshield.util.VietnamPhoneNumbers;
+import com.be.scamshield.util.PartnerDomainDeadline;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -113,6 +114,7 @@ public class PartnerDomainVerificationServiceImpl implements PartnerDomainVerifi
                 csrf.getBytes(StandardCharsets.UTF_8), v.getCsrfToken().getBytes(StandardCharsets.UTF_8)))) {
             throw new AccessDeniedException("Phiên xác thực bảo mật không hợp lệ; vui lòng tải lại trang");
         }
+        if (mutation) PartnerDomainDeadline.requireOpen(v, now());
         return v;
     }
 
@@ -125,7 +127,7 @@ public class PartnerDomainVerificationServiceImpl implements PartnerDomainVerifi
     public DomainVerificationResponse challenge(String session, String csrf) {
         return transactions.execute(tx -> {
             var v = authorized(session, csrf, true);
-            if (v.getVerifiedAt() == null && !v.getExpiresAt().isAfter(now())) resetChallenge(v, v.getDomain());
+            PartnerDomainDeadline.requireOpen(v, now());
             verifications.save(v);
             return response(v, true);
         });
@@ -138,7 +140,7 @@ public class PartnerDomainVerificationServiceImpl implements PartnerDomainVerifi
         CheckIntent intent = transactions.execute(tx -> {
             var v = authorized(session, csrf, true);
             if (v.getVerifiedAt() != null) return null;
-            if (!v.getExpiresAt().isAfter(now())) throw new BadRequestException("Mã DNS đã hết hạn; vui lòng lấy mã mới và cập nhật TXT");
+            if (!v.getExpiresAt().isAfter(now())) throw new PartnerReviewConflictException("Hồ sơ đã hết hạn xác thực tên miền");
             if (v.getLastCheckedAt() != null && v.getLastCheckedAt().plusSeconds(30).isAfter(now())) {
                 throw new OtpRateLimitException("Vui lòng đợi 30 giây trước khi kiểm tra DNS lại");
             }
@@ -154,7 +156,7 @@ public class PartnerDomainVerificationServiceImpl implements PartnerDomainVerifi
                 throw new PartnerReviewConflictException("Yêu cầu DNS đã thay đổi; vui lòng tải lại trang");
             }
             if (v.getVerifiedAt() != null) return response(v, true);
-            if (!v.getExpiresAt().isAfter(now())) throw new BadRequestException("Mã DNS đã hết hạn; vui lòng lấy mã mới");
+            if (!v.getExpiresAt().isAfter(now())) throw new PartnerReviewConflictException("Hồ sơ đã hết hạn xác thực tên miền");
             v.setLastCheckResult(result.name());
             if (result == DomainSafetyClient.DnsResult.MATCHED) {
                 v.setVerifiedAt(now()); v.setReviewDueAt(v.getVerifiedAt().plusHours(48));
@@ -192,6 +194,7 @@ public class PartnerDomainVerificationServiceImpl implements PartnerDomainVerifi
                 throw new PartnerReviewConflictException("Thông tin liên hệ đã thay đổi; vui lòng khôi phục bằng OTP mới");
             }
             var v = verifications.findLocked(current.getId()).orElseGet(() -> newChallenge(current));
+            PartnerDomainDeadline.requireOpen(v, now());
             if (!current.getOfficialDomain().equals(v.getDomain())) resetChallenge(v, current.getOfficialDomain());
             return issueSession(v);
         });
@@ -211,6 +214,12 @@ public class PartnerDomainVerificationServiceImpl implements PartnerDomainVerifi
     @Override
     public DomainVerificationResponse evidence(Long profileId) {
         return verifications.findById(profileId).map(v -> response(v, false)).orElse(null);
+    }
+
+    @Override
+    public void requireReviewable(Long profileId) {
+        // Caller holds the profile lock; keep the same order as DNS and expiry.
+        verifications.findLocked(profileId).ifPresent(v -> PartnerDomainDeadline.requireOpen(v, now()));
     }
 
     private record Work(Long id, String token, String domain, String claim) { }

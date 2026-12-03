@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 @Slf4j
 public class PartnerDocumentStorageService {
     private static final long UPLOAD_URL_SECONDS = 900;
+    private static final Pattern DOCUMENT_DESTINATION = Pattern.compile("documents/([0-9]+)/([0-9]+)(?:\\.[^/]+)?");
 
     private final SupabaseStorageClientFactory clients;
     private final PartnerDocumentRepository documentRepository;
@@ -128,14 +130,20 @@ public class PartnerDocumentStorageService {
         }
     }
 
+    public String promotedObjectKey(String key, Long partnerId, Long documentId) {
+        String extension = StringUtils.getFilenameExtension(key);
+        return "documents/" + partnerId + "/" + documentId
+                + (StringUtils.hasText(extension) ? "." + extension : "");
+    }
+
     public String copyPending(String key, Long partnerId, Long documentId, String etag) {
         requirePendingKey(key);
-        String extension = StringUtils.getFilenameExtension(key);
-        String permanentKey = "documents/" + partnerId + "/" + documentId
-                + (StringUtils.hasText(extension) ? "." + extension : "");
+        String permanentKey = promotedObjectKey(key, partnerId, documentId);
         try (var client = clients.createClient(region, accessKeyId, secretAccessKey, endpoint)) {
             var copy = CopyObjectRequest.builder().copySource(bucket + "/" + key)
-                    .destinationBucket(bucket).destinationKey(permanentKey);
+                    .destinationBucket(bucket).destinationKey(permanentKey)
+                    .overrideConfiguration(config -> config.apiCallTimeout(Duration.ofSeconds(30))
+                            .apiCallAttemptTimeout(Duration.ofSeconds(20)));
             if (StringUtils.hasText(etag)) copy.copySourceIfMatch(etag);
             client.copyObject(copy.build());
             return permanentKey;
@@ -200,26 +208,62 @@ public class PartnerDocumentStorageService {
 
     @Scheduled(fixedDelayString = "${PARTNER_DOCUMENT_CLEANUP_INTERVAL_MS:3600000}")
     public void cleanupExpiredPendingObjects() {
+        cleanupOrphanObjects("pending/");
+    }
+
+    @Scheduled(cron = "${PARTNER_DOCUMENT_ORPHAN_CLEANUP_CRON:0 0 2 * * *}", zone = "Asia/Ho_Chi_Minh")
+    public void cleanupOrphanDocumentObjects() {
+        cleanupOrphanObjects("documents/");
+    }
+
+    private void cleanupOrphanObjects(String prefix) {
         if (!StringUtils.hasText(accessKeyId) || !StringUtils.hasText(secretAccessKey)
                 || !StringUtils.hasText(bucket)) return;
         Instant cutoff = Instant.now().minus(1, ChronoUnit.HOURS);
+        long deleted = 0;
+        long failed = 0;
+        boolean completed = false;
         try (var client = clients.createClient(region, accessKeyId, secretAccessKey, endpoint)) {
             String continuation = null;
             do {
                 var page = client.listObjectsV2(ListObjectsV2Request.builder().bucket(bucket)
-                        .prefix("pending/").continuationToken(continuation).build());
+                        .prefix(prefix).continuationToken(continuation).build());
                 for (var object : page.contents()) {
                     String[] segments = object.key().split("/");
-                    boolean activeDraft = segments.length >= 3 && drafts.find(segments[1]).isPresent();
+                    boolean activeDraft = "pending/".equals(prefix) && segments.length >= 3
+                            && drafts.find(segments[1]).isPresent();
                     if (object.lastModified() != null && object.lastModified().isBefore(cutoff)
-                            && !activeDraft && !documentRepository.existsByStorageObjectKey(object.key())) {
-                        client.deleteObject(builder -> builder.bucket(bucket).key(object.key()));
+                            && !activeDraft && !referencedDocumentObject(object.key())) {
+                        try {
+                            client.deleteObject(builder -> builder.bucket(bucket).key(object.key()));
+                            deleted++;
+                        } catch (Exception ex) {
+                            failed++;
+                            log.warn("Could not delete orphan partner object: key={} category={}", object.key(), ex.getClass().getSimpleName());
+                        }
                     }
                 }
                 continuation = Boolean.TRUE.equals(page.isTruncated()) ? page.nextContinuationToken() : null;
             } while (continuation != null);
+            completed = true;
         } catch (Exception ex) {
-            log.warn("Could not clean up expired business-partner upload objects: {}", ex.getMessage());
+            log.warn("Could not sweep partner objects: prefix={} category={}", prefix, ex.getClass().getSimpleName());
+        } finally {
+            log.info("Partner object cleanup: prefix={} deleted={} failed={} completed={}", prefix, deleted, failed, completed);
+        }
+    }
+
+    private boolean referencedDocumentObject(String key) {
+        if (documentRepository.existsByStorageObjectKey(key)) return true;
+        var destination = DOCUMENT_DESTINATION.matcher(key);
+        if (!destination.matches()) return false;
+        try {
+            // Protect a live MOVING file's destination before its copy is recorded in DB.
+            return documentRepository.existsByIdAndPartnerId(Long.parseLong(destination.group(2)),
+                    Long.parseLong(destination.group(1)));
+        } catch (NumberFormatException ex) {
+            // Unknown oversized IDs are left for manual review rather than deleted.
+            return true;
         }
     }
 

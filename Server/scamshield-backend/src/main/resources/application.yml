@@ -3,6 +3,14 @@ spring:
     default: dev
   application:
     name: scamshield-backend
+  task:
+    scheduling:
+      pool:
+        size: 7
+      thread-name-prefix: sched-
+      shutdown:
+        await-termination: true
+        await-termination-period: 30s
   servlet:
     multipart:
       max-file-size: 25MB
