@@ -15,6 +15,7 @@ import type {
   ModeratorDisputeItem,
   DisputeVerdictPayload,
 } from "@/features/moderator/types/moderator-dispute.types"
+import { getModerationReasonCodeLabel } from "@/features/moderator/constants/moderation-reason-codes"
 import { ConfirmedIndicatorSummary } from "./confirmed-indicator-summary"
 import { DisputeEvidencePreview } from "./dispute-evidence-preview"
 import { DisputeVerdictForm } from "./dispute-verdict-form"
@@ -76,6 +77,9 @@ export function DisputeDetailView({
   const relationshipLabel = item.legalRelationship
     ? LEGAL_RELATIONSHIP_LABELS[item.legalRelationship] || item.legalRelationship
     : null
+  const resolutionReasonCodeLabel = getModerationReasonCodeLabel(
+    item.resolutionReasonCode
+  )
 
   const handleFormSubmit = async (payload: DisputeVerdictPayload) => {
     setIsSubmitting(true)
@@ -322,9 +326,14 @@ export function DisputeDetailView({
               {item.resolutionAction === "CORRECT_PARTNER"
                 ? "Đã sửa liên kết thương hiệu; chỉ báo vẫn còn hiệu lực."
                 : item.resolutionAction === "RETRACT"
-                  ? "Đã rút lại xác nhận chỉ báo."
-                  : "Đã hoàn tất xét duyệt."}
+                  ? "Đã rút lại xác nhận chỉ báo và hủy cache cảnh báo."
+                  : "Đã hoàn tất xét duyệt — giữ nguyên cảnh báo gốc."}
             </p>
+            {resolutionReasonCodeLabel && (
+              <p className="text-xs font-semibold text-muted-foreground">
+                Mã lý do: {resolutionReasonCodeLabel} ({item.resolutionReasonCode})
+              </p>
+            )}
             <p className="text-sm whitespace-pre-wrap">
               {item.resolutionReason}
             </p>

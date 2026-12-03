@@ -89,7 +89,7 @@ public class ModeratorReportController {
 
     @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Kiểm duyệt viên ra quyết định thẩm định ca báo cáo",
-            description = "Chỉ xử lý một báo cáo IN_REVIEW. Đồng bộ trạng thái mọi bằng chứng; REJECT bắt buộc lý do từ 20 đến 2000 ký tự.")
+            description = "Chỉ xử lý một báo cáo IN_REVIEW. Mọi quyết định APPROVE, REJECT, MERGE đều bắt buộc mã lý do (reasonCode) và lý do chi tiết từ 20 đến 2000 ký tự.")
     public ResponseEntity<BaseResponse<ModeratorReportResponse>> submitDecision(
             @Parameter(description = "ID gốc của hồ sơ báo cáo (ví dụ: 1891)")
             @PathVariable Long id,
