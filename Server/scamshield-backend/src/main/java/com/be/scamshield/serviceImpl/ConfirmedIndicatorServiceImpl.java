@@ -85,7 +85,7 @@ public class ConfirmedIndicatorServiceImpl implements IConfirmedIndicatorService
         indicator.setPublicEvidenceSummary(summary.strip());
         indicator.setPartnerReviewedAt(LocalDateTime.now(clock));
         indicator.setPartnerReviewedBy(moderator);
-        audits.save(AuditLog.builder().actorUser(moderator).entityType("CONFIRMED_INDICATOR")
+        audits.append(AuditLog.builder().actorUser(moderator).entityType("CONFIRMED_INDICATOR")
                 .entityId(indicator.getId()).action(firstReview ? "CONFIRM_IMPERSONATED_PARTNER" : reassigned ? "UPDATE_IMPERSONATED_PARTNER" : "UPDATE_PUBLIC_INCIDENT_EVIDENCE")
                 .previousValue(before == null ? null : before.getId().toString())
                 .newValue(partnerId == null ? null : partnerId.toString()).reason(auditReason)
