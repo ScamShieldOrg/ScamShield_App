@@ -15,6 +15,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Pageable;
 import org.springframework.mail.MailSendException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -107,7 +108,7 @@ class PartnerRegistrationExpiryPersistenceTest extends PostgresIntegrationTest {
         assertThat(users.existsByEmail("expiry@example.com")).isFalse();
         assertThat(users.existsByPhoneNumber("0912345678")).isFalse();
         assertThat(profiles.existsActiveDomain("expiry.example.com", List.of(PartnerVerificationStatus.PENDING, PartnerVerificationStatus.VERIFIED))).isFalse();
-        assertThat(audits.findAll()).singleElement().satisfies(a -> {
+        assertThat(audits.findAll((root, query, cb) -> cb.conjunction(), Pageable.unpaged()).getContent()).singleElement().satisfies(a -> {
             assertThat(a.getEntityId()).isEqualTo(id);
             assertThat(a.getActorUser()).isNull();
             assertThat(a.getAction()).isEqualTo("EXPIRE_PARTNER_REGISTRATION");
