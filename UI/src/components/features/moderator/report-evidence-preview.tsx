@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ArrowSquareOut, CaretDown, CaretUp, Eye, FileText, PencilSimple } from "@phosphor-icons/react"
 import type { ModerationDecisionPayload, QueueEvidence } from "@/features/moderator/types/moderator.types"
 import { reportStatusClasses } from "@/features/report/utils/report-status"
+import { EvidenceViewerButton } from "@/components/features/report/evidence-viewer"
 import { safeEvidenceUrl } from "@/features/moderator/report-review"
 import {
   analysisStatusLabels,
@@ -420,16 +421,21 @@ export function ReportEvidencePreview({
               "flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left text-xs break-all text-foreground"
             const canCheckImage = onPublicationDraftChange && evidence.type === "image" && evidence.rawId != null
             const showConfirmedImage = visibleImageId === evidence.rawId
-            const fileDetails = effectiveUrl ? (
-              <a
-                href={effectiveUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+            const fileDetails = editedUrl || (reportId != null && evidence.rawId != null) ? (
+              <EvidenceViewerButton
+                name={evidence.name}
+                getUrl={async () => {
+                  if (editedUrl) return editedUrl
+                  if (reportId == null || evidence.rawId == null) return
+                  const report = await getModeratorReportById(reportId)
+                  const fresh = report.evidences?.find(item => item.rawId === evidence.rawId)
+                  return safeEvidenceUrl(fresh?.url)
+                }}
                 aria-label={`Mở ${editedUrl ? "bản đã chỉnh" : "tệp gốc"}: ${evidence.name}`}
                 className={`${cardClass} cursor-pointer transition-all hover:border-primary/40 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none`}
               >
                 {content}
-              </a>
+              </EvidenceViewerButton>
             ) : (
               <div className={cardClass}>
                 {content}
