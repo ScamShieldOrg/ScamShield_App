@@ -37,6 +37,7 @@ class EvidenceAnalysisPersistenceTest extends PostgresIntegrationTest {
     @MockitoBean IConfirmedIndicatorService confirmedIndicators;
     @MockitoBean EvidenceContentAnalyzer analyzer;
     @MockitoBean ReportAssignmentService assignments;
+    @MockitoBean BlacklistLookupCacheService blacklistCache;
 
     @Test
     void analysisPreparesHashesAndReviewFindsMatchesWithoutPersistingPairs() throws Exception {
