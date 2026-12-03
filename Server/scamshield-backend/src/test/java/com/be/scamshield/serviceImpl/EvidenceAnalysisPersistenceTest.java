@@ -4,6 +4,7 @@ import com.be.scamshield.config.EvidenceAnalysisProperties;
 import com.be.scamshield.constant.*;
 import com.be.scamshield.entity.*;
 import com.be.scamshield.external.SupabaseStorageService;
+import com.be.scamshield.service.IConfirmedIndicatorService;
 import com.be.scamshield.repository.*;
 import com.be.scamshield.security.UserPrincipal;
 import com.be.scamshield.support.PostgresIntegrationTest;
@@ -33,6 +34,7 @@ class EvidenceAnalysisPersistenceTest extends PostgresIntegrationTest {
     @Autowired ModeratorReportServiceImpl moderator;
     @Autowired EntityManager em;
     @MockitoBean SupabaseStorageService storage;
+    @MockitoBean IConfirmedIndicatorService confirmedIndicators;
     @MockitoBean EvidenceContentAnalyzer analyzer;
     @MockitoBean ReportAssignmentService assignments;
 

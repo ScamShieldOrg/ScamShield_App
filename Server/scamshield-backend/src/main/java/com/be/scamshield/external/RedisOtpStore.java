@@ -117,7 +117,7 @@ public class RedisOtpStore implements IOtpStore {
     public boolean markVerified(String target, OtpType type) {
         String k = key(type, target);
         DefaultRedisScript<Long> script = new DefaultRedisScript<>(MARK_VERIFIED_LUA, Long.class);
-        Long result = redisTemplate.execute(script, Collections.singletonList(k), String.valueOf(type == OtpType.PHONE));
+        Long result = redisTemplate.execute(script, Collections.singletonList(k), String.valueOf(type.isPhone()));
         return result != null && result == 1L;
     }
 

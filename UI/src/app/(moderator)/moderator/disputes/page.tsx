@@ -2,7 +2,8 @@
 
 import { ModeratorDashboard } from "@/components/features/moderator/moderator-dashboard"
 
-import { useState, useEffect } from "react"
+import { Suspense, useState, useEffect } from "react"
+import { useSearchParams } from "next/navigation"
 import { toast } from "react-toastify"
 import { CaretLeft, CaretRight } from "@phosphor-icons/react"
 import {
@@ -17,9 +18,23 @@ import {
 import { DisputeQueueItemCard } from "@/components/features/moderator/dispute-queue-item-card"
 import { DisputeDetailView } from "@/components/features/moderator/dispute-detail-view"
 
-export default function ModeratorDisputesPage() {
+function findMatchingDisputeId(
+  items: ModeratorDisputeItem[],
+  requestedId: string
+): string | null {
+  if (!requestedId) return null
+  const normalized = requestedId.trim()
+  const match = items.find(
+    (item) =>
+      item.id === normalized ||
+      (item.rawId != null && String(item.rawId) === normalized)
+  )
+  return match ? match.id : null
+}
+
+function ModeratorDisputesWorkspace({ requestedId }: { requestedId: string }) {
   const [items, setItems] = useState<ModeratorDisputeItem[]>([])
-  const [selectedId, setSelectedId] = useState<string>("")
+  const [selectedId, setSelectedId] = useState<string>(requestedId)
   const [selectedDetail, setSelectedDetail] = useState<ModeratorDisputeItem | null>(null)
   const [pendingCount, setPendingCount] = useState<number>(0)
   const [page, setPage] = useState<number>(0)
@@ -28,7 +43,16 @@ export default function ModeratorDisputesPage() {
   const [hasNext, setHasNext] = useState<boolean>(false)
   const [hasPrevious, setHasPrevious] = useState<boolean>(false)
   const [isLoading, setIsLoading] = useState<boolean>(true)
+  const [settledDetailKey, setSettledDetailKey] = useState<string>("")
+  const [detailErrorState, setDetailErrorState] = useState<{
+    key: string
+    message: string
+  } | null>(null)
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0)
+  const detailKey = selectedId ? `${selectedId}:${refreshTrigger}` : ""
+  const isDetailLoading = Boolean(detailKey) && settledDetailKey !== detailKey
+  const detailError =
+    detailErrorState?.key === detailKey ? detailErrorState.message : ""
 
   // Fetch disputes queue & server pending count with pagination
   useEffect(() => {
@@ -46,7 +70,17 @@ export default function ModeratorDisputesPage() {
           setHasNext(Boolean(data.hasNext))
           setHasPrevious(Boolean(data.hasPrevious))
 
-          setSelectedId(previous => disputeList.some(item => item.id === previous) ? previous : "")
+          setSelectedId((previous) => {
+            if (previous) {
+              const matched = findMatchingDisputeId(disputeList, previous)
+              if (matched) return matched
+              if (requestedId && previous === requestedId) return previous
+            }
+            if (requestedId) {
+              return findMatchingDisputeId(disputeList, requestedId) ?? requestedId
+            }
+            return ""
+          })
         }
       } catch (err: unknown) {
         if (!isCancelled) {
@@ -64,33 +98,55 @@ export default function ModeratorDisputesPage() {
     return () => {
       isCancelled = true
     }
-  }, [page, refreshTrigger])
+  }, [page, refreshTrigger, requestedId])
 
-  // Fetch detailed dispute information whenever selectedId changes
+  // Fetch detailed dispute information whenever selectedId or refreshTrigger changes
   useEffect(() => {
-    if (!selectedId) {
-      setSelectedDetail(null)
-      return
-    }
-
-    const currentItem = items.find((i) => i.id === selectedId) || null
-    setSelectedDetail(currentItem)
+    if (!selectedId) return
 
     let isCancelled = false
+    const currentKey = `${selectedId}:${refreshTrigger}`
     getModeratorDisputeById(selectedId)
       .then((detail) => {
         if (!isCancelled && detail) {
           setSelectedDetail(detail)
+          setDetailErrorState(null)
+          if (detail.id && detail.id !== selectedId) {
+            setSelectedId(detail.id)
+          }
         }
       })
       .catch((err) => {
-        console.warn("Could not fetch fresh dispute detail, using queue item:", err)
+        if (!isCancelled) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Không thể tải chi tiết hồ sơ kháng nghị."
+          setDetailErrorState({ key: currentKey, message: msg })
+        }
+      })
+      .finally(() => {
+        if (!isCancelled) {
+          setSettledDetailKey(currentKey)
+        }
       })
 
     return () => {
       isCancelled = true
     }
-  }, [selectedId, items])
+  }, [selectedId, refreshTrigger])
+
+  const displayedDetail = !selectedId
+    ? null
+    : selectedDetail &&
+        (selectedDetail.id === selectedId ||
+          (selectedDetail.rawId != null && String(selectedDetail.rawId) === selectedId))
+      ? selectedDetail
+      : (items.find(
+          (i) =>
+            i.id === selectedId ||
+            (i.rawId != null && String(i.rawId) === selectedId)
+        ) ?? null)
 
   // Handle verdict submit
   const handleVerdictSubmitted = async (payload: DisputeVerdictPayload) => {
@@ -179,11 +235,45 @@ export default function ModeratorDisputesPage() {
 
       {/* Right Column: Dispute Workspace Detail */}
       <section className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950">
-        {!selectedId ? <ModeratorDashboard /> : <DisputeDetailView
-          item={selectedDetail}
-          onVerdictSubmitted={handleVerdictSubmitted}
-        />}
+        {!selectedId ? (
+          <ModeratorDashboard />
+        ) : !displayedDetail && isDetailLoading ? (
+          <div className="flex min-h-64 items-center justify-center p-6 text-sm text-slate-500 dark:text-slate-400">
+            Đang tải chi tiết kháng nghị...
+          </div>
+        ) : !displayedDetail && detailError ? (
+          <div className="m-6 rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+            <p className="font-semibold">Không thể tải chi tiết kháng nghị</p>
+            <p className="mt-1 text-xs opacity-90">{detailError}</p>
+            <button
+              type="button"
+              onClick={() => setRefreshTrigger((prev) => prev + 1)}
+              className="mt-3 inline-flex items-center rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300"
+            >
+              Thử lại
+            </button>
+          </div>
+        ) : (
+          <DisputeDetailView
+            item={displayedDetail}
+            onVerdictSubmitted={handleVerdictSubmitted}
+          />
+        )}
       </section>
     </div>
+  )
+}
+
+function ModeratorDisputesWithParams() {
+  const searchParams = useSearchParams()
+  const requestedId = searchParams.get("id")?.trim() ?? ""
+  return <ModeratorDisputesWorkspace key={requestedId} requestedId={requestedId} />
+}
+
+export default function ModeratorDisputesPage() {
+  return (
+    <Suspense fallback={<div className="flex-1 bg-slate-50 dark:bg-slate-950" />}>
+      <ModeratorDisputesWithParams />
+    </Suspense>
   )
 }

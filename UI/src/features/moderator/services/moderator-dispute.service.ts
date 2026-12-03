@@ -99,18 +99,18 @@ export async function getModeratorDisputes(
       queryParams.status = params.status
     }
 
-    const res = await authorizeApi.get<BaseApiResponse<DisputeQueueResponseData>>(
-      "/moderator/disputes",
-      { params: queryParams }
-    )
+    const res = await authorizeApi.get<
+      BaseApiResponse<DisputeQueueResponseData>
+    >("/moderator/disputes", { params: queryParams })
 
     if (res.data?.isSuccess && res.data?.data) {
       const responseData = res.data.data
       return {
         items: responseData.items || [],
         pendingCount: responseData.pendingCount ?? 0,
-        totalItems: responseData.totalItems ?? (responseData.items?.length || 0),
-        currentPage: responseData.currentPage ?? (params?.page ?? 0),
+        totalItems:
+          responseData.totalItems ?? (responseData.items?.length || 0),
+        currentPage: responseData.currentPage ?? params?.page ?? 0,
         pageSize: responseData.pageSize ?? 10,
         totalPages: responseData.totalPages ?? 1,
         hasNext: Boolean(responseData.hasNext),
@@ -122,7 +122,10 @@ export async function getModeratorDisputes(
   } catch (error) {
     console.error("Lỗi khi tải danh sách kháng nghị từ backend:", error)
     throw new Error(
-      extractErrorMessage(error, "Không thể tải danh sách kháng nghị từ backend")
+      extractErrorMessage(
+        error,
+        "Không thể tải danh sách kháng nghị từ backend"
+      )
     )
   }
 }
@@ -145,7 +148,9 @@ export async function getModeratorDisputeById(
     throw new Error(res.data?.message || "Không tìm thấy hồ sơ khiếu nại")
   } catch (error) {
     console.error(`Lỗi khi tải chi tiết khiếu nại ${idOrCode}:`, error)
-    throw new Error(extractErrorMessage(error, "Không thể tải chi tiết ca khiếu nại"))
+    throw new Error(
+      extractErrorMessage(error, "Không thể tải chi tiết ca khiếu nại")
+    )
   }
 }
 
@@ -158,7 +163,9 @@ export async function downloadModeratorEvidenceFile(
   }
 
   const apiPath = downloadUrl.slice("/api".length)
-  const response = await authorizeApi.get<Blob>(apiPath, { responseType: "blob" })
+  const response = await authorizeApi.get<Blob>(apiPath, {
+    responseType: "blob",
+  })
   const objectUrl = URL.createObjectURL(response.data)
   const link = document.createElement("a")
   link.href = objectUrl
@@ -196,7 +203,10 @@ export async function submitDisputeVerdict(
 
     throw new Error(res.data?.message || "Phán quyết kháng nghị thất bại")
   } catch (error) {
-    console.error(`Lỗi khi ra phán quyết khiếu nại ${payload.disputeId}:`, error)
+    console.error(
+      `Lỗi khi ra phán quyết khiếu nại ${payload.disputeId}:`,
+      error
+    )
     throw new Error(
       extractErrorMessage(error, "Không thể lưu phán quyết kháng nghị")
     )

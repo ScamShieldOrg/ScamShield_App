@@ -4,21 +4,35 @@ import com.be.scamshield.constant.PartnerVerificationStatus;
 import com.be.scamshield.entity.PartnerProfile;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
-public interface PartnerProfileRepository extends JpaRepository<PartnerProfile, Long> {
+public interface PartnerProfileRepository extends JpaRepository<PartnerProfile, Long>, JpaSpecificationExecutor<PartnerProfile> {
     Optional<PartnerProfile> findByUserId(Long userId);
 
+    List<PartnerProfile> findByUserIdIn(Collection<Long> userIds);
+
+    List<PartnerProfile> findByVerificationStatus(PartnerVerificationStatus status);
+
     boolean existsByTaxCode(String taxCode);
+    @Query("select (count(p) > 0) from PartnerProfile p where lower(trim(p.officialDomain)) = :domain and p.verificationStatus in :statuses")
+    boolean existsActiveDomain(@Param("domain") String domain, @Param("statuses") Collection<PartnerVerificationStatus> statuses);
+
+    // Same transaction-scoped key as whitelist approval, shared across app instances.
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtext(:key))", nativeQuery = true)
+    Integer lockOfficialDomain(@Param("key") String key);
+    @Query("select p from PartnerProfile p join fetch p.user where p.taxCode = :taxCode and p.contactPhone = :phone")
+    Optional<PartnerProfile> findForDomainRecovery(@Param("taxCode") String taxCode, @Param("phone") String phone);
 
     @Query("SELECT p FROM PartnerProfile p JOIN FETCH p.user WHERE p.registrationToken = :registrationToken")
     Optional<PartnerProfile> findByRegistrationToken(@Param("registrationToken") String registrationToken);

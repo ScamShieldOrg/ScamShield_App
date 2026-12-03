@@ -2,10 +2,13 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Bell, CaretRight, House, List, User, Warning } from "@phosphor-icons/react"
+import { House, Bell, List, User, Warning } from "@phosphor-icons/react"
 import { getActiveUserNavItem } from "@/config/navigation/user-nav"
 import { useNotificationStore } from "@/features/notification/store/notification.store"
 import { useAuthStore } from "@/store/auth.store"
+import { ExpandableIconLink } from "@/components/shared/expandable-icon-action"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { cn } from "@/lib/utils"
 
 const DEFAULT_PAGE_TITLE = "Giám Sát & Phòng Vệ Số"
 
@@ -27,56 +30,49 @@ export function UserHeader({ onToggleMobileMenu }: UserHeaderProps) {
   const unreadCount = useNotificationStore((state) => state.unreadCount)
   const user = useAuthStore((state) => state.user)
   const initials = getInitials(user?.email)
+  const { theme: antiScamTheme } = useScamCheckTheme()
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-3 border-b border-black/10 bg-background/90 px-4 font-sans antialiased backdrop-blur-md sm:px-6 dark:border-white/10">
+    <header className="relative z-30 flex h-14 w-full shrink-0 items-center justify-between gap-3 bg-transparent px-4 font-sans antialiased sm:px-5">
       {/* Left: Mobile Menu Toggle & Breadcrumb */}
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="relative z-10 flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onToggleMobileMenu}
-          className="inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-black/10 bg-card text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:hidden dark:border-white/10"
+          className="inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-card text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:hidden dark:border-white/10"
           aria-label="Mở thanh điều hướng"
         >
           <List aria-hidden="true" size={20} weight="bold" />
         </button>
 
-        <nav
-          aria-label="Đường dẫn trang"
-          className="flex min-w-0 items-center gap-1.5 text-xs font-medium"
-        >
+        {/* Breadcrumb path */}
+        <nav aria-label="Đường dẫn trang" className="flex min-w-0 items-center gap-2 text-xs font-semibold">
           <Link
-            href="/user"
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            href="/user/check"
+            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
-            <House aria-hidden="true" size={15} weight="bold" />
-            <span className="hidden sm:inline">Cổng Người Dùng</span>
+            <House size={16} weight="bold" aria-hidden="true" />
+            Trang chủ
           </Link>
-          <CaretRight
-            aria-hidden="true"
-            size={12}
-            weight="bold"
-            className="shrink-0 text-muted-foreground/60"
-          />
-          <span className="truncate font-semibold text-foreground">
+          <span aria-hidden="true" className="text-muted-foreground">/</span>
+          <span aria-current="page" className="truncate font-bold text-foreground">
             {pageTitle}
           </span>
         </nav>
       </div>
 
       {/* Right: Quick Report CTA, Notifications & Profile */}
-      <div className="flex shrink-0 items-center gap-2">
-        <Link
+      <div className="relative z-10 flex shrink-0 items-center gap-2">
+        <ExpandableIconLink
           href="/user/reports/new"
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-rose-500/25 bg-rose-500/10 px-3 text-xs font-semibold text-rose-800 transition-colors duration-120 hover:bg-rose-500/20 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:bg-rose-500/15 dark:text-rose-200 dark:hover:bg-rose-500/25"
-        >
-          <Warning aria-hidden="true" size={15} weight="fill" />
-          <span className="hidden sm:inline">Báo cáo nhanh</span>
-        </Link>
+          icon={<Warning aria-hidden="true" size={16} weight="fill" />}
+          label="Báo cáo nhanh"
+          variant="danger"
+        />
 
         <Link
           href="/user/notifications"
-          className="relative inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="relative inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-transparent text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           aria-label={
             unreadCount > 0
               ? `Thông báo (${unreadCount} chưa đọc)`
@@ -93,7 +89,10 @@ export function UserHeader({ onToggleMobileMenu }: UserHeaderProps) {
 
         <Link
           href="/user/profile"
-          className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-black/10 bg-primary font-heading text-xs font-bold text-primary-foreground shadow-2xs transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/12"
+          className={cn(
+            "inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-black/10 font-heading text-xs font-bold shadow-2xs transition-[opacity,background-color,color] duration-150 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/12",
+            antiScamTheme.avatarBg
+          )}
           aria-label="Hồ sơ người dùng"
           title={user?.email || "Hồ sơ người dùng"}
         >

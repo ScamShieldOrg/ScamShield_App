@@ -39,6 +39,7 @@ import com.be.scamshield.repository.UserRepository;
 import com.be.scamshield.repository.WhitelistEntryRepository;
 import com.be.scamshield.security.UserPrincipal;
 import com.be.scamshield.service.IPartnerSubmissionService;
+import com.be.scamshield.service.IConfirmedIndicatorService;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -79,6 +80,7 @@ public class PartnerSubmissionServiceImpl implements IPartnerSubmissionService {
     private final UserRepository userRepository;
     private final IndicatorRepository indicatorRepository;
     private final ConfirmedIndicatorRepository confirmedIndicatorRepository;
+    private final IConfirmedIndicatorService confirmedIndicatorService;
     private final ScamCategorieRepository scamCategorieRepository;
     private final NotificationRepository notificationRepository;
     private final AuditLogRepository auditLogRepository;
@@ -388,29 +390,19 @@ public class PartnerSubmissionServiceImpl implements IPartnerSubmissionService {
                 }
 
                 if (existingConfirmedOpt.isPresent()) {
-                    confirmed = existingConfirmedOpt.get();
-                    confirmed.setStatus(ConfirmedIndicatorStatus.ACTIVE);
-                    confirmed.setRetractedAt(null);
-                    confirmed.setRetractionReason(null);
-                    confirmed.setConfirmedAt(now);
-                    confirmed.setConfirmedByUser(moderatorUser);
-                    if (category != null) {
-                        confirmed.setCategory(category);
+                    confirmed = confirmedIndicatorRepository.findLockedById(existingConfirmedOpt.get().getId()).orElseThrow();
+                    if (confirmed.getStatus() == ConfirmedIndicatorStatus.RETRACTED) {
+                        throw new PartnerSubmissionConflictException("Không thể khôi phục chỉ báo đã rút lại xác nhận");
                     }
-                    confirmed.setImpersonatedPartner(submission.getPartner());
-                    confirmed.setPublicReason(publicReason);
-                    confirmed = confirmedIndicatorRepository.save(confirmed);
                 } else {
-                    confirmed = ConfirmedIndicator.builder()
-                            .indicator(indicator)
-                            .category(category)
-                            .impersonatedPartner(submission.getPartner())
-                            .status(ConfirmedIndicatorStatus.ACTIVE)
-                            .confirmedByUser(moderatorUser)
-                            .confirmedAt(now)
-                            .publicReason(publicReason)
-                            .build();
-                    confirmed = confirmedIndicatorRepository.save(confirmed);
+                    confirmed = confirmedIndicatorRepository.save(ConfirmedIndicator.builder()
+                            .indicator(indicator).category(category).status(ConfirmedIndicatorStatus.ACTIVE)
+                            .confirmedByUser(moderatorUser).confirmedAt(now).publicReason(publicReason).build());
+                }
+                // The submitter is a source, not proof of which brand is impersonated.
+                if (request.getImpersonatedPartnerId() != null) {
+                    confirmedIndicatorService.confirmAssociation(confirmed, request.getImpersonatedPartnerId(),
+                            request.getPublicReason(), request.getPublicEvidenceSummary(), moderatorUser.getId());
                 }
 
                 // Ghi audit log xác nhận chỉ số lừa đảo

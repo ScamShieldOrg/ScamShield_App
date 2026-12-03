@@ -7,6 +7,8 @@ import com.be.scamshield.exception.DisputeStorageException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.util.StringUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.multipart.MultipartFile;
@@ -55,8 +57,20 @@ public class SupabaseStorageService {
     @Value("${app.aws.s3.dispute-url-expiration-seconds:${app.supabase.storage.dispute-url-expiration-seconds:${DISPUTE_FILE_URL_EXPIRATION_SECONDS:900}}}")
     private long disputeUrlExpirationSeconds;
 
+    private static final String PUBLICATION_PREFIX = "published-reports/";
+    private static final String SHARED_PUBLICATION_PREFIX = PUBLICATION_PREFIX + "shared/";
+
+    @Value("${REPORT_PUBLIC_IMAGE_BUCKET:report-public-images}")
+    private String legacyReportPublicationBucket;
+
+    @Value("${REPORT_EVIDENCE_READ_URL_EXPIRATION_SECONDS:300}")
+    private long reportEvidenceReadUrlExpirationSeconds = 300;
+
     @jakarta.annotation.PostConstruct
     public void init() {
+        if (reportEvidenceReadUrlExpirationSeconds < 1 || reportEvidenceReadUrlExpirationSeconds > 604800) {
+            throw new IllegalArgumentException("REPORT_EVIDENCE_READ_URL_EXPIRATION_SECONDS must be between 1 and 604800");
+        }
         log.info("[StorageService] Initialized with AccessKeyId='{}', Region='{}', Bucket='{}', DisputeBucket='{}', EndpointOverride='{}'", 
                 StringUtils.hasText(getAccessKeyId()) ? "***" : "(empty)", 
                 getRegion(),
@@ -217,6 +231,74 @@ public class SupabaseStorageService {
         }
     }
 
+    public String storeReportPublicationImage(byte[] image) {
+        String key = SHARED_PUBLICATION_PREFIX + UUID.randomUUID() + ".jpg";
+        try (S3Client client = createS3Client()) {
+            client.putObject(PutObjectRequest.builder()
+                    .bucket(getBucketName()).key(key).contentType("image/jpeg").cacheControl("no-store").build(),
+                    RequestBody.fromBytes(image));
+            return key;
+        } catch (RuntimeException ex) {
+            try {
+                deleteReportPublicationImage(key);
+            } catch (RuntimeException cleanup) {
+                ex.addSuppressed(cleanup);
+            }
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Không thể lưu ảnh công khai. Vui lòng thử lại hoặc tiếp tục duyệt không kèm ảnh.", ex);
+        }
+    }
+
+    public void deleteReportPublicationImage(String key) {
+        try (S3Client client = createS3Client()) {
+            client.deleteObject(DeleteObjectRequest.builder()
+                    .bucket(getReportPublicationBucket(key)).key(key).build());
+        }
+    }
+
+    public String createReportPublicationImageUrl(String key) {
+        return signReportEvidenceUrl(getReportPublicationBucket(key), key);
+    }
+
+    public String createReportEvidenceReadUrl(String fileUrl) {
+        String key = evidenceKeyFromUrl(fileUrl);
+        if (key == null) {
+            return null;
+        }
+        try {
+            return signReportEvidenceUrl(getBucketName(), key);
+        } catch (RuntimeException ex) {
+            log.warn("Could not sign report evidence URL: {}", ex.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private String signReportEvidenceUrl(String bucket, String key) {
+        try (S3Presigner presigner = createS3Presigner(true)) {
+            GetObjectRequest request = GetObjectRequest.builder()
+                    .bucket(bucket).key(key).build();
+            return enforceHttps(presigner.presignGetObject(GetObjectPresignRequest.builder()
+                    .signatureDuration(Duration.ofSeconds(reportEvidenceReadUrlExpirationSeconds))
+                    .getObjectRequest(request).build()).url().toString());
+        } catch (RuntimeException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Không thể mở ảnh công khai lúc này. Vui lòng thử lại.", ex);
+        }
+    }
+
+    private String getReportPublicationBucket(String key) {
+        if (key != null && key.startsWith(SHARED_PUBLICATION_PREFIX)
+                && key.substring(SHARED_PUBLICATION_PREFIX.length()).matches("[a-zA-Z0-9-]+\\.jpg")) {
+            return getBucketName();
+        }
+        if (key != null && key.startsWith(PUBLICATION_PREFIX)
+                && key.substring(PUBLICATION_PREFIX.length()).matches("[a-zA-Z0-9-]+\\.jpg")
+                && StringUtils.hasText(legacyReportPublicationBucket)) {
+            return legacyReportPublicationBucket.trim();
+        }
+        throw new IllegalArgumentException("Invalid report publication image key");
+    }
+
     public UploadResult uploadDisputeFile(MultipartFile file) {
         requireDisputeStorageConfigured();
         String originalFilename = file.getOriginalFilename();
@@ -316,10 +398,10 @@ public class SupabaseStorageService {
         }
     }
 
-    public PresignedUrlResponse generatePresignedUploadUrl(String fileName, String contentType) {
+    public PresignedUrlResponse generatePresignedUploadUrl(String fileName, String contentType, long reporterId) {
         String extension = StringUtils.getFilenameExtension(fileName);
-        String objectKey = String.format("evidences/presigned_%s_%s%s",
-                UUID.randomUUID().toString().substring(0, 8),
+        String objectKey = String.format("evidences/users/%d/%s_%s%s",
+                reporterId, UUID.randomUUID(),
                 System.currentTimeMillis(),
                 extension != null ? "." + extension : "");
 
@@ -329,7 +411,7 @@ public class SupabaseStorageService {
             throw new IllegalArgumentException("S3 Storage credentials are not configured. Please set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in .env!");
         }
 
-        try (S3Presigner presigner = createS3Presigner()) {
+        try (S3Presigner presigner = createS3Presigner(true)) {
             PutObjectRequest objectRequest = PutObjectRequest.builder()
                     .bucket(getBucketName())
                     .key(objectKey)
@@ -406,10 +488,6 @@ public class SupabaseStorageService {
 
     private S3Client createS3Client() {
         return clientFactory.createClient(getRegion(), getAccessKeyId(), getSecretAccessKey(), getEndpointOverride());
-    }
-
-    private S3Presigner createS3Presigner() {
-        return createS3Presigner(false);
     }
 
     private S3Presigner createS3Presigner(boolean pathStyleAccessEnabled) {

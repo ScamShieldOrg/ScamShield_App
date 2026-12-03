@@ -2,9 +2,11 @@ import {
   CheckCircle,
   Clock,
   Info,
+  ShieldCheck,
   WarningCircle,
   XCircle,
 } from "@phosphor-icons/react"
+import { InfoTooltip } from "@/components/ui/info-tooltip"
 import type { PartnerRegistrationDetail } from "@/features/admin/services/admin-partner-registrations"
 import { cn } from "@/lib/utils"
 
@@ -46,7 +48,7 @@ function CheckBadge({ status }: { status: string }) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+        "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
         toneStyles[matched ? "success" : mismatch ? "error" : "neutral"]
       )}
     >
@@ -118,43 +120,55 @@ export function BusinessVerificationPanel({
   return (
     <section
       aria-label="Đối soát doanh nghiệp"
-      className="min-w-0 rounded-lg border border-border bg-card p-4"
+      className="flex h-full min-w-0 flex-col rounded-xl border border-border bg-muted/15 p-4 sm:p-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-heading text-sm font-bold">
-          Đối soát doanh nghiệp
-        </h3>
-        <span className="rounded border border-border bg-muted/30 px-2 py-0.5 text-[11px] text-muted-foreground">
-          Nguồn: Xinvoice
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
+        <div className="flex items-center gap-2">
+          <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <ShieldCheck size={16} weight="duotone" aria-hidden="true" />
+          </div>
+          <h3 className="font-heading text-sm font-bold text-foreground">
+            Đối soát doanh nghiệp
+          </h3>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+          <span>Nguồn: Xinvoice</span>
+          <InfoTooltip
+            label="Thông tin về Xinvoice"
+            content="Xinvoice đối chiếu tên pháp nhân, mã số thuế và trạng thái hoạt động của doanh nghiệp"
+          />
         </span>
       </div>
+
       {verification && summary ? (
-        <>
+        <div className="mt-4 flex flex-1 flex-col space-y-3.5">
           <div
             className={cn(
-              "mt-3 flex items-start gap-2.5 rounded-lg border p-3",
+              "flex items-start gap-2.5 rounded-xl border p-3.5",
               toneStyles[summary.tone]
             )}
           >
             <SummaryIcon
-              size={20}
+              size={18}
+              weight="fill"
               className="mt-0.5 shrink-0"
               aria-hidden="true"
             />
-            <div>
-              <p className="text-sm font-semibold">{summary.title}</p>
-              <p className="mt-1 text-xs leading-relaxed">
+            <div className="min-w-0">
+              <p className="text-sm font-bold">{summary.title}</p>
+              <p className="mt-0.5 text-xs leading-relaxed">
                 {summary.description}
               </p>
             </div>
           </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-muted-foreground">
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-background px-3.5 py-2.5">
+            <span className="text-xs font-medium text-muted-foreground">
               Trạng thái doanh nghiệp
             </span>
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-semibold",
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
                 toneStyles[
                   registryAvailable &&
                   verification.xinvoice.activityStatus === "ACTIVE"
@@ -175,7 +189,8 @@ export function BusinessVerificationPanel({
                 : "Chưa xác định trạng thái"}
             </span>
           </div>
-          <dl className="mt-3 divide-y divide-border rounded-lg border border-border px-3">
+
+          <dl className="divide-y divide-border/70 rounded-xl border border-border/80 bg-background px-3.5">
             {[
               {
                 label: "Tên pháp nhân",
@@ -192,7 +207,9 @@ export function BusinessVerificationPanel({
             ].map((field) => (
               <div key={field.label} className="py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <dt className="font-medium">{field.label}</dt>
+                  <dt className="text-xs font-semibold text-muted-foreground">
+                    {field.label}
+                  </dt>
                   <dd>
                     <CheckBadge
                       status={registryAvailable ? field.status : "INCONCLUSIVE"}
@@ -201,28 +218,25 @@ export function BusinessVerificationPanel({
                 </div>
                 <dd
                   className={cn(
-                    "mt-2 leading-relaxed break-words",
+                    "mt-1.5 text-sm leading-relaxed font-semibold break-words text-foreground",
                     field.mono && "font-mono tabular-nums"
                   )}
                 >
                   {field.value || "Chưa có dữ liệu từ Xinvoice"}
                 </dd>
-                <dd className="mt-1 text-[11px] text-muted-foreground">
+                <dd className="mt-0.5 text-[11px] text-muted-foreground">
                   Thông tin trên Xinvoice
                 </dd>
               </div>
             ))}
           </dl>
-          {checkedAt && (
-            <p className="mt-3 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <Clock size={13} aria-hidden="true" />
-              Đối soát lúc {checkedAt} (giờ Việt Nam)
-            </p>
-          )}
+
           {verification.ocrEnabled && (
-            <div className="mt-4 border-t border-border pt-3">
-              <h4 className="font-semibold">Đọc thông tin giấy phép (OCR)</h4>
-              <p className="mt-1 leading-relaxed text-muted-foreground">
+            <div className="rounded-xl border border-border/80 bg-background p-3.5">
+              <h4 className="text-xs font-bold text-foreground">
+                Đọc thông tin giấy phép (OCR)
+              </h4>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {ocrWaiting
                   ? "Giấy phép đang được xử lý. Vui lòng chờ kết quả trước khi phê duyệt."
                   : documentStatus === "FLAGGED"
@@ -232,16 +246,16 @@ export function BusinessVerificationPanel({
                       : "Chưa có kết quả đối soát giấy phép."}
               </p>
               {verification.documents.length > 0 && (
-                <ul className="mt-2 space-y-2">
+                <ul className="mt-2.5 space-y-2">
                   {verification.documents.map((document, index) => (
                     <li
                       key={`${document.fileName}-${index}`}
-                      className="rounded border border-border bg-muted/20 px-2.5 py-2"
+                      className="rounded-lg border border-border/70 bg-muted/25 px-3 py-2 text-xs"
                     >
-                      <p className="font-medium break-all">
+                      <p className="font-semibold break-all text-foreground">
                         {document.fileName}
                       </p>
-                      <p className="mt-1 text-muted-foreground">
+                      <p className="mt-0.5 text-muted-foreground">
                         {document.status === "SUCCESS"
                           ? "Đã đọc thông tin · xem kết quả đối soát giấy phép ở trên"
                           : sourceLabels[document.status] ||
@@ -253,15 +267,22 @@ export function BusinessVerificationPanel({
               )}
             </div>
           )}
-        </>
+
+          {checkedAt && (
+            <p className="mt-auto flex items-center gap-1.5 pt-1 text-[11px] text-muted-foreground">
+              <Clock size={13} aria-hidden="true" />
+              Đối soát lúc {checkedAt} (giờ Việt Nam)
+            </p>
+          )}
+        </div>
       ) : (
-        <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-dashed border-border bg-muted/20 p-3 text-muted-foreground">
-          <Info size={20} className="shrink-0" aria-hidden="true" />
+        <div className="mt-4 flex flex-1 items-start gap-2.5 rounded-xl border border-dashed border-border bg-background p-4 text-muted-foreground">
+          <Info size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
           <div>
-            <p className="font-semibold text-foreground">
+            <p className="text-sm font-semibold text-foreground">
               Chưa có kết quả đối soát
             </p>
-            <p className="mt-1 leading-relaxed">
+            <p className="mt-1 text-xs leading-relaxed">
               Hồ sơ chưa có dữ liệu xác minh được lưu. Kiểm tra thông tin doanh
               nghiệp và tài liệu đính kèm.
             </p>

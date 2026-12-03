@@ -14,6 +14,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -55,6 +56,25 @@ class PartnerEmailRejectionTest {
         service.sendRejection(10L, "partner@example.com", "Công ty A", "Thiếu giấy phép");
 
         verify(sender).send(any(MimeMessage.class));
+    }
+
+    @Test
+    void expiryUsesExistingTemplateAndPropagatesDeliveryFailure() throws Exception {
+        var service = new PartnerEmailServiceImpl(sender, profiles, links);
+        ReflectionTestUtils.setField(service, "fromEmail", "no-reply@example.com");
+        ReflectionTestUtils.setField(service, "mailDisplayName", "ScamShield");
+        ReflectionTestUtils.setField(service, "mailProvider", "resend");
+        when(sender.createMimeMessage()).thenAnswer(i -> new MimeMessage(Session.getInstance(new Properties())));
+        service.sendDomainExpiryRejection(10L, "partner@example.com", "Company <A>", "partner-domain-expired/10");
+        ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender).send(sent.capture());
+        assertThat(sent.getValue().getHeader("Resend-Idempotency-Key", null)).isEqualTo("partner-domain-expired/10");
+        assertThat(collectText(sent.getValue())).contains("Company &lt;A&gt;",
+                "Từ chối đăng kí doanh nghiệp vì xác thực tên miền thất bại!", "#0b132b")
+                .doesNotContain("{{PARTNER_NAME}}", "{{REJECTION_REASON}}");
+        doThrow(new MailSendException("provider unavailable")).when(sender).send(any(MimeMessage.class));
+        assertThatThrownBy(() -> service.sendDomainExpiryRejection(10L, "partner@example.com", "Company <A>",
+                "partner-domain-expired/10")).isInstanceOf(MailSendException.class);
     }
 
     private String collectText(Part part) throws Exception {

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react"
 import Link from "next/link"
+import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
 import {
   UserFocus,
   ShieldCheck,
@@ -152,13 +153,14 @@ function HeroSection({
   return (
     <section className="w-full mb-12">
       <div className="bg-white dark:bg-slate-900 rounded-lg p-8 md:p-12 shadow-[0_10px_30px_-15px_rgba(0,0,0,0.05)] border border-slate-100 dark:border-slate-800">
-        <div className="mb-10">
-          <h1 className="text-3xl md:text-[34px] font-bold text-slate-900 dark:text-white tracking-tight mb-2">
+        <div className="mb-10 flex flex-wrap items-center gap-2.5">
+          <h1 className="text-3xl md:text-[34px] font-bold text-slate-900 dark:text-white tracking-tight">
             Bảng Vinh Danh Đóng Góp Cộng Đồng
           </h1>
-          <p className="text-slate-500 dark:text-slate-400 font-medium">
-            Tôn vinh các cá nhân & tổ chức tích cực tham gia phát hiện, ngăn chặn lừa đảo trực tuyến.
-          </p>
+          <PageInfoTooltip
+            label="Thông tin bảng vinh danh"
+            text="Tôn vinh các cá nhân & tổ chức tích cực tham gia phát hiện, ngăn chặn lừa đảo trực tuyến."
+          />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -4,6 +4,7 @@ import com.be.scamshield.constant.DisputeStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -13,6 +14,10 @@ import java.util.List;
 @Data
 @Schema(description = "Bộ lọc hồ sơ khiếu nại của người dùng đang đăng nhập")
 public class DisputeListRequest {
+    @Positive(message = "ID vụ việc không hợp lệ")
+    @Schema(description = "Lọc hồ sơ của tài khoản hiện tại theo vụ việc thuộc partner; kiểm tra liên kết hiện hành")
+    private Long confirmedIndicatorId;
+
 
     @Size(max = 5, message = "Chỉ được chọn tối đa 5 trạng thái khiếu nại")
     @Schema(description = "Bỏ trống để lấy mọi trạng thái của hồ sơ đã nộp, không gồm DRAFT. Chọn nhiều trạng thái bằng dấu phẩy "

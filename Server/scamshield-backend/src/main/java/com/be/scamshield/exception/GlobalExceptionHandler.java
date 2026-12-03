@@ -1,8 +1,12 @@
 package com.be.scamshield.exception;
 
 import com.be.scamshield.dto.BaseResponse;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import jakarta.persistence.OptimisticLockException;
+import org.springframework.security.access.AccessDeniedException;
 import com.be.scamshield.dto.response.PartnerBusinessVerificationResponse;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -10,6 +14,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -21,6 +26,30 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(PartnerDomainConflictException.class)
+    public ResponseEntity<BaseResponse<Map<String, String>>> handleDomainConflict(PartnerDomainConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new BaseResponse<>(false, ex.getMessage(),
+                Map.of("code", "DOMAIN_ALREADY_REGISTERED", "field", "officialDomains")));
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<BaseResponse<Void>> handleUnsupportedMethod(HttpRequestMethodNotSupportedException ex) {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .allow(ex.getSupportedHttpMethods() == null ? new HttpMethod[0]
+                        : ex.getSupportedHttpMethods().toArray(HttpMethod[]::new))
+                .body(new BaseResponse<>(false, "Phương thức HTTP không được hỗ trợ cho đường dẫn này", null));
+    }
+
+    @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})
+    public ResponseEntity<BaseResponse<Void>> handleStaleIncident(RuntimeException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new BaseResponse<>(false, "Vụ việc đã thay đổi; vui lòng tải lại", null));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<BaseResponse<Void>> handleAccessDenied(AccessDeniedException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new BaseResponse<>(false, ex.getMessage(), null));
+    }
+
 
     @ExceptionHandler(PartnerBusinessVerificationException.class)
     public ResponseEntity<BaseResponse<PartnerBusinessVerificationResponse>> handlePartnerBusinessVerification(

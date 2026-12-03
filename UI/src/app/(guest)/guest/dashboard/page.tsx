@@ -1,6 +1,11 @@
 "use client"
 
 import React, { useState } from "react"
+import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
+import { CompactStatsStrip } from "@/components/shared/compact-stats-strip"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { ScamAmbientBackdrop } from "@/components/features/check/scam-ambient-backdrop"
+import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 import {
   FileText,
   Warning,
@@ -61,9 +66,10 @@ const HOTSPOT_COLORS = [
 ]
 
 const CARD =
-  "bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-[0_10px_30px_-15px_rgba(0,0,0,0.05)]"
+  "bg-card/90 backdrop-blur-md border border-black/10 dark:border-white/10 shadow-xs"
 
 export default function GuestDashboardPage() {
+  const { theme } = useScamCheckTheme()
   const {
     filterOptions,
     params,
@@ -76,7 +82,10 @@ export default function GuestDashboardPage() {
   } = useScamDashboard()
 
   return (
-    <div className="flex min-h-screen w-full flex-col items-center pb-20">
+    <ScamAmbientBackdrop
+      theme={theme}
+      className="flex min-h-screen w-full flex-col items-center pb-20"
+    >
       <DashboardHeader
         filterOptions={filterOptions}
         params={params}
@@ -90,7 +99,7 @@ export default function GuestDashboardPage() {
       ) : (
         <div
           className={cn(
-            "flex w-full flex-col items-center transition-opacity",
+            "relative flex w-full flex-col items-center transition-opacity",
             loading && "pointer-events-none opacity-60"
           )}
         >
@@ -116,7 +125,7 @@ export default function GuestDashboardPage() {
           <TopThreats summary={summary} />
         </div>
       )}
-    </div>
+    </ScamAmbientBackdrop>
   )
 }
 
@@ -138,16 +147,17 @@ function DashboardHeader({
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 pt-12 pb-8">
-      <div className="mb-8 flex flex-col items-start gap-4">
+      <div className="mb-8 flex flex-wrap items-center gap-2.5">
         <h1 className="text-3xl font-bold tracking-tight text-slate-800 md:text-[34px] dark:text-slate-200">
           Dashboard tổng hợp lừa đảo trực tuyến Việt Nam
         </h1>
-        <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-          Dữ liệu tổng hợp công khai theo thời gian thực từ báo cáo cộng đồng.
-        </p>
+        <PageInfoTooltip
+          label="Thông tin trang xu hướng lừa đảo"
+          text="Dữ liệu tổng hợp công khai theo thời gian thực từ báo cáo cộng đồng."
+        />
       </div>
 
-      <div className="flex flex-col items-center justify-between gap-4 rounded-lg border border-slate-100 bg-slate-50 p-2 shadow-sm md:flex-row dark:border-slate-800 dark:bg-slate-900/50">
+      <ScamTactileSurface className="flex flex-col items-center justify-between gap-4 p-2 md:flex-row">
         <div className="flex w-full flex-wrap items-center gap-1 md:w-auto">
           {periods.map((p) => (
             <button
@@ -193,7 +203,7 @@ function DashboardHeader({
             <SlidersHorizontal weight="bold" size={16} /> Bộ lọc mở rộng
           </Button>
         </div>
-      </div>
+      </ScamTactileSurface>
 
       {showAdvanced && (
         <div className="mt-3 flex flex-col gap-2 rounded-lg border border-slate-100 bg-slate-50 p-3 sm:flex-row dark:border-slate-800 dark:bg-slate-900/50">
@@ -237,129 +247,35 @@ function DashboardHeader({
 
 function StatsGrid({ summary }: { summary: ScamDashboardSummary }) {
   const { reports, verifiedHighRisk, coverage, scamTypes } = summary
-  const topHotspots = coverage.hotspots
-    .slice(0, 2)
-    .map((h) => h.regionName)
-    .join(" & ")
-  const categoryNames = scamTypes.categories
-    .slice(0, 2)
-    .map((c) => c.name)
-    .join(", ")
-  const changeUp = (reports.changePercent ?? 0) >= 0
-
-  const stats = [
-    {
-      title: "TỔNG SỐ LƯỢT BÁO CÁO",
-      value: formatNumber(reports.total),
-      change: formatChange(reports.changePercent),
-      changeColor: changeUp
-        ? "text-emerald-500 bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-400"
-        : "text-red-500 bg-red-100 dark:bg-red-900/30 dark:text-red-400",
-      sub1: summary.filters.periodLabel,
-      sub2: reports.anonymized ? "100% Ẩn danh" : "",
-      icon: FileText,
-      iconColor: "text-indigo-500",
-      iconBg: "bg-indigo-50 dark:bg-indigo-500/10",
-    },
-    {
-      title: "ĐÃ XÁC THỰC NGUY CƠ CAO",
-      value: formatNumber(verifiedHighRisk.total),
-      change: `${formatPercent(verifiedHighRisk.percentOfReports)} tổng số`,
-      changeColor:
-        "text-red-500 bg-red-100 dark:bg-red-900/30 dark:text-red-400",
-      sub1: "Thêm vào blacklist",
-      sub2: `${formatNumber(verifiedHighRisk.blacklistAdditions.total)} STK & URL`,
-      sub2Color: "text-red-600 font-semibold",
-      icon: Warning,
-      iconColor: "text-red-500",
-      iconBg: "bg-red-50 dark:bg-red-500/10",
-    },
-    {
-      title: "PHẠM VI PHỦ SÓNG",
-      value: `${coverage.reportedProvinces} / ${coverage.totalProvinces}`,
-      change: `${formatPercent(coverage.percent)} Tỉnh thành`,
-      changeColor:
-        "text-blue-600 bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400",
-      sub1: "Điểm nóng chính",
-      sub2: topHotspots
-        ? `${topHotspots} (${formatPercent(coverage.hotspotsPercent)})`
-        : "Chưa có dữ liệu",
-      sub2Color: "font-semibold text-slate-800 dark:text-slate-200",
-      icon: Globe,
-      iconColor: "text-blue-500",
-      iconBg: "bg-blue-50 dark:bg-blue-500/10",
-    },
-    {
-      title: "SỐ LOẠI LỪA ĐẢO ĐÃ XÁC THỰC",
-      value: formatNumber(scamTypes.total),
-      change: "Danh mục trọng yếu",
-      changeColor:
-        "text-emerald-600 bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-400",
-      sub1: "Đã xác thực",
-      sub2: categoryNames || "Chưa có dữ liệu",
-      sub2Color: "text-emerald-600 dark:text-emerald-400 font-semibold",
-      icon: ShieldCheck,
-      iconColor: "text-emerald-500",
-      iconBg: "bg-emerald-50 dark:bg-emerald-500/10",
-    },
-  ]
+  const topHotspot = coverage.hotspots[0]?.regionName
 
   return (
     <section className="mx-auto mb-8 w-full max-w-7xl px-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:gap-4.5 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <div
-            key={stat.title}
-            className={cn(
-              CARD,
-              "flex flex-col justify-between rounded-lg p-6 transition-shadow hover:shadow-lg md:p-7"
-            )}
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <span className="max-w-[180px] text-[10px] leading-relaxed font-bold tracking-widest text-slate-500 uppercase dark:text-slate-400">
-                {stat.title}
-              </span>
-              <div
-                className={cn(
-                  "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/50",
-                  stat.iconBg
-                )}
-              >
-                <stat.icon
-                  weight="fill"
-                  className={cn("text-xl", stat.iconColor)}
-                />
-              </div>
-            </div>
-            <div className="mt-2 mb-8 flex items-baseline gap-3">
-              <span className="text-3xl leading-none font-bold tracking-tight text-slate-900 md:text-[34px] dark:text-white">
-                {stat.value}
-              </span>
-              <span
-                className={cn(
-                  "rounded px-2 text-[11px] font-bold",
-                  stat.changeColor
-                )}
-              >
-                {stat.change}
-              </span>
-            </div>
-            <div className="mt-auto flex items-end justify-between border-t border-slate-50 pt-5 dark:border-slate-800/50">
-              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                {stat.sub1}
-              </div>
-              <div
-                className={cn(
-                  "text-right text-[11px] font-bold",
-                  stat.sub2Color || "text-slate-900 dark:text-slate-300"
-                )}
-              >
-                {stat.sub2}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+      <CompactStatsStrip
+        items={[
+          {
+            label: "Báo cáo",
+            value: formatNumber(reports.total),
+            subtext: `${formatChange(reports.changePercent)} · ${summary.filters.periodLabel}`,
+          },
+          {
+            label: "Nguy cơ cao",
+            value: formatNumber(verifiedHighRisk.total),
+            valueClassName: "text-rose-700 dark:text-rose-400",
+            subtext: `${formatNumber(verifiedHighRisk.blacklistAdditions.total)} STK & URL`,
+          },
+          {
+            label: "Phủ sóng",
+            value: `${coverage.reportedProvinces}/${coverage.totalProvinces}`,
+            subtext: topHotspot ? `Nóng: ${topHotspot}` : undefined,
+          },
+          {
+            label: "Loại lừa đảo",
+            value: formatNumber(scamTypes.total),
+            valueClassName: "text-emerald-700 dark:text-emerald-400",
+          },
+        ]}
+      />
     </section>
   )
 }

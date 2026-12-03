@@ -1,6 +1,7 @@
 package com.be.scamshield.serviceImpl;
 
 import com.be.scamshield.constant.WhitelistVerificationStatus;
+import com.be.scamshield.constant.ConfirmedIndicatorStatus;
 import com.be.scamshield.constant.IndicatorType;
 import com.be.scamshield.config.EvidenceAnalysisProperties;
 import com.be.scamshield.constant.PartnerVerificationStatus;
@@ -8,6 +9,8 @@ import com.be.scamshield.constant.ReportEvidenceType;
 import com.be.scamshield.constant.ReportStatus;
 import com.be.scamshield.dto.request.ModeratorReportFilterRequest;
 import com.be.scamshield.entity.*;
+import com.be.scamshield.external.SupabaseStorageService;
+import com.be.scamshield.service.IConfirmedIndicatorService;
 import com.be.scamshield.security.UserPrincipal;
 import com.be.scamshield.support.PostgresIntegrationTest;
 import jakarta.persistence.EntityManager;
@@ -31,6 +34,8 @@ class ModeratorQueueBatchPersistenceTest extends PostgresIntegrationTest {
     @Autowired EntityManager em;
     @Autowired ModeratorReportServiceImpl service;
     @MockitoBean ReportAssignmentService assignments;
+    @MockitoBean SupabaseStorageService storage;
+    @MockitoBean IConfirmedIndicatorService confirmedIndicators;
 
     @Test
     void queueUsesConstantQueryCountAndMatchesSingleReportDuplicateDetails() {
@@ -48,6 +53,10 @@ class ModeratorQueueBatchPersistenceTest extends PostgresIntegrationTest {
         for (int index = 0; index < 20; index++) {
             Indicator indicator = indicator("queue-" + index + ".example", now);
             Report report = report(index == 0 ? firstReporter : user(index), moderator, indicator, ReportStatus.IN_REVIEW, now);
+            if (index == 0) {
+                em.persist(ConfirmedIndicator.builder().indicator(indicator).confirmedByUser(moderator)
+                        .status(ConfirmedIndicatorStatus.ACTIVE).confirmedAt(now).build());
+            }
             evidence(report, "hash-" + index, now);
             PartnerProfile partner = PartnerProfile.builder().user(user(100 + index)).legalName("Partner " + index)
                     .brandName("Brand " + index).verificationStatus(PartnerVerificationStatus.VERIFIED)
@@ -82,6 +91,9 @@ class ModeratorQueueBatchPersistenceTest extends PostgresIntegrationTest {
         assertThat(large.getData().getLast().isWhitelisted()).isFalse();
         assertThat(large.getData().getLast().getWhitelistMatches()).isEmpty();
         var first = large.getData().getFirst();
+        assertThat(first.getConfirmedIndicatorId()).isNotNull();
+        assertThat(large.getData().subList(1, 20)).allSatisfy(item ->
+                assertThat(item.getConfirmedIndicatorId()).isNull());
         assertThat(first.getEvidences().getFirst().getDuplicateCount()).isZero();
         assertThat(first.getEvidences().getFirst().getDuplicates()).isEmpty();
         em.clear();
@@ -92,6 +104,30 @@ class ModeratorQueueBatchPersistenceTest extends PostgresIntegrationTest {
         assertThat(duplicates.getDuplicates()).extracting(item -> item.sameReporter()).contains(true, false);
         assertThat(duplicates.getDuplicates()).extracting(item -> item.evidenceId()).doesNotContain(duplicates.getRawId());
         assertThat(first).usingRecursiveComparison().ignoringFields("evidences", "indicatorContext", "reporterContext").isEqualTo(detail);
+    }
+
+    @Test
+    void queueFindsPhoneIndicatorWhenTheSearchContainsSpaces() {
+        LocalDateTime now = LocalDateTime.now().minusHours(1);
+        User moderator = user(1000);
+        User reporter = user(0);
+        Indicator phone = Indicator.builder().type(IndicatorType.PHONE)
+                .normalizedValue("0912345678").displayValue("0912345678")
+                .createdAt(now).updatedAt(now).build();
+        em.persist(phone);
+        Report matching = report(reporter, moderator, phone, ReportStatus.IN_REVIEW, now);
+        report(reporter, moderator, indicator("0912345678.example", now), ReportStatus.IN_REVIEW, now);
+        em.flush();
+        em.clear();
+
+        UserPrincipal viewer = UserPrincipal.builder().id(moderator.getId()).role("MODERATOR").build();
+        ModeratorReportFilterRequest filter = ModeratorReportFilterRequest.builder()
+                .tab("IN_REVIEW").search("0912 345 678").build();
+
+        var result = service.getReportQueue(filter, PageRequest.of(0, 10), viewer);
+
+        assertThat(result.getData()).singleElement().satisfies(item ->
+                assertThat(item.getRawId()).isEqualTo(matching.getId()));
     }
 
     private User user(int index) {

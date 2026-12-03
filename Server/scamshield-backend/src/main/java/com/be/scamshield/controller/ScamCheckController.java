@@ -12,6 +12,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.util.StringUtils;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,9 +36,11 @@ public class ScamCheckController {
             @Valid @RequestBody ScamCheckRequest request,
             @AuthenticationPrincipal UserPrincipal user,
             @Parameter(description = "Token từ POST /api/guest/sessions; bắt buộc khi không đăng nhập")
-            @RequestHeader(value = "X-Guest-Session", required = false) String guestToken) {
+            @RequestHeader(value = "X-Guest-Session", required = false) String guestToken,
+            @CookieValue(value = GuestController.GUEST_SESSION_COOKIE, required = false) String cookieGuestToken) {
+        String effectiveGuestToken = StringUtils.hasText(guestToken) ? guestToken : cookieGuestToken;
         return ResponseEntity.ok(new BaseResponse<>(true, "Kiểm tra hoàn tất",
-                scamChecks.check(request, user == null ? null : user.getId(), guestToken)));
+                scamChecks.check(request, user == null ? null : user.getId(), effectiveGuestToken)));
     }
 
     @GetMapping("/{checkId}")
@@ -45,8 +49,10 @@ public class ScamCheckController {
     public ResponseEntity<BaseResponse<ScamCheckResponse>> getResult(
             @PathVariable Long checkId,
             @AuthenticationPrincipal UserPrincipal user,
-            @RequestHeader(value = "X-Guest-Session", required = false) String guestToken) {
+            @RequestHeader(value = "X-Guest-Session", required = false) String guestToken,
+            @CookieValue(value = GuestController.GUEST_SESSION_COOKIE, required = false) String cookieGuestToken) {
+        String effectiveGuestToken = StringUtils.hasText(guestToken) ? guestToken : cookieGuestToken;
         return ResponseEntity.ok(new BaseResponse<>(true, "Lấy kết quả kiểm tra thành công",
-                scamChecks.getResult(checkId, user == null ? null : user.getId(), guestToken)));
+                scamChecks.getResult(checkId, user == null ? null : user.getId(), effectiveGuestToken)));
     }
 }

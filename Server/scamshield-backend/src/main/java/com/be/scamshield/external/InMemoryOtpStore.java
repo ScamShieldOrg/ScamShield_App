@@ -44,7 +44,7 @@ public class InMemoryOtpStore implements IOtpStore {
         entries.computeIfPresent(key(type, target), (k, existing) -> {
             if (!existing.isVerified()) {
                 existing.setVerified(true);
-                if (type == OtpType.PHONE) {
+                if (type.isPhone()) {
                     existing.setProviderSessionInfo(null);
                 }
                 updated[0] = true;

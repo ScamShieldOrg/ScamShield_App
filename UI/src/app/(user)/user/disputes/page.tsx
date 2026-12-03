@@ -4,8 +4,10 @@ import React, { Suspense, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { ShieldCheck, FilePlus, ListBullets } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { DisputeTrackingView } from "@/components/features/dispute/dispute-tracking-view"
 import { DisputeSubmissionForm } from "@/components/features/dispute/dispute-submission-form"
+import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
 
 type DisputeAction = "progress" | "submit"
 
@@ -26,6 +28,7 @@ export default function UserDisputesPage() {
 }
 
 function UserDisputesContent() {
+  const { theme } = useScamCheckTheme()
   // `useSearchParams` must be called inside the Suspense boundary above.
   const searchParams = useSearchParams()
   const scanIdParam = searchParams.get("scanId")?.trim() ?? ""
@@ -37,60 +40,77 @@ function UserDisputesContent() {
   )
 
   return (
-    <div className="w-full max-w-5xl">
+    <div className="mx-auto w-full max-w-6xl space-y-6 font-sans antialiased">
       {/* Title Section */}
-      <div className="mb-8">
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
-            <ShieldCheck weight="fill" /> Xác minh chính chủ
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold shadow-2xs",
+              theme.heroPill
+            )}
+          >
+            <ShieldCheck
+              aria-hidden="true"
+              size={14}
+              weight="fill"
+              className={theme.heroPillIcon}
+            />
+            <span>Xác minh chính chủ</span>
           </div>
-          <span className="text-xs font-medium text-slate-400 dark:text-slate-500">
+          <span className="text-xs font-medium text-muted-foreground">
             • Thẩm định độc lập A05/NCSC
           </span>
         </div>
-        <h1 className="mb-3 text-[28px] font-bold tracking-tight text-slate-900 md:text-3xl dark:text-white">
-          Khiếu Nại &amp; Gỡ Nhãn Sai
-        </h1>
-        <p className="max-w-4xl text-sm leading-relaxed font-medium text-slate-500 dark:text-slate-400">
-          Hỗ trợ xác minh chính chủ và giải tỏa các số điện thoại, tên miền hoặc
-          số tài khoản bị gán nhãn nhầm vào Blacklist.
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="font-heading text-2xl font-bold tracking-[-0.025em] text-foreground sm:text-3xl">
+            Khiếu nại &amp; Gỡ nhãn sai
+          </h1>
+          <PageInfoTooltip
+            label="Thông tin trang khiếu nại"
+            text="Hỗ trợ xác minh chính chủ và giải tỏa các số điện thoại, tên miền hoặc số tài khoản bị gán nhãn nhầm vào Blacklist."
+          />
+        </div>
       </div>
 
-      {/* Action Navigation Buttons */}
-      <div className="mb-8 flex flex-col items-center gap-3 sm:flex-row">
+      {/* Action Navigation Pill Buttons */}
+      <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
           onClick={() => setActiveAction("progress")}
           className={cn(
-            "flex w-full items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-bold shadow-xs transition-colors sm:w-auto",
+            "inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border px-5 text-sm font-semibold transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto",
             activeAction === "progress"
-              ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
-              : "border border-slate-200 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800"
+              ? cn("border-transparent", theme.ctaButton)
+              : theme.secondaryButton
           )}
         >
           <ListBullets
+            aria-hidden="true"
+            size={16}
             weight="bold"
-            className={activeAction === "progress" ? "" : "text-slate-500"}
+            className={activeAction === "progress" ? "" : theme.pillIcon}
           />
-          Tiến Trình Xử Lý Đơn Của Tôi
+          <span>Tiến trình xử lý đơn của tôi</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveAction("submit")}
           className={cn(
-            "flex w-full items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-bold shadow-xs transition-colors sm:w-auto",
+            "inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border px-5 text-sm font-semibold transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto",
             activeAction === "submit"
-              ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
-              : "border border-slate-200 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800"
+              ? cn("border-transparent", theme.ctaButton)
+              : theme.secondaryButton
           )}
         >
           <FilePlus
+            aria-hidden="true"
+            size={16}
             weight="bold"
-            className={activeAction === "submit" ? "" : "text-slate-500"}
+            className={activeAction === "submit" ? "" : theme.pillIcon}
           />
-          Nộp Đơn Khiếu Nại &amp; Phản Chứng
+          <span>Nộp đơn khiếu nại &amp; phản chứng</span>
         </button>
       </div>
 

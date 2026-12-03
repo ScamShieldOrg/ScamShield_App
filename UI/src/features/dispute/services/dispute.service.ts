@@ -49,14 +49,15 @@ export async function getMyDisputes(
       size: params?.size ?? 10,
     }
 
+    if (params?.confirmedIndicatorId)
+      queryParams.confirmedIndicatorId = params.confirmedIndicatorId
     if (params?.status && params.status.length > 0) {
       queryParams.status = params.status.join(",")
     }
 
-    const res = await authorizeApi.get<DisputeApiResponse<PaginatedResult<DisputeListItem>>>(
-      "/disputes/me",
-      { params: queryParams }
-    )
+    const res = await authorizeApi.get<
+      DisputeApiResponse<PaginatedResult<DisputeListItem>>
+    >("/disputes/me", { params: queryParams })
 
     if (res.data?.isSuccess && res.data?.data) {
       return res.data.data
@@ -77,7 +78,9 @@ export async function getMyDisputes(
     }
   } catch (error) {
     console.error("Lỗi khi tải danh sách khiếu nại:", error)
-    throw new Error(extractErrorMessage(error, "Không thể tải danh sách khiếu nại"))
+    throw new Error(
+      extractErrorMessage(error, "Không thể tải danh sách khiếu nại")
+    )
   }
 }
 
@@ -108,7 +111,9 @@ export async function getMyDisputeSummary(): Promise<DisputeSummary> {
     }
   } catch (error) {
     console.error("Lỗi khi tải thống kê khiếu nại:", error)
-    throw new Error(extractErrorMessage(error, "Không thể tải thống kê khiếu nại"))
+    throw new Error(
+      extractErrorMessage(error, "Không thể tải thống kê khiếu nại")
+    )
   }
 }
 
@@ -132,15 +137,13 @@ export async function submitDispute(
       })
     }
 
-    const res = await authorizeApi.post<DisputeApiResponse<DisputeFormResponse>>(
-      "/disputes",
-      formData,
-      {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      }
-    )
+    const res = await authorizeApi.post<
+      DisputeApiResponse<DisputeFormResponse>
+    >("/disputes", formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    })
 
     return res.data.data
   } catch (error) {
@@ -169,15 +172,13 @@ export async function createDisputeDraft(
       })
     }
 
-    const res = await authorizeApi.post<DisputeApiResponse<DisputeFormResponse>>(
-      "/disputes/drafts",
-      formData,
-      {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      }
-    )
+    const res = await authorizeApi.post<
+      DisputeApiResponse<DisputeFormResponse>
+    >("/disputes/drafts", formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    })
 
     return res.data.data
   } catch (error) {
@@ -232,10 +233,9 @@ export async function getMyDrafts(
   size: number = 10
 ): Promise<PaginatedResult<DisputeFormResponse>> {
   try {
-    const res = await authorizeApi.get<DisputeApiResponse<PaginatedResult<DisputeFormResponse>>>(
-      "/disputes/drafts",
-      { params: { page, size } }
-    )
+    const res = await authorizeApi.get<
+      DisputeApiResponse<PaginatedResult<DisputeFormResponse>>
+    >("/disputes/drafts", { params: { page, size } })
 
     if (res.data?.isSuccess && res.data?.data) {
       return res.data.data
@@ -251,14 +251,18 @@ export async function getMyDrafts(
     }
   } catch (error) {
     console.error("Lỗi khi tải danh sách bản nháp:", error)
-    throw new Error(extractErrorMessage(error, "Không thể tải danh sách bản nháp"))
+    throw new Error(
+      extractErrorMessage(error, "Không thể tải danh sách bản nháp")
+    )
   }
 }
 
 /**
  * Lấy nội dung chi tiết một bản nháp
  */
-export async function getDraftDetail(draftId: number): Promise<DisputeFormResponse> {
+export async function getDraftDetail(
+  draftId: number
+): Promise<DisputeFormResponse> {
   try {
     const res = await authorizeApi.get<DisputeApiResponse<DisputeFormResponse>>(
       `/disputes/drafts/${draftId}`
@@ -291,15 +295,13 @@ export async function submitDisputeFromDraft(
       })
     }
 
-    const res = await authorizeApi.post<DisputeApiResponse<DisputeFormResponse>>(
-      `/disputes/drafts/${draftId}/submit`,
-      formData,
-      {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      }
-    )
+    const res = await authorizeApi.post<
+      DisputeApiResponse<DisputeFormResponse>
+    >(`/disputes/drafts/${draftId}/submit`, formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    })
 
     return res.data.data
   } catch (error) {

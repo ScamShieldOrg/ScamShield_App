@@ -11,6 +11,7 @@ export interface QueueEvidence {
   rawId?: number
   name: string
   type: "image" | "video" | "pdf" | string
+  hasPublishedImage?: boolean
   duplicateCheckAvailable?: boolean
   duplicateCount?: number
   analysisStatus?:
@@ -43,6 +44,7 @@ export interface QueueEvidence {
 }
 
 export interface ModeratorReportItem {
+  confirmedIndicatorId?: number | null
   indicatorContext?: {
     blacklistStatus: string | null
     reports: number
@@ -116,12 +118,16 @@ export interface ModeratorQueueCounts {
 }
 
 export interface ModerationDecisionPayload {
+  impersonatedPartnerId?: number
+  publicReason?: string
+  publicEvidenceSummary?: string
   reportId: string | number
   rawId?: number
   decision: "APPROVE" | "REJECT"
   reason: string
   categoryId?: number
   selectedTaxonomies?: string[]
+  publicImages?: { evidenceId: number; file: File }[]
 }
 
 export interface BaseApiResponse<T> {
