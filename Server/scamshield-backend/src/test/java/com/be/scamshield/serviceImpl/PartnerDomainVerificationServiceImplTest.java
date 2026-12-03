@@ -104,16 +104,42 @@ class PartnerDomainVerificationServiceImplTest {
         assertThat(v.getVerifiedAt()).isNull();
     }
 
-    @Test void expiredUnverifiedTokenMustBeReissuedAndActiveTokenIsStable() {
+    @Test void expiredUnverifiedTokenCannotBeReissuedOrCheckedAtDeadline() {
         String old = v.getToken();
         service.challenge(session, csrf);
         assertThat(v.getToken()).isEqualTo(old);
         v.setExpiresAt(now);
-        assertThatThrownBy(() -> service.check(session, csrf)).isInstanceOf(BadRequestException.class);
-        service.challenge(session, csrf);
-        assertThat(v.getToken()).isNotEqualTo(old).hasSize(43);
-        assertThat(v.getExpiresAt()).isEqualTo(now.plusDays(7));
+        assertThatThrownBy(() -> service.check(session, csrf)).isInstanceOf(PartnerReviewConflictException.class);
+        assertThatThrownBy(() -> service.challenge(session, csrf)).isInstanceOf(PartnerReviewConflictException.class);
+        assertThat(v.getToken()).isEqualTo(old);
+        assertThat(v.getExpiresAt()).isEqualTo(now);
         verifyNoInteractions(client);
+    }
+
+    @Test void recoveryCannotExtendExpiredChallengeOrReviveDomainChanges() {
+        var request = new DomainRecoveryRequest("0100112437", "0912345678", null, "123456");
+        when(profiles.findForDomainRecovery(request.taxCode(), request.phoneNumber())).thenReturn(Optional.of(profile));
+        v.setExpiresAt(now.minusSeconds(1));
+        profile.setOfficialDomain("new.example.com");
+        assertThatThrownBy(() -> service.recover(request)).isInstanceOf(PartnerReviewConflictException.class);
+        assertThat(v.getExpiresAt()).isEqualTo(now.minusSeconds(1));
+        verify(verifications, never()).save(any());
+    }
+
+    @Test void dnsMatchArrivingAtDeadlineCannotRecordVerification() {
+        when(client.verifyTxt(anyString(), anyString())).thenAnswer(i -> {
+            v.setExpiresAt(now);
+            return DomainSafetyClient.DnsResult.MATCHED;
+        });
+        assertThatThrownBy(() -> service.check(session, csrf)).isInstanceOf(PartnerReviewConflictException.class);
+        assertThat(v.getVerifiedAt()).isNull();
+    }
+
+    @Test void expiredUnverifiedProfileCannotBeReviewedButVerifiedProofCan() {
+        v.setExpiresAt(now);
+        assertThatThrownBy(() -> service.requireReviewable(1L)).isInstanceOf(PartnerReviewConflictException.class);
+        v.setVerifiedAt(now.minusDays(1));
+        assertThatCode(() -> service.requireReviewable(1L)).doesNotThrowAnyException();
     }
 
     @Test void approvalDuringDnsQueryPreventsRecordingProof() {

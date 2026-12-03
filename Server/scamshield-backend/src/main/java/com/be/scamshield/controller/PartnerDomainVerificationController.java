@@ -28,7 +28,7 @@ public class PartnerDomainVerificationController {
     }
 
     @PostMapping("/challenge")
-    @Operation(summary = "Cấp lại challenge chưa xác minh đã hết hạn; gọi lặp giữ mã còn hạn")
+    @Operation(summary = "Đọc challenge còn hạn; từ chối hồ sơ hết hạn xác thực tên miền")
     public ResponseEntity<BaseResponse<DomainVerificationResponse>> challenge(
             @CookieValue(name = DomainVerificationCookies.NAME, required = false) String session,
             @RequestHeader(name = "X-Domain-CSRF", required = false) String csrf, HttpServletRequest request) {

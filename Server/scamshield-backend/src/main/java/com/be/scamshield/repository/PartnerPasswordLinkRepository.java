@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PartnerPasswordLinkRepository extends JpaRepository<PartnerPasswordLink, Long> {
+    void deleteByPartnerId(Long partnerId);
+
     Optional<PartnerPasswordLink> findByTokenHash(String tokenHash);
 
     @Query("select l.partner.id from PartnerPasswordLink l where l.tokenHash = :hash")
