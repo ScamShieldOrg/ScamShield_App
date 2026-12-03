@@ -6,6 +6,7 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
@@ -42,8 +43,9 @@ class AuditLogImmutabilityTest extends PostgresIntegrationTest {
     void appendRejectsExistingEntriesAndRepositoryExposesNoMutationMethods() {
         AuditLog entry = appendEntry();
         assertThatThrownBy(() -> repository.append(entry))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Only new");
+                .isInstanceOf(InvalidDataAccessApiUsageException.class)
+                .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Only new audit log entries can be appended");
         assertThat(Arrays.stream(AuditLogRepository.class.getMethods()))
                 .noneMatch(method -> method.getName().matches("^(save|delete|update|remove).*"));
     }
