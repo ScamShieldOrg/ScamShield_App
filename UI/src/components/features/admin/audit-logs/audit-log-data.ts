@@ -1,3 +1,5 @@
+import type { AuditLogActionGroup } from "@/features/admin/services/admin-audit-logs"
+
 export type { AuditLogEntry } from "@/features/admin/services/admin-audit-logs"
 export const ACTION_LABELS: Record<string, string> = {
   UPDATE_ROLE: "Thay đổi vai trò",
@@ -44,7 +46,11 @@ export const ENTITY_LABELS: Record<string, string> = {
   PARTNER_OFFICIAL_ALERT: "Cảnh báo đối tác",
 }
 
-export function actionLabel(action: string) {
+export function actionLabel(action: string, group: AuditLogActionGroup) {
+  if (action === "DISPUTE_VERDICT") {
+    if (group === "APPROVED") return ACTION_LABELS.DISPUTE_RETRACT
+    if (group === "REJECTED") return ACTION_LABELS.DISPUTE_UPHOLD
+  }
   return Object.hasOwn(ACTION_LABELS, action)
     ? ACTION_LABELS[action]
     : "Hành động khác"
@@ -56,7 +62,9 @@ export function entityLabel(entity: string) {
 }
 
 export function formatAuditReason(action: string, reason: string) {
-  if (!["DISPUTE_RETRACT", "DISPUTE_UPHOLD", "DISPUTE_VERDICT"].includes(action)) {
+  if (
+    !["DISPUTE_RETRACT", "DISPUTE_UPHOLD", "DISPUTE_VERDICT"].includes(action)
+  ) {
     return reason
   }
   return reason

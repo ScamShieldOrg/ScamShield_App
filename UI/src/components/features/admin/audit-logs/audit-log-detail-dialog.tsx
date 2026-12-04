@@ -80,7 +80,7 @@ export function AuditLogDetailDialog({
             <div className="sm:col-span-2">
               <dt className="text-xs text-muted-foreground">Hành động</dt>
               <dd className="mt-1 text-sm font-semibold">
-                {actionLabel(entry.action)}
+                {actionLabel(entry.action, entry.actionGroup)}
               </dd>
             </div>
           </dl>

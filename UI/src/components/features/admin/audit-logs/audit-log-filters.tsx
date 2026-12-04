@@ -9,6 +9,7 @@ export const EMPTY_FILTERS: Filters = {
   keyword: "",
   entityType: "",
   period: "all",
+  actionGroup: "",
 }
 const fieldClass =
   "mt-1 h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -32,7 +33,7 @@ export function AuditLogFilters({
         onApply()
       }}
     >
-      <div className="grid min-w-[39rem] grid-cols-[minmax(10rem,2fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_auto] items-end gap-2 px-3 py-3 sm:px-4">
+      <div className="grid min-w-[45rem] grid-cols-[minmax(9rem,2fr)_repeat(3,minmax(8rem,1fr))_auto] items-end gap-2 px-3 py-3 sm:px-4">
         <label className="min-w-0 text-xs font-semibold">
           Tìm nhật ký
           <div className="relative">
@@ -68,6 +69,25 @@ export function AuditLogFilters({
                 {label}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="min-w-0 text-xs font-semibold">
+          Hành động
+          <select
+            value={filters.actionGroup}
+            onChange={(event) =>
+              onChange({
+                ...filters,
+                actionGroup: event.target.value as Filters["actionGroup"],
+              })
+            }
+            title="Chấp nhận gồm duyệt báo cáo, chấp nhận khiếu nại và thu hồi chỉ báo"
+            className={fieldClass}
+          >
+            <option value="">Tất cả hành động</option>
+            <option value="APPROVED">Chấp nhận (Báo cáo / Khiếu nại)</option>
+            <option value="REJECTED">Không chấp nhận (Báo cáo / Khiếu nại)</option>
+            <option value="OTHER">Hành động khác</option>
           </select>
         </label>
         <label className="min-w-0 text-xs font-semibold">

@@ -1,11 +1,14 @@
 import axios from "axios"
 import { authorizeApi } from "@/lib/api/instance"
 
+export type AuditLogActionGroup = "APPROVED" | "REJECTED" | "OTHER"
+
 export interface AuditLogEntry {
   id: number
   actorUserId: number | null
   actorName: string | null
   action: string
+  actionGroup: AuditLogActionGroup
   entityType: string
   entityId: number | null
   previousValue: string | null
@@ -29,11 +32,17 @@ export interface AuditLogFilters {
   keyword: string
   entityType: string
   period: "all" | "3" | "7" | "30" | "90"
+  actionGroup: AuditLogActionGroup | ""
 }
 
 type AuditLogQueryParams = Partial<
   Record<
-    "keyword" | "entityType" | "entityId" | "startDate" | "endDate",
+    | "keyword"
+    | "entityType"
+    | "entityId"
+    | "actionGroup"
+    | "startDate"
+    | "endDate",
     string
   >
 >
@@ -58,6 +67,7 @@ export function buildAuditLogQuery(
     query.keyword = keyword
   }
   if (filters.entityType) query.entityType = filters.entityType
+  if (filters.actionGroup) query.actionGroup = filters.actionGroup
 
   if (filters.period !== "all") {
     const endDate = vietnamDate.format(new Date())

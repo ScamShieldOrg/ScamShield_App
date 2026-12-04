@@ -130,7 +130,7 @@ export function AdminAuditLogsDashboard() {
               Không tìm thấy nhật ký phù hợp
             </h3>
             <p className="mt-2 text-xs text-muted-foreground">
-              Thử thay đổi từ khóa, loại đối tượng hoặc thời gian.
+              Thử thay đổi từ khóa, loại đối tượng, hành động hoặc thời gian.
             </p>
           </div>
         )}

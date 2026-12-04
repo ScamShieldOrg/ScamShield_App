@@ -1,5 +1,6 @@
 package com.be.scamshield.serviceImpl;
 
+import com.be.scamshield.constant.AuditLogActionGroup;
 import com.be.scamshield.dto.admin.AdminAuditLogResponse;
 import com.be.scamshield.dto.request.AdminAuditLogFilterRequest;
 import com.be.scamshield.entity.AuditLog;
@@ -24,6 +25,41 @@ class AdminAuditLogServiceTest extends PostgresIntegrationTest {
 
     @Autowired AuditLogRepository repository;
     @Autowired AdminAuditLogService service;
+
+    @Test
+    void groupsIndicatorRetractionWithReportAndDisputeApprovalsBeforePagination() {
+        Long reportApproval = append("REPORT", "MODERATION_APPROVE", "APPROVED");
+        Long disputeApproval = append("DISPUTE", "DISPUTE_RETRACT", "APPROVED");
+        Long legacyRejection = append("DISPUTE", "DISPUTE_VERDICT", "REJECTED");
+        Long reportRejection = append("REPORT", "MODERATION_REJECT", "REJECTED");
+        Long reportMerge = append("REPORT", "MODERATION_MERGE", "MERGED");
+        Long indicatorRetraction = append("CONFIRMED_INDICATOR", "MODERATION_RETRACT", "RETRACTED");
+        Long legacyWithoutVerdict = append("DISPUTE", "DISPUTE_VERDICT", null);
+
+        var filter = new AdminAuditLogFilterRequest();
+        filter.setActionGroup(AuditLogActionGroup.APPROVED);
+        filter.setSize(1);
+        var firstPage = service.list(filter);
+        assertThat(firstPage.getTotalItems()).isEqualTo(3);
+        assertThat(firstPage.getData()).singleElement().satisfies(entry -> {
+            assertThat(entry.id()).isEqualTo(indicatorRetraction);
+            assertThat(entry.actionGroup()).isEqualTo(AuditLogActionGroup.APPROVED);
+        });
+        filter.setPage(1);
+        assertThat(service.list(filter).getData()).extracting(AdminAuditLogResponse::id).containsExactly(disputeApproval);
+        filter.setPage(2);
+        assertThat(service.list(filter).getData()).extracting(AdminAuditLogResponse::id).containsExactly(reportApproval);
+
+        filter.setPage(0);
+        filter.setSize(10);
+        filter.setActionGroup(AuditLogActionGroup.REJECTED);
+        assertThat(service.list(filter).getData()).extracting(AdminAuditLogResponse::id)
+                .containsExactly(reportRejection, legacyRejection);
+
+        filter.setActionGroup(AuditLogActionGroup.OTHER);
+        assertThat(service.list(filter).getData()).extracting(AdminAuditLogResponse::id)
+                .containsExactly(legacyWithoutVerdict, reportMerge);
+    }
 
     @Test
     void combinesFiltersAndPaginatesByTimeThenId() {
@@ -75,6 +111,13 @@ class AdminAuditLogServiceTest extends PostgresIntegrationTest {
     private Long append(String entity, Long id, String action, String code, String reason, LocalDateTime when) {
         var entry = AuditLog.builder().entityType(entity).entityId(id).action(action)
                 .reasonCode(code).reason(reason).createdAt(when).build();
+        repository.append(entry);
+        return entry.getId();
+    }
+
+    private Long append(String entity, String action, String newValue) {
+        var entry = AuditLog.builder().entityType(entity).entityId(41L).action(action)
+                .newValue(newValue).reason("Lý do kiểm duyệt").createdAt(WHEN).build();
         repository.append(entry);
         return entry.getId();
     }
