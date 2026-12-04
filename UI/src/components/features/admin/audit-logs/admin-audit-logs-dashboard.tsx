@@ -4,9 +4,9 @@ import { useEffect, useState } from "react"
 import { ClockCounterClockwise } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import {
+  buildAuditLogQuery,
   getAdminAuditLogs,
   type AuditLogEntry,
-  type AuditLogFilters as Filters,
   type AuditLogPage,
 } from "@/features/admin/services/admin-audit-logs"
 import { AuditLogFilters, EMPTY_FILTERS } from "./audit-log-filters"
@@ -16,7 +16,7 @@ import { AuditLogDetailDialog } from "./audit-log-detail-dialog"
 const PAGE_SIZE = 10
 
 interface AuditQuery {
-  filters: Filters
+  filters: ReturnType<typeof buildAuditLogQuery>
   page: number
 }
 
@@ -27,7 +27,7 @@ type QueryResult =
 export function AdminAuditLogsDashboard() {
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [query, setQuery] = useState<AuditQuery>({
-    filters: EMPTY_FILTERS,
+    filters: {},
     page: 0,
   })
   const [result, setResult] = useState<QueryResult | null>(null)
@@ -62,7 +62,7 @@ export function AdminAuditLogsDashboard() {
 
   function resetFilters() {
     setFilters(EMPTY_FILTERS)
-    setQuery({ filters: EMPTY_FILTERS, page: 0 })
+    setQuery({ filters: {}, page: 0 })
   }
 
   return (
@@ -91,7 +91,9 @@ export function AdminAuditLogsDashboard() {
         <AuditLogFilters
           filters={filters}
           onChange={setFilters}
-          onApply={() => setQuery({ filters, page: 0 })}
+          onApply={() =>
+            setQuery({ filters: buildAuditLogQuery(filters), page: 0 })
+          }
           onReset={resetFilters}
         />
         <p
@@ -128,11 +130,8 @@ export function AdminAuditLogsDashboard() {
               Không tìm thấy nhật ký phù hợp
             </h3>
             <p className="mt-2 text-xs text-muted-foreground">
-              Thử thay đổi từ khóa, hành động hoặc khoảng ngày.
+              Thử thay đổi từ khóa, loại đối tượng hoặc thời gian.
             </p>
-            <Button variant="outline" className="mt-4" onClick={resetFilters}>
-              Xóa bộ lọc
-            </Button>
           </div>
         )}
         {data && (
