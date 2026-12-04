@@ -3,9 +3,11 @@
 import { Dialog } from "@base-ui/react/dialog"
 import { X } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
+import { getModerationReasonCodeLabel } from "@/features/moderator/constants/moderation-reason-codes"
 import {
   actionLabel,
   entityLabel,
+  formatAuditReason,
   formatAuditTime,
   formatAuditValue,
   UNKNOWN_ACTOR,
@@ -21,6 +23,7 @@ export function AuditLogDetailDialog({
   onClose: () => void
   returnFocus: HTMLElement | null
 }) {
+  const reasonLabel = getModerationReasonCodeLabel(entry.reasonCode)
   return (
     <Dialog.Root
       open
@@ -72,29 +75,23 @@ export function AuditLogDetailDialog({
               <dd className="mt-1 text-sm font-semibold">
                 {entityLabel(entry.entityType)} ·{" "}
                 {entry.entityId === null ? "—" : `#${entry.entityId}`}
-                <span className="mt-1 block font-mono text-xs font-normal break-all text-muted-foreground">
-                  {entry.entityType}
-                </span>
               </dd>
             </div>
             <div className="sm:col-span-2">
               <dt className="text-xs text-muted-foreground">Hành động</dt>
               <dd className="mt-1 text-sm font-semibold">
                 {actionLabel(entry.action)}
-                <code className="mt-1 block text-xs font-normal break-all text-muted-foreground">
-                  {entry.action}
-                </code>
               </dd>
             </div>
           </dl>
           <h2 className="mt-5 font-heading text-sm font-semibold">Lý do</h2>
-          {entry.reasonCode && (
-            <code className="mt-2 block text-xs break-all text-muted-foreground">
-              {entry.reasonCode}
-            </code>
+          {reasonLabel && (
+            <p className="mt-2 text-xs font-semibold text-muted-foreground">
+              {reasonLabel}
+            </p>
           )}
           <p className="mt-2 text-sm leading-6 break-words whitespace-pre-wrap text-muted-foreground">
-            {entry.reason}
+            {formatAuditReason(entry.action, entry.reason)}
           </p>
           <div className="mt-5 grid min-w-0 gap-4 sm:grid-cols-2">
             {[

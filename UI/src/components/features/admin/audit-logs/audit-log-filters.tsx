@@ -3,6 +3,7 @@
 import { MagnifyingGlass } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import type { AuditLogFilters as Filters } from "@/features/admin/services/admin-audit-logs"
+import { MODERATION_REASON_CODE_OPTIONS } from "@/features/moderator/constants/moderation-reason-codes"
 import { ACTION_LABELS, ENTITY_LABELS } from "./audit-log-data"
 
 export const EMPTY_FILTERS: Filters = {
@@ -64,21 +65,18 @@ export function AuditLogFilters({
         </label>
         <label className="min-w-0 text-xs font-semibold">
           Loại đối tượng
-          <input
-            list="audit-entity-types"
+          <select
             value={filters.entityType}
             onChange={(event) => update("entityType", event.target.value)}
-            maxLength={255}
-            placeholder="Tất cả đối tượng"
             className={fieldClass}
-          />
-          <datalist id="audit-entity-types">
+          >
+            <option value="">Tất cả đối tượng</option>
             {Object.entries(ENTITY_LABELS).map(([code, label]) => (
               <option key={code} value={code}>
                 {label}
               </option>
             ))}
-          </datalist>
+          </select>
         </label>
         <label className="min-w-0 text-xs font-semibold">
           ID đối tượng
@@ -94,31 +92,33 @@ export function AuditLogFilters({
         </label>
         <label className="min-w-0 text-xs font-semibold">
           Hành động
-          <input
-            list="audit-actions"
+          <select
             value={filters.action}
             onChange={(event) => update("action", event.target.value)}
-            maxLength={255}
-            placeholder="Tất cả hành động"
             className={fieldClass}
-          />
-          <datalist id="audit-actions">
+          >
+            <option value="">Tất cả hành động</option>
             {Object.entries(ACTION_LABELS).map(([code, label]) => (
               <option key={code} value={code}>
                 {label}
               </option>
             ))}
-          </datalist>
+          </select>
         </label>
         <label className="min-w-0 text-xs font-semibold">
-          Mã lý do
-          <input
+          Lý do kiểm duyệt
+          <select
             value={filters.reasonCode}
             onChange={(event) => update("reasonCode", event.target.value)}
-            maxLength={64}
-            placeholder="Tất cả mã lý do"
             className={fieldClass}
-          />
+          >
+            <option value="">Tất cả lý do</option>
+            {MODERATION_REASON_CODE_OPTIONS.map(({ code, label }) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="min-w-0 text-xs font-semibold">
           Từ ngày

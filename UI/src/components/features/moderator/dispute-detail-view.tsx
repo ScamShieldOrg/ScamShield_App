@@ -331,7 +331,7 @@ export function DisputeDetailView({
             </p>
             {resolutionReasonCodeLabel && (
               <p className="text-xs font-semibold text-muted-foreground">
-                Mã lý do: {resolutionReasonCodeLabel} ({item.resolutionReasonCode})
+                Lý do phán quyết: {resolutionReasonCodeLabel}
               </p>
             )}
             <p className="text-sm whitespace-pre-wrap">

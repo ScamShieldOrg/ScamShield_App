@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import {
   actionLabel,
   entityLabel,
+  formatAuditReason,
   formatAuditTime,
   UNKNOWN_ACTOR,
   type AuditLogEntry,
@@ -86,7 +87,7 @@ export function AuditLogList({
                 </td>
                 <td className="px-4 py-4 align-top text-muted-foreground">
                   <p className="line-clamp-2 leading-5 break-words">
-                    {entry.reason}
+                    {formatAuditReason(entry.action, entry.reason)}
                   </p>
                 </td>
                 <td className="px-4 py-4 align-top">{details(entry)}</td>
@@ -119,7 +120,7 @@ export function AuditLogList({
               {entry.entityId === null ? "—" : `#${entry.entityId}`}
             </p>
             <p className="mt-2 line-clamp-2 text-xs leading-5 break-words text-muted-foreground">
-              {entry.reason}
+              {formatAuditReason(entry.action, entry.reason)}
             </p>
             <div className="mt-3">{details(entry)}</div>
           </li>
