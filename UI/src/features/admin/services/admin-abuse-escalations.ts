@@ -34,6 +34,10 @@ export interface ReportActivity {
   rejectedReports: number
   distinctIndicators: number
   rejectedPercentage: number | null
+  reports7d?: number
+  reviewedReports7d?: number
+  rejectedReports7d?: number
+  reviewedRejectedPercentage?: number | null
 }
 
 export interface LatestModeration {

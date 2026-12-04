@@ -220,7 +220,7 @@ class AbuseFlowEndToEndIntegrationTest extends PostgresIntegrationTest {
         assertThat(suspect.getReviewedReports()).isEqualTo(3L);
         assertThat(suspect.getRejectedReports()).isEqualTo(3L);
         assertThat(suspect.getRejectedRate()).isEqualTo(100);
-        assertThat(suspect.getDetectionReason()).contains("5 báo cáo trong 24h qua", "3/3 báo cáo đã duyệt bị từ chối (100%)");
+        assertThat(suspect.getDetectionReason()).contains("5 báo cáo trong 24h qua", "3/3 báo cáo đã duyệt trong 7 ngày bị từ chối (100%)");
 
         // 4. Moderator escalate lên Admin
         CreateAbuseEscalationRequest escalateReq = CreateAbuseEscalationRequest.builder()
@@ -276,6 +276,15 @@ class AbuseFlowEndToEndIntegrationTest extends PostgresIntegrationTest {
         assertThat(afterDecision.getAuditTrail())
                 .extracting(AdminAbuseEscalationDetailResponse.AuditEntry::getAction)
                 .containsExactly("DECIDE_ABUSE_ESCALATION_SUSPEND", "CREATE_ABUSE_ESCALATION");
+        assertThat(afterDecision.getActivity().getReviewedRejectedPercentage())
+                .isEqualByComparingTo("100.00");
+
+        // 7. User đã bị SUSPEND không thể tiếp tục gửi báo cáo dù vẫn giữ principal/JWT cũ
+        MockMultipartFile proof5 = new MockMultipartFile("files", "proof5.png", "image/png", "proof-image-5".getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> reportService.createReport(
+                reportReq("0955555555", "Thử gửi báo cáo khi tài khoản đã bị tạm khóa."),
+                List.of(proof5), endUserPrincipal))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
     private CreateReportRequest reportReq(String target, String description) {

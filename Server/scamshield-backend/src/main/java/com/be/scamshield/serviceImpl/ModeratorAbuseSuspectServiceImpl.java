@@ -2,6 +2,7 @@ package com.be.scamshield.serviceImpl;
 
 import com.be.scamshield.constant.AbuseFlagStatus;
 import com.be.scamshield.constant.AbuseFlagType;
+import com.be.scamshield.constant.ModerationReasonCode;
 import com.be.scamshield.constant.PartnerVerificationStatus;
 import com.be.scamshield.constant.ReportStatus;
 import com.be.scamshield.dto.response.ModeratorAbuseSuspectResponse;
@@ -29,6 +30,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -37,6 +39,7 @@ import java.util.stream.Collectors;
 public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectService {
 
     public static final long SUSPECT_24H_REPORT_THRESHOLD = 3L;
+    public static final long SUSPECT_7D_REPORT_THRESHOLD = 5L;
     public static final long SUSPECT_REJECTED_COUNT_THRESHOLD = 2L;
     public static final double SUSPECT_REJECTED_RATE_THRESHOLD = 50.0d;
 
@@ -51,10 +54,13 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
     public List<ModeratorAbuseSuspectResponse> getSuspects(String tab, String search) {
         LocalDateTime now = LocalDateTime.now(applicationClock);
         LocalDateTime since24h = now.minusHours(24);
+        LocalDateTime since7d = now.minusDays(7);
 
         List<AbuseSuspectAggregate> aggregates = reportRepository.findAbuseSuspectAggregates(
                 since24h,
+                since7d,
                 SUSPECT_24H_REPORT_THRESHOLD,
+                SUSPECT_7D_REPORT_THRESHOLD,
                 SUSPECT_REJECTED_COUNT_THRESHOLD,
                 SUSPECT_REJECTED_RATE_THRESHOLD
         );
@@ -102,13 +108,35 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
         for (AbuseSuspectAggregate agg : aggregates) {
             Long userId = agg.getUserId();
             List<AbuseFlag> userFlags = flagsByUser.getOrDefault(userId, List.of());
-            AbuseFlag activeFlag = userFlags.stream()
-                    .filter(f -> AbuseFlagStatus.PENDING.name().equals(f.getStatus())
-                            || AbuseFlagStatus.OPEN.name().equals(f.getStatus()))
+            AbuseFlag pendingFlag = userFlags.stream()
+                    .filter(f -> AbuseFlagStatus.PENDING.name().equals(f.getStatus()))
+                    .findFirst()
+                    .orElse(null);
+            AbuseFlag openFlag = userFlags.stream()
+                    .filter(f -> AbuseFlagStatus.OPEN.name().equals(f.getStatus()))
                     .findFirst()
                     .orElse(null);
 
-            boolean escalated = activeFlag != null;
+            LocalDateTime latestDismissedAt = (pendingFlag != null || openFlag != null) ? null : userFlags.stream()
+                    .filter(f -> AbuseFlagStatus.DISMISSED.name().equals(f.getStatus()))
+                    .map(f -> f.getResolvedAt() != null ? f.getResolvedAt() : f.getCreatedAt())
+                    .filter(Objects::nonNull)
+                    .max(LocalDateTime::compareTo)
+                    .orElse(null);
+
+            List<Report> userReports = reportsByUser.getOrDefault(userId, List.of()).stream()
+                    .filter(r -> latestDismissedAt == null || (r.getCreatedAt() != null && r.getCreatedAt().isAfter(latestDismissedAt)))
+                    .toList();
+
+            boolean hasNewReportsAfterOpenFlag = openFlag != null
+                    && !"BANNED".equalsIgnoreCase(agg.getUserStatus())
+                    && userReports.stream().anyMatch(r ->
+                            r.getCreatedAt() != null && openFlag.getCreatedAt() != null
+                                    && r.getCreatedAt().isAfter(openFlag.getCreatedAt()));
+
+            boolean escalated = pendingFlag != null || (openFlag != null && !hasNewReportsAfterOpenFlag);
+            AbuseFlag activeFlag = pendingFlag != null ? pendingFlag : openFlag;
+
             if ("PENDING".equals(normalizedTab) && escalated) {
                 continue;
             }
@@ -130,7 +158,22 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
             long rejected = agg.getRejectedReports();
             int rejectedRate = reviewed > 0 ? (int) Math.round((rejected * 100.0d) / reviewed) : 0;
 
-            List<Report> userReports = reportsByUser.getOrDefault(userId, List.of());
+            long maliciousRejects = 0;
+            long accidentalRejects = 0;
+            for (Report r : userReports) {
+                if (r.getStatus() == ReportStatus.REJECTED && r.getCreatedAt() != null && !r.getCreatedAt().isBefore(since7d)) {
+                    ModerationAction action = latestActionByReport.get(r.getId());
+                    String code = action == null ? null : action.getReasonCode();
+                    if (ModerationReasonCode.FALSE_OR_MALICIOUS_REPORT.name().equals(code)
+                            || ModerationReasonCode.WHITELISTED_LEGITIMATE_ENTITY.name().equals(code)) {
+                        maliciousRejects++;
+                    } else if (ModerationReasonCode.INSUFFICIENT_EVIDENCE.name().equals(code)
+                            || ModerationReasonCode.UNVERIFIABLE_INDICATOR.name().equals(code)) {
+                        accidentalRejects++;
+                    }
+                }
+            }
+
             long verifiedTargetsCount = userReports.stream()
                     .map(Report::getIndicator)
                     .filter(ind -> ind != null && whitelistedIndicatorIds.contains(ind.getId()))
@@ -161,11 +204,14 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
                     .toList();
 
             boolean isHighReject = rejected >= SUSPECT_REJECTED_COUNT_THRESHOLD && rejectedRate >= SUSPECT_REJECTED_RATE_THRESHOLD;
-            boolean isBulk24h = agg.getReports24h() >= SUSPECT_24H_REPORT_THRESHOLD;
-            String suggestedFlagType = isHighReject && !isBulk24h
+            boolean isBulk = agg.getReports24h() >= SUSPECT_24H_REPORT_THRESHOLD || agg.getReports7d() >= SUSPECT_7D_REPORT_THRESHOLD;
+            String suggestedFlagType = isHighReject && !isBulk
                     ? AbuseFlagType.REPEATED_UNFOUNDED_REPORTING.name()
                     : AbuseFlagType.BULK_REPORTING.name();
-            String detectionReason = buildDetectionReason(agg.getReports24h(), rejected, reviewed, rejectedRate, verifiedTargetsCount);
+            String detectionReason = buildDetectionReason(
+                    agg.getReports24h(), agg.getReports7d(), rejected, reviewed, rejectedRate,
+                    maliciousRejects, accidentalRejects, verifiedTargetsCount,
+                    hasNewReportsAfterOpenFlag ? activeFlag : null);
 
             results.add(ModeratorAbuseSuspectResponse.builder()
                     .userId(userId)
@@ -176,10 +222,13 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
                     .reputationPoints(agg.getReputationPoints())
                     .joinedAt(agg.getJoinedAt())
                     .reports24h(agg.getReports24h())
+                    .reports7d(agg.getReports7d())
                     .totalReports(agg.getTotalReports())
                     .reviewedReports(reviewed)
                     .rejectedReports(rejected)
                     .rejectedRate(rejectedRate)
+                    .maliciousRejectsCount(maliciousRejects)
+                    .accidentalRejectsCount(accidentalRejects)
                     .distinctTargetsCount(agg.getDistinctTargets())
                     .verifiedTargetsCount(verifiedTargetsCount)
                     .suggestedFlagType(suggestedFlagType)
@@ -194,13 +243,32 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
         return results;
     }
 
-    private String buildDetectionReason(long reports24h, long rejected, long reviewed, int rejectedRate, long verifiedTargetsCount) {
+    private String buildDetectionReason(
+            long reports24h,
+            long reports7d,
+            long rejected,
+            long reviewed,
+            int rejectedRate,
+            long maliciousRejects,
+            long accidentalRejects,
+            long verifiedTargetsCount,
+            AbuseFlag priorOpenFlag) {
         List<String> signals = new ArrayList<>();
+        if (priorOpenFlag != null) {
+            signals.add("Tái phạm sau hồ sơ theo dõi ESC-" + String.format(Locale.ROOT, "%04d", priorOpenFlag.getId()));
+        }
         if (reports24h >= SUSPECT_24H_REPORT_THRESHOLD) {
             signals.add("Gửi " + reports24h + " báo cáo trong 24h qua (ngưỡng >= " + SUSPECT_24H_REPORT_THRESHOLD + ")");
+        } else if (reports7d >= SUSPECT_7D_REPORT_THRESHOLD) {
+            signals.add("Gửi " + reports7d + " báo cáo trong 7 ngày qua (ngưỡng >= " + SUSPECT_7D_REPORT_THRESHOLD + ")");
         }
         if (rejected >= SUSPECT_REJECTED_COUNT_THRESHOLD && rejectedRate >= SUSPECT_REJECTED_RATE_THRESHOLD) {
-            signals.add(rejected + "/" + reviewed + " báo cáo đã duyệt bị từ chối (" + rejectedRate + "%)");
+            signals.add(rejected + "/" + reviewed + " báo cáo đã duyệt trong 7 ngày bị từ chối (" + rejectedRate + "%)");
+        }
+        if (maliciousRejects > 0) {
+            signals.add(maliciousRejects + " báo cáo có dấu hiệu cố ý sai sự thật/nhắm đối tượng xác minh");
+        } else if (accidentalRejects >= SUSPECT_REJECTED_COUNT_THRESHOLD && rejected > 0) {
+            signals.add("Chủ yếu bị từ chối do thiếu/mờ bằng chứng (cần đối chiếu xem có vô ý)");
         }
         if (verifiedTargetsCount > 0) {
             signals.add("Báo cáo nhắm vào " + verifiedTargetsCount + " đối tượng thuộc danh sách xác minh");

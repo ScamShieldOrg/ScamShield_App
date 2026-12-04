@@ -395,7 +395,7 @@ export function ModeratorAbuseWorkspace() {
         </div>
 
         <div className="shrink-0 border-t border-border p-3.5 text-[11px] text-muted-foreground">
-          Ngưỡng phát hiện: ≥ 3 báo cáo/24h hoặc ≥ 2 báo cáo bị từ chối (≥ 50%).
+          Ngưỡng: ≥ 3 báo cáo/24h, ≥ 5 báo cáo/7 ngày, hoặc ≥ 2 bị từ chối (≥ 50% trong 7 ngày).
         </div>
       </aside>
 
@@ -564,7 +564,7 @@ export function ModeratorAbuseWorkspace() {
                     {selected.rejectedRate}%
                   </p>
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    {selected.rejectedReports}/{selected.reviewedReports} báo cáo đã duyệt
+                    {selected.rejectedReports}/{selected.reviewedReports} đã duyệt (7 ngày)
                   </p>
                 </div>
 

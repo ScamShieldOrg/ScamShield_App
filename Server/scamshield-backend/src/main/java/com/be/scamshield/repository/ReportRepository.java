@@ -126,6 +126,24 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
             """)
     long countStartedReviewsByStatus(@Param("status") ReportStatus status);
 
+    interface AbuseReviewedStats {
+        long getTotalReports();
+        long getReviewedReports();
+        long getRejectedReports();
+        long getDistinctIndicators();
+    }
+
+    @Query("""
+            select count(r) as totalReports,
+                   coalesce(sum(case when r.status in (com.be.scamshield.constant.ReportStatus.APPROVED, com.be.scamshield.constant.ReportStatus.REJECTED) then 1 else 0 end), 0) as reviewedReports,
+                   coalesce(sum(case when r.status = com.be.scamshield.constant.ReportStatus.REJECTED then 1 else 0 end), 0) as rejectedReports,
+                   count(distinct r.indicator.id) as distinctIndicators
+            from Report r
+            where r.reporterUser.id = :userId and r.createdAt >= :windowStart and r.createdAt <= :windowEnd
+            """)
+    AbuseReviewedStats getAbuseReviewedStats(@Param("userId") Long userId,
+            @Param("windowStart") LocalDateTime windowStart, @Param("windowEnd") LocalDateTime windowEnd);
+
     interface AbuseSuspectAggregate {
         Long getUserId();
         String getFullName();
@@ -134,6 +152,7 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
         Integer getReputationPoints();
         LocalDateTime getJoinedAt();
         long getReports24h();
+        long getReports7d();
         long getTotalReports();
         long getReviewedReports();
         long getRejectedReports();
@@ -149,22 +168,30 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
                    u.reputation_points AS "reputationPoints",
                    u.created_at AS "joinedAt",
                    count(r.id) FILTER (WHERE r.created_at >= :since24h) AS "reports24h",
+                   count(r.id) FILTER (WHERE r.created_at >= :since7d) AS "reports7d",
                    count(r.id) AS "totalReports",
-                   count(r.id) FILTER (WHERE r.status IN ('APPROVED', 'REJECTED')) AS "reviewedReports",
-                   count(r.id) FILTER (WHERE r.status = 'REJECTED') AS "rejectedReports",
+                   count(r.id) FILTER (WHERE r.created_at >= :since7d AND r.status IN ('APPROVED', 'REJECTED')) AS "reviewedReports",
+                   count(r.id) FILTER (WHERE r.created_at >= :since7d AND r.status = 'REJECTED') AS "rejectedReports",
                    count(DISTINCT r.indicator_id) AS "distinctTargets",
                    max(r.created_at) AS "latestReportAt"
             FROM users u
             JOIN roles ro ON ro.id = u.role_id
             JOIN reports r ON r.reporter_user_id = u.id
             WHERE ro.name = 'REGISTERED_USER'
+              AND r.created_at > COALESCE(
+                    (SELECT max(COALESCE(af_d.resolved_at, af_d.created_at))
+                     FROM abuse_flags af_d
+                     WHERE af_d.user_id = u.id AND af_d.status = 'DISMISSED'),
+                    TIMESTAMP '1970-01-01 00:00:00'
+                  )
             GROUP BY u.id, u.full_name, u.email, u.status, u.reputation_points, u.created_at
             HAVING count(r.id) FILTER (WHERE r.created_at >= :since24h) >= :reports24hThreshold
+                OR count(r.id) FILTER (WHERE r.created_at >= :since7d) >= :reports7dThreshold
                 OR (
-                    count(r.id) FILTER (WHERE r.status = 'REJECTED') >= :rejectedCountThreshold
+                    count(r.id) FILTER (WHERE r.created_at >= :since7d AND r.status = 'REJECTED') >= :rejectedCountThreshold
                     AND (
-                        count(r.id) FILTER (WHERE r.status = 'REJECTED') * 100.0
-                        / NULLIF(count(r.id) FILTER (WHERE r.status IN ('APPROVED', 'REJECTED')), 0)
+                        count(r.id) FILTER (WHERE r.created_at >= :since7d AND r.status = 'REJECTED') * 100.0
+                        / NULLIF(count(r.id) FILTER (WHERE r.created_at >= :since7d AND r.status IN ('APPROVED', 'REJECTED')), 0)
                     ) >= :rejectedRateThreshold
                 )
                 OR EXISTS (
@@ -175,7 +202,9 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
             """, nativeQuery = true)
     List<AbuseSuspectAggregate> findAbuseSuspectAggregates(
             @Param("since24h") LocalDateTime since24h,
+            @Param("since7d") LocalDateTime since7d,
             @Param("reports24hThreshold") long reports24hThreshold,
+            @Param("reports7dThreshold") long reports7dThreshold,
             @Param("rejectedCountThreshold") long rejectedCountThreshold,
             @Param("rejectedRateThreshold") double rejectedRateThreshold);
 

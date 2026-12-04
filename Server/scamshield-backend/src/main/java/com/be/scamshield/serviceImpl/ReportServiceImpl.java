@@ -451,8 +451,13 @@ public class ReportServiceImpl implements IReportService {
         if (currentUser == null || currentUser.getId() == null) {
             throw new UnauthorizedException("Vui lòng đăng nhập để thực hiện chức năng này.");
         }
-        return userRepository.findById(currentUser.getId())
+        User user = userRepository.findById(currentUser.getId())
                 .orElseThrow(() -> new UnauthorizedException("Không tìm thấy thông tin tài khoản người dùng đăng nhập."));
+        if ("SUSPENDED".equalsIgnoreCase(user.getStatus()) || "BANNED".equalsIgnoreCase(user.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Tài khoản của bạn đang bị tạm khóa hoặc cấm, không thể gửi báo cáo.");
+        }
+        return user;
     }
 
     private ReportResponse mapToResponse(Report report, List<ReportEvidence> evidences, int rewardPoints) {

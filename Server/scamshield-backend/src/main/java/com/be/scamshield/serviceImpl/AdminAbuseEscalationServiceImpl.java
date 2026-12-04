@@ -5,7 +5,12 @@ import com.be.scamshield.external.SupabaseStorageService;
 import com.be.scamshield.constant.ReportStatus;
 import com.be.scamshield.constant.AbuseFlagStatus;
 import com.be.scamshield.constant.AbuseEscalationDecision;
+import com.be.scamshield.constant.ModerationReasonCode;
+import com.be.scamshield.constant.NotificationType;
 import com.be.scamshield.constant.ReportStatus;
+import com.be.scamshield.entity.Notification;
+import com.be.scamshield.repository.NotificationRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.be.scamshield.dto.request.DecideAbuseEscalationRequest;
 import com.be.scamshield.dto.admin.AdminAbuseEscalationDetailResponse.SanctionRecommendation;
 import com.be.scamshield.security.UserPrincipal;
@@ -83,6 +88,9 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
     private final ReportEvidenceRepository reportEvidenceRepository;
     private final ModerationActionRepository moderationActionRepository;
     private final AuditLogRepository auditLogRepository;
+
+    @Autowired(required = false)
+    private NotificationRepository notificationRepository;
     private final SupabaseStorageService evidenceStorage;
 
     @Override
@@ -157,7 +165,43 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
                     .entityType("USER").entityId(targetId).previousValue(oldUserStatus).newValue(newUserStatus)
                     .reason("Hồ sơ ESC-" + id + ": " + reason).createdAt(now).build());
         }
+        sendDecisionNotification(target, id, decision, reason, now);
         return mapToResponse(flag);
+    }
+
+    private void sendDecisionNotification(
+            User target, Long flagId, AbuseEscalationDecision decision, String reason, LocalDateTime now) {
+        if (notificationRepository == null || decision == AbuseEscalationDecision.DISMISS) {
+            return;
+        }
+        String title;
+        String message;
+        switch (decision) {
+            case FLAG -> {
+                title = "Cảnh báo vi phạm quy định báo cáo";
+                message = "Tài khoản của bạn đã bị gắn cờ theo dõi do hoạt động báo cáo bất thường. Lý do: " + reason;
+            }
+            case SUSPEND -> {
+                title = "Tài khoản đã bị tạm khóa";
+                message = "Tài khoản của bạn đã bị tạm khóa quyền truy cập hệ thống. Lý do: " + reason;
+            }
+            case BAN -> {
+                title = "Tài khoản đã bị cấm vĩnh viễn";
+                message = "Tài khoản của bạn đã bị cấm vĩnh viễn do vi phạm nghiêm trọng quy định sử dụng. Lý do: " + reason;
+            }
+            default -> {
+                return;
+            }
+        }
+        notificationRepository.save(Notification.builder()
+                .user(target)
+                .type(NotificationType.SYSTEM)
+                .title(title)
+                .message(message)
+                .referenceId(flagId)
+                .isRead(false)
+                .createdAt(now)
+                .build());
     }
 
     @Override
@@ -193,7 +237,7 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
         summary.setReportIds(reportIds);
 
         ReportActivity activity = getReportActivity(user.getId(), flag.getCreatedAt());
-        SanctionRecommendation recommendation = buildRecommendation(user.getId(), activity);
+        SanctionRecommendation recommendation = buildRecommendation(user.getId(), activity, latestActions);
 
         return AdminAbuseEscalationDetailResponse.builder()
                 .escalation(summary)
@@ -208,25 +252,39 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
                 .build();
     }
 
-    private SanctionRecommendation buildRecommendation(Long userId, ReportActivity activity) {
+    private SanctionRecommendation buildRecommendation(
+            Long userId,
+            ReportActivity activity,
+            Map<Long, ModerationAction> latestActions) {
         long previousOpenFlags = abuseFlagRepository.countByUserIdAndStatus(userId, AbuseFlagStatus.OPEN.name());
         long totalRejected = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.REJECTED);
-        double rejectedPct = activity.getRejectedPercentage() == null ? 0.0 : activity.getRejectedPercentage().doubleValue();
+        double reviewedPct = activity.getReviewedRejectedPercentage() != null
+                ? activity.getReviewedRejectedPercentage().doubleValue()
+                : (activity.getRejectedPercentage() == null ? 0.0 : activity.getRejectedPercentage().doubleValue());
+        long rejected7d = activity.getReviewedReports7d() > 0 ? activity.getRejectedReports7d() : activity.getRejectedReports();
+
+        long maliciousCount = latestActions.values().stream()
+                .map(ModerationAction::getReasonCode)
+                .filter(code -> ModerationReasonCode.FALSE_OR_MALICIOUS_REPORT.name().equals(code)
+                        || ModerationReasonCode.WHITELISTED_LEGITIMATE_ENTITY.name().equals(code))
+                .count();
 
         String decision;
         String reason;
-        if (previousOpenFlags >= 1 || (totalRejected >= 5 && rejectedPct >= 80.0)) {
+        if (previousOpenFlags >= 1 || (totalRejected >= 5 && reviewedPct >= 80.0)) {
             decision = AbuseEscalationDecision.BAN.name();
             reason = previousOpenFlags >= 1
                     ? "Tài khoản tái phạm sau khi đã có " + previousOpenFlags + " hồ sơ vi phạm đang mở (OPEN) → Đề xuất CẤM VĨNH VIỄN."
-                    : "Tổng " + totalRejected + " báo cáo bị từ chối với tỷ lệ " + Math.round(rejectedPct) + "% (ngưỡng >= 5 & >= 80%) → Đề xuất CẤM VĨNH VIỄN.";
-        } else if ((activity.getRejectedReports() >= 2 && rejectedPct >= 50.0) || activity.getTotalReports() >= 5) {
+                    : "Tổng " + totalRejected + " báo cáo bị từ chối với tỷ lệ " + Math.round(reviewedPct) + "% (ngưỡng >= 5 & >= 80%) → Đề xuất CẤM VĨNH VIỄN.";
+        } else if (maliciousCount >= 2 || (rejected7d >= 2 && reviewedPct >= 50.0) || activity.getTotalReports() >= 5 || activity.getReports7d() >= 5) {
             decision = AbuseEscalationDecision.SUSPEND.name();
-            reason = "Có " + activity.getRejectedReports() + " báo cáo bị từ chối trong 24h (" + Math.round(rejectedPct)
-                    + "%) hoặc gửi >= 5 báo cáo/24h → Đề xuất TẠM KHÓA.";
+            reason = maliciousCount >= 2
+                    ? "Có " + maliciousCount + " báo cáo sai sự thật hoặc nhắm vào đối tượng xác minh → Đề xuất TẠM KHÓA."
+                    : "Trong 7 ngày qua có " + rejected7d + " báo cáo bị từ chối trên đã duyệt (" + Math.round(reviewedPct)
+                            + "%) hoặc gửi >= 5 báo cáo → Đề xuất TẠM KHÓA.";
         } else {
             decision = AbuseEscalationDecision.FLAG.name();
-            reason = "Phát hiện dấu hiệu bất thường mức độ đầu → Đề xuất GẮN CỜ theo dõi.";
+            reason = "Phát hiện dấu hiệu bất thường mức độ đầu (chưa có đủ dấu hiệu cố ý lạm dụng) → Đề xuất GẮN CỜ theo dõi.";
         }
         return SanctionRecommendation.builder()
                 .recommendedDecision(decision)
@@ -242,9 +300,21 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
         BigDecimal rejectedPercentage = totals.getTotalReports() == 0 ? null
                 : BigDecimal.valueOf(totals.getRejectedReports()).multiply(BigDecimal.valueOf(100))
                         .divide(BigDecimal.valueOf(totals.getTotalReports()), 2, RoundingMode.HALF_UP);
+
+        ReportRepository.AbuseReviewedStats stats7d = reportRepository.getAbuseReviewedStats(userId, windowEnd.minusDays(7), windowEnd);
+        long reports7d = stats7d == null ? totals.getTotalReports() : stats7d.getTotalReports();
+        long reviewed7d = stats7d == null ? 0L : stats7d.getReviewedReports();
+        long rejected7d = stats7d == null ? totals.getRejectedReports() : stats7d.getRejectedReports();
+        BigDecimal reviewedRejectedPercentage = reviewed7d == 0 ? null
+                : BigDecimal.valueOf(rejected7d).multiply(BigDecimal.valueOf(100))
+                        .divide(BigDecimal.valueOf(reviewed7d), 2, RoundingMode.HALF_UP);
+
         return ReportActivity.builder().windowStart(windowStart).windowEnd(windowEnd)
                 .totalReports(totals.getTotalReports()).rejectedReports(totals.getRejectedReports())
-                .distinctIndicators(totals.getDistinctIndicators()).rejectedPercentage(rejectedPercentage).build();
+                .distinctIndicators(totals.getDistinctIndicators()).rejectedPercentage(rejectedPercentage)
+                .reports7d(reports7d).reviewedReports7d(reviewed7d).rejectedReports7d(rejected7d)
+                .reviewedRejectedPercentage(reviewedRejectedPercentage)
+                .build();
     }
 
     private RelatedReport mapRelatedReport(Report report, ModerationAction action, List<ReportEvidence> evidences) {

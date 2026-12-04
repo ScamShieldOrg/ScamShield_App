@@ -54,7 +54,7 @@ class ModeratorAbuseSuspectServiceImplTest {
         AbuseSuspectAggregate user1 = mockAggregate(10L, "Nguyễn Văn A", "a@test.com", 1L, 3L, 3L, 2L, 3L);
         AbuseSuspectAggregate user2 = mockAggregate(20L, "Trần Văn B", "b@test.com", 4L, 4L, 0L, 0L, 4L);
 
-        when(reportRepository.findAbuseSuspectAggregates(any(), eq(3L), eq(2L), eq(50.0d)))
+        when(reportRepository.findAbuseSuspectAggregates(any(), any(), eq(3L), eq(5L), eq(2L), eq(50.0d)))
                 .thenReturn(List.of(user1, user2));
 
         User u1 = User.builder().id(10L).fullName("Nguyễn Văn A").build();
@@ -105,6 +105,7 @@ class ModeratorAbuseSuspectServiceImplTest {
             @Override public Integer getReputationPoints() { return 10; }
             @Override public LocalDateTime getJoinedAt() { return now.minusDays(10); }
             @Override public long getReports24h() { return reports24h; }
+            @Override public long getReports7d() { return total; }
             @Override public long getTotalReports() { return total; }
             @Override public long getReviewedReports() { return reviewed; }
             @Override public long getRejectedReports() { return rejected; }

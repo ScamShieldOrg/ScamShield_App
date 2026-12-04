@@ -22,10 +22,13 @@ public class ModeratorAbuseSuspectResponse {
     private LocalDateTime joinedAt;
 
     private long reports24h;
+    private long reports7d;
     private long totalReports;
     private long reviewedReports;
     private long rejectedReports;
     private int rejectedRate;
+    private long maliciousRejectsCount;
+    private long accidentalRejectsCount;
     private long distinctTargetsCount;
     private long verifiedTargetsCount;
 

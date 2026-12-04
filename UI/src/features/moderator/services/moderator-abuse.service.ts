@@ -29,10 +29,13 @@ export interface ModeratorAbuseSuspectItem {
   reputationPoints: number | null
   joinedAt: string | null
   reports24h: number
+  reports7d?: number
   totalReports: number
   reviewedReports: number
   rejectedReports: number
   rejectedRate: number
+  maliciousRejectsCount?: number
+  accidentalRejectsCount?: number
   distinctTargetsCount: number
   verifiedTargetsCount: number
   suggestedFlagType: AbuseFlagType

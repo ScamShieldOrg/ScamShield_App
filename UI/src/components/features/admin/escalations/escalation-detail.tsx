@@ -103,14 +103,25 @@ export function EscalationDetail({
     : new Set(reports?.map((r) => r.targetValue || r.indicatorId).filter(Boolean)).size ||
       reportsCount
 
+  const hasReviewed7d =
+    activity.reviewedReports7d !== undefined && activity.reviewedReports7d > 0
+
   const rejectionRate =
-    useActivityWindow &&
-    activity.rejectedPercentage !== null &&
-    activity.rejectedPercentage !== undefined
+    hasReviewed7d &&
+    activity.reviewedRejectedPercentage !== null &&
+    activity.reviewedRejectedPercentage !== undefined
+      ? Math.round(Number(activity.reviewedRejectedPercentage))
+      : useActivityWindow &&
+        activity.rejectedPercentage !== null &&
+        activity.rejectedPercentage !== undefined
       ? Math.round(Number(activity.rejectedPercentage))
       : totalReportsCount > 0
       ? Math.round((rejectedReportsCount / totalReportsCount) * 100)
       : 0
+
+  const rejectionContext = hasReviewed7d
+    ? `${activity.rejectedReports7d ?? 0}/${activity.reviewedReports7d} đã duyệt (7 ngày)`
+    : `${rejectedReportsCount}/${totalReportsCount} báo cáo`
 
   return (
     <div className="min-w-0 space-y-4">
@@ -196,7 +207,7 @@ export function EscalationDetail({
           <MetricCard
             label="Bị từ chối"
             value={`${rejectionRate}%`}
-            context={`${rejectedReportsCount}/${totalReportsCount} báo cáo`}
+            context={rejectionContext}
             tone="warning"
             icon={<Prohibit size={15} weight="duotone" />}
           />
