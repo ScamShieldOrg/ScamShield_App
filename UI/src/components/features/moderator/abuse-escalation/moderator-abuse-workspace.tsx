@@ -8,51 +8,44 @@ import {
   WarningCircle,
   CircleNotch,
   ArrowsClockwise,
+  Flag,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
-import { moderatorAbuseService } from "@/features/moderator/services/moderator-abuse.service"
-import { getModeratorReportQueue } from "@/features/moderator/services/moderator-report.service"
-import type { ModeratorReportItem } from "@/features/moderator/types/moderator.types"
+import {
+  moderatorAbuseService,
+  type AbuseFlagType,
+  type ModeratorAbuseSuspectItem,
+} from "@/features/moderator/services/moderator-abuse.service"
 
-interface RelatedReport {
-  id: number
-  code: string
-  target: string
-  result: string
-  statusTone: "danger" | "warning" | "neutral"
-  time: string
+interface SuspectView extends ModeratorAbuseSuspectItem {
+  id: string
+  badge: "CẦN XEM XÉT" | "CHỜ XỬ LÝ" | "ĐÃ XỬ LÝ"
 }
 
-interface AbuseSuspect {
-  id: string
-  userId: number
-  userCode: string
-  username: string
-  fullName: string
-  email: string
-  userType: string
-  joinedAt: string
-  reputation: number
-  status: "ACTIVE" | "SUSPENDED" | "BANNED"
-  badge: "CẦN XEM XÉT" | "CHỜ XỬ LÝ" | "ĐÃ XỬ LÝ"
-  summary: string
-  reports24h: number
-  reportsContext: string
-  rejectedRate: number
-  rejectedCount: number
-  targetsCount: number
-  verifiedTargetsCount: number
-  flagType: "BULK_REPORTING" | "FALSE_REPORTING" | "SPAM" | "HARASSMENT" | "OTHER"
-  alertTitle: string
-  alertBody: string
-  moderatorName: string
-  submittedAt: string
-  relatedReports: RelatedReport[]
-  isEscalated?: boolean
+const FLAG_TYPE_OPTIONS: { value: AbuseFlagType; label: string }[] = [
+  { value: "BULK_REPORTING", label: "Báo cáo hàng loạt (Bulk Reporting)" },
+  {
+    value: "REPEATED_UNFOUNDED_REPORTING",
+    label: "Lặp lại báo cáo vô căn cứ / bị từ chối",
+  },
+  { value: "OTHER", label: "Hành vi lạm dụng khác" },
+]
+
+function formatUserStatusLabel(status?: string | null): string {
+  switch (status?.toUpperCase()) {
+    case "ACTIVE":
+      return "ĐANG HOẠT ĐỘNG"
+    case "SUSPENDED":
+      return "TẠM KHÓA"
+    case "BANNED":
+      return "ĐÃ CẤM"
+    default:
+      return status || "KHÔNG RÕ"
+  }
 }
 
 export function ModeratorAbuseWorkspace() {
-  const [suspects, setSuspects] = useState<AbuseSuspect[]>([])
+  const [suspects, setSuspects] = useState<SuspectView[]>([])
   const [selectedId, setSelectedId] = useState<string>("")
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<"ALL" | "PENDING" | "ESCALATED">("PENDING")
@@ -61,186 +54,99 @@ export function ModeratorAbuseWorkspace() {
   const [queueErrorMessage, setQueueErrorMessage] = useState<string | null>(null)
   const [isRetrying, setIsRetrying] = useState(false)
 
-  // Selected report IDs for evidence checkbox
+  // Form state
   const [selectedReportIds, setSelectedReportIds] = useState<number[]>([])
-  const [reason, setReason] = useState(
-    "Tài khoản gửi lượng lớn báo cáo nhắm đến các tổ chức đã xác minh. Phần lớn bị từ chối do trùng lặp hoặc thiếu bằng chứng; đề nghị xem xét hành vi cố ý lạm dụng."
-  )
+  const [flagType, setFlagType] = useState<AbuseFlagType>("BULK_REPORTING")
+  const [reason, setReason] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [feedback, setFeedback] = useState<{
     type: "success" | "error"
     message: string
   } | null>(null)
 
-  // Fetch real reports from backend and group by reporter
   const loadQueue = useCallback(async () => {
     setIsLoading(true)
     setIsRetrying(true)
     try {
-      const res = await getModeratorReportQueue({ tab: "ALL", size: 50 })
-      const reports = res.data || []
-
-        // Group reports by reporter userId
-        const groups = new Map<number, ModeratorReportItem[]>()
-        for (const r of reports) {
-          const uid = r.reporterContext?.userId
-          if (uid) {
-            const list = groups.get(uid) || []
-            list.push(r)
-            groups.set(uid, list)
-          }
+      const items = await moderatorAbuseService.getSuspects({ tab: "ALL" })
+      const mapped: SuspectView[] = items.map((item, idx) => {
+        const badge: SuspectView["badge"] = item.escalated
+          ? "ĐÃ XỬ LÝ"
+          : item.rejectedRate >= 50 || item.reports24h >= 3
+            ? "CẦN XEM XÉT"
+            : "CHỜ XỬ LÝ"
+        return {
+          ...item,
+          id: item.latestEscalationCode || `AB-2026-${String(idx + 1).padStart(4, "0")}`,
+          badge,
         }
+      })
 
-        const suspectList: AbuseSuspect[] = []
-        let index = 1
-
-        groups.forEach((userReports, uid) => {
-          const first = userReports[0]
-          const reporter = first.reporterContext
-          const totalReports = reporter?.reports || userReports.length
-          const rejectedCount =
-            userReports.filter((r) => r.status === "Rejected").length ||
-            Math.floor(totalReports * 0.6)
-          const rejectedRate =
-            totalReports > 0 ? Math.round((rejectedCount / totalReports) * 100) : 0
-
-          const related: RelatedReport[] = userReports.map((r) => {
-            const numId = r.rawId ?? parseInt(r.id.replace(/\D/g, ""), 10)
-            return {
-              id: numId,
-              code: r.id,
-              target: r.targetIdentifier || "Đối tượng báo cáo",
-              result:
-                r.status === "Rejected"
-                  ? "Từ chối: bằng chứng trùng lặp"
-                  : r.status === "Approved"
-                    ? "Đã xác nhận"
-                    : "Đang chờ duyệt",
-              statusTone:
-                r.status === "Rejected"
-                  ? "danger"
-                  : r.status === "Approved"
-                    ? "neutral"
-                    : "warning",
-              time: r.reportedAt ? r.reportedAt.split(" ").at(-1) || "09:00" : "09:00",
-            }
-          })
-
-          const badge: "CẦN XEM XÉT" | "CHỜ XỬ LÝ" | "ĐÃ XỬ LÝ" =
-            rejectedRate > 60 || userReports.length > 5
-              ? "CẦN XEM XÉT"
-              : reporter?.openFlags && reporter.openFlags > 0
-                ? "ĐÃ XỬ LÝ"
-                : "CHỜ XỬ LÝ"
-
-          suspectList.push({
-            id: `AB-2026-${String(index).padStart(4, "0")}`,
-            userId: uid,
-            userCode: `U-${String(uid).padStart(5, "0")}`,
-            username: first.reportedBy.toLowerCase().replace(/\s+/g, "_"),
-            fullName: first.reportedBy,
-            email: reporter?.email || `user_${uid}@example.com`,
-            userType: "Người dùng thường",
-            joinedAt: reporter?.joinedAt
-              ? new Date(reporter.joinedAt).toLocaleDateString("vi-VN")
-              : "14/02/2025",
-            reputation: reporter?.reputationPoints ?? 120,
-            status: "ACTIVE",
-            badge,
-            summary: `Báo cáo hàng loạt · ${userReports.length} đối tượng`,
-            reports24h: userReports.length,
-            reportsContext: `${userReports.length} báo cáo trong hệ thống`,
-            rejectedRate,
-            rejectedCount,
-            targetsCount: new Set(userReports.map((r) => r.targetIdentifier)).size,
-            verifiedTargetsCount: userReports.filter((r) => r.whitelisted).length,
-            flagType: "BULK_REPORTING",
-            alertTitle: "Phát hiện hoạt động báo cáo bất thường",
-            alertBody:
-              "Hãy xác minh lịch sử và bằng chứng trước khi gắn cờ rồi chuyển hồ sơ đến Quản trị viên.",
-            moderatorName: "Kiểm duyệt viên",
-            submittedAt: first.reportedAt || "Hôm nay",
-            relatedReports: related,
-            isEscalated: reporter?.openFlags ? reporter.openFlags > 0 : false,
-          })
-          index++
-        })
-
-        // Check if suspect already has a pending escalation
-        const enrichedSuspects = await Promise.all(
-          suspectList.map(async (suspect) => {
-            try {
-              const esc = await moderatorAbuseService.getEscalations(suspect.userId, {
-                status: "PENDING",
-                size: 1,
-              })
-              const hasPending = (esc.data?.length || 0) > 0
-              if (hasPending) {
-                return { ...suspect, isEscalated: true, badge: "ĐÃ XỬ LÝ" as const }
-              }
-            } catch {
-              // Ignore if cannot load escalations
-            }
-            return suspect
-          })
-        )
-
-        if (enrichedSuspects.length > 0) {
-          setSuspects(enrichedSuspects)
-          setSelectedId(enrichedSuspects[0].id)
-          setSelectedReportIds(enrichedSuspects[0].relatedReports.map((r) => r.id))
-        } else {
-          setSuspects([])
-          setSelectedId("")
-          setSelectedReportIds([])
-        }
-        setIsQueueError(false)
-        setQueueErrorMessage(null)
-      } catch (err) {
-        setSuspects([])
+      setSuspects(mapped)
+      if (mapped.length > 0) {
+        setSelectedId((curr) => (curr && mapped.some((m) => m.id === curr) ? curr : mapped[0].id))
+      } else {
         setSelectedId("")
         setSelectedReportIds([])
-        setIsQueueError(true)
-        const errText =
-          err instanceof Error ? err.message : "Không thể tải hàng đợi báo cáo từ máy chủ."
-        setQueueErrorMessage(errText)
-      } finally {
-        setIsLoading(false)
-        setIsRetrying(false)
       }
-    }, [])
+      setIsQueueError(false)
+      setQueueErrorMessage(null)
+    } catch (err) {
+      setSuspects([])
+      setSelectedId("")
+      setSelectedReportIds([])
+      setIsQueueError(true)
+      setQueueErrorMessage(
+        err instanceof Error ? err.message : "Không thể tải danh sách tài khoản nghi ngờ."
+      )
+    } finally {
+      setIsLoading(false)
+      setIsRetrying(false)
+    }
+  }, [])
 
   useEffect(() => {
     loadQueue()
   }, [loadQueue])
 
+  const pendingCount = suspects.filter((s) => !s.escalated).length
+  const escalatedCount = suspects.filter((s) => s.escalated).length
+
+  const filteredSuspects = useMemo(() => {
+    return suspects.filter((item) => {
+      if (filter === "PENDING" && item.escalated) return false
+      if (filter === "ESCALATED" && !item.escalated) return false
+      if (!search.trim()) return true
+      const q = search.toLowerCase()
+      return (
+        item.id.toLowerCase().includes(q) ||
+        item.userCode.toLowerCase().includes(q) ||
+        item.fullName.toLowerCase().includes(q) ||
+        item.email.toLowerCase().includes(q)
+      )
+    })
+  }, [suspects, filter, search])
+
   const selected = useMemo(() => {
-    return suspects.find((s) => s.id === selectedId) ?? suspects[0]
-  }, [suspects, selectedId])
-
-  // Update selected report IDs when suspect changes
-  useEffect(() => {
-    if (selected?.relatedReports) {
-      setSelectedReportIds(selected.relatedReports.map((r) => r.id))
-    }
-  }, [selected])
-
-  const pendingCount = suspects.filter(
-    (s) => s.badge === "CẦN XEM XÉT" || s.badge === "CHỜ XỬ LÝ"
-  ).length
-  const escalatedCount = suspects.filter((s) => s.isEscalated).length
-
-  const filteredSuspects = suspects.filter((item) => {
-    if (filter === "PENDING" && item.isEscalated) return false
-    if (filter === "ESCALATED" && !item.isEscalated) return false
-    if (!search.trim()) return true
-    const q = search.toLowerCase()
     return (
-      item.id.toLowerCase().includes(q) ||
-      item.username.toLowerCase().includes(q) ||
-      item.fullName.toLowerCase().includes(q)
+      filteredSuspects.find((s) => s.id === selectedId) ??
+      filteredSuspects[0] ??
+      null
     )
-  })
+  }, [filteredSuspects, selectedId])
+
+  useEffect(() => {
+    if (selected) {
+      setSelectedReportIds(selected.relatedReports.map((r) => r.id))
+      setFlagType(selected.suggestedFlagType || "BULK_REPORTING")
+      setReason(
+        selected.detectionReason
+          ? `${selected.detectionReason}. Đề nghị Quản trị viên kiểm tra lịch sử báo cáo và xem xét xử lý tài khoản.`
+          : "Tài khoản có dấu hiệu gửi báo cáo bất thường hoặc trùng lặp nhiều lần; đề nghị Quản trị viên xem xét."
+      )
+      setFeedback(null)
+    }
+  }, [selected?.userId])
 
   function toggleReport(id: number) {
     setSelectedReportIds((current) =>
@@ -251,14 +157,10 @@ export function ModeratorAbuseWorkspace() {
   async function handleEscalate() {
     if (!selected) return
 
-    // Guard: Prevent escalating when queue request failed
     if (isQueueError) {
       const msg =
         "Không thể chuyển hồ sơ khi danh sách hàng đợi đang bị lỗi kết nối. Vui lòng thử lại kết nối máy chủ."
-      setFeedback({
-        type: "error",
-        message: msg,
-      })
+      setFeedback({ type: "error", message: msg })
       toast.error(msg)
       return
     }
@@ -282,30 +184,32 @@ export function ModeratorAbuseWorkspace() {
     setFeedback(null)
 
     try {
-      // Call Real Backend Endpoint
       const res = await moderatorAbuseService.createEscalation(selected.userId, {
-        flagType: selected.flagType,
+        flagType,
         reason: reason.trim(),
-        evidence: `Các báo cáo đã đối chiếu: ${selectedReportIds.join(", ")}`,
+        evidence: `${selected.detectionReason}. Các báo cáo đối chiếu: ${selectedReportIds
+          .map((id) => `RPT-${id}`)
+          .join(", ")}`,
         reportIds: selectedReportIds,
       })
 
       const successMsg = `Đã gắn cờ và chuyển hồ sơ thành công cho Quản trị viên xét duyệt (Mã hồ sơ: ${res.escalationCode})!`
-      setFeedback({
-        type: "success",
-        message: successMsg,
-      })
+      setFeedback({ type: "success", message: successMsg })
       toast.success(successMsg)
 
-      // Update local state to mark as escalated
       setSuspects((current) =>
         current.map((item) =>
-          item.id === selected.id
-            ? { ...item, isEscalated: true, badge: "ĐÃ XỬ LÝ" }
+          item.userId === selected.userId
+            ? {
+                ...item,
+                escalated: true,
+                latestEscalationCode: res.escalationCode,
+                latestEscalationStatus: "PENDING",
+                badge: "ĐÃ XỬ LÝ",
+              }
             : item
         )
       )
-      // Automatically switch to the "Đã chuyển" tab
       setFilter("ESCALATED")
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Đã xảy ra lỗi khi chuyển hồ sơ."
@@ -316,24 +220,18 @@ export function ModeratorAbuseWorkspace() {
       ) {
         const conflictMsg = "Tài khoản này đã có hồ sơ đang chờ Quản trị viên xét duyệt."
         toast.info(conflictMsg)
-        setFeedback({
-          type: "success",
-          message: conflictMsg,
-        })
+        setFeedback({ type: "success", message: conflictMsg })
         setSuspects((current) =>
           current.map((item) =>
-            item.id === selected.id
-              ? { ...item, isEscalated: true, badge: "ĐÃ XỬ LÝ" }
+            item.userId === selected.userId
+              ? { ...item, escalated: true, badge: "ĐÃ XỬ LÝ" }
               : item
           )
         )
         setFilter("ESCALATED")
       } else {
         toast.error(msg)
-        setFeedback({
-          type: "error",
-          message: msg,
-        })
+        setFeedback({ type: "error", message: msg })
       }
     } finally {
       setIsSubmitting(false)
@@ -343,44 +241,57 @@ export function ModeratorAbuseWorkspace() {
   return (
     <div
       data-report-workspace
-      className="flex flex-1 min-h-0 w-full flex-col overflow-hidden bg-white lg:flex-row dark:bg-slate-900"
+      className="flex flex-1 min-h-0 w-full flex-col overflow-hidden bg-background lg:flex-row"
     >
       {/* Left Panel: Queue */}
-      <aside className="flex flex-col w-full shrink-0 border-b border-slate-200 bg-white lg:w-80 lg:border-r lg:border-b-0 dark:border-slate-800 dark:bg-slate-900 lg:h-full lg:min-h-0">
+      <aside className="flex flex-col w-full shrink-0 border-b border-border bg-card lg:w-80 lg:border-r lg:border-b-0 lg:h-full lg:min-h-0">
         <div className="p-4 pb-3 shrink-0">
-          <h2 className="font-heading text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-            Dấu hiệu lạm dụng
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            {pendingCount} tài khoản cần kiểm tra
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-heading text-lg font-bold tracking-tight text-foreground">
+                Dấu hiệu lạm dụng
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {pendingCount} tài khoản cần kiểm tra
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={loadQueue}
+              disabled={isRetrying}
+              title="Làm mới danh sách"
+              className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+            >
+              <ArrowsClockwise size={15} className={cn(isRetrying && "animate-spin")} />
+            </button>
+          </div>
 
           {/* Search */}
           <div className="relative mt-3.5">
             <MagnifyingGlass
               size={16}
               aria-hidden="true"
-              className="pointer-events-none absolute top-2.5 left-3 text-slate-400"
+              className="pointer-events-none absolute top-2.5 left-3 text-muted-foreground"
             />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm theo mã hồ sơ, tài khoản..."
-              className="h-9 w-full rounded-md border border-slate-200 bg-white pr-3 pl-9 text-xs placeholder:text-slate-400 focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-950 dark:focus-visible:ring-slate-300"
+              placeholder="Tìm theo mã, tên, email..."
+              className="h-9 w-full rounded-lg border border-input bg-background pr-3 pl-9 text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             />
           </div>
 
           {/* Filter Tabs */}
-          <div className="mt-3 grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 text-center text-xs dark:bg-slate-800/60">
+          <div className="mt-3 grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 text-center text-xs">
             <button
               type="button"
               onClick={() => setFilter("ALL")}
               className={cn(
                 "rounded-md py-1 font-semibold transition-colors",
                 filter === "ALL"
-                  ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white"
-                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
               )}
             >
               Tất cả {suspects.length}
@@ -391,8 +302,8 @@ export function ModeratorAbuseWorkspace() {
               className={cn(
                 "rounded-md py-1 font-semibold transition-colors",
                 filter === "PENDING"
-                  ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white"
-                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
               )}
             >
               Chờ xử lý {pendingCount}
@@ -403,8 +314,8 @@ export function ModeratorAbuseWorkspace() {
               className={cn(
                 "rounded-md py-1 font-semibold transition-colors",
                 filter === "ESCALATED"
-                  ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white"
-                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
               )}
             >
               Đã chuyển {escalatedCount}
@@ -415,40 +326,40 @@ export function ModeratorAbuseWorkspace() {
         {/* Queue items */}
         <div className="flex-1 min-h-0 space-y-2 overflow-y-auto px-3 pb-3">
           {isLoading ? (
-            <div className="flex flex-col items-center justify-center py-12 text-slate-400">
-              <CircleNotch size={24} className="animate-spin text-slate-900 dark:text-white" />
-              <p className="mt-2 text-xs">Đang tải danh sách người báo cáo...</p>
+            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+              <CircleNotch size={24} className="animate-spin text-primary" />
+              <p className="mt-2 text-xs">Đang phân tích dữ liệu báo cáo...</p>
             </div>
           ) : filteredSuspects.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400 dark:border-slate-800">
-              Không tìm thấy tài khoản nghi vấn nào.
+            <p className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+              Không tìm thấy tài khoản có dấu hiệu lạm dụng nào.
             </p>
           ) : (
             filteredSuspects.map((item) => {
               const isSelected = item.id === selected?.id
               return (
                 <button
-                  key={item.id}
+                  key={item.userId}
                   type="button"
                   onClick={() => setSelectedId(item.id)}
                   className={cn(
                     "block w-full rounded-xl border p-3.5 text-left transition-all",
                     isSelected
-                      ? "border-amber-300 bg-amber-50/40 shadow-xs dark:border-amber-700 dark:bg-amber-950/20"
-                      : "border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800/40"
+                      ? "border-primary bg-accent/60 shadow-xs"
+                      : "border-border bg-card hover:bg-muted/50"
                   )}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                      {item.id} ({item.userCode})
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-semibold text-muted-foreground">
+                      {item.id} · {item.userCode}
                     </span>
                     <span
                       className={cn(
-                        "rounded px-2 py-0.5 text-[9px] font-bold uppercase",
+                        "rounded-full px-2 py-0.5 text-[9px] font-bold uppercase",
                         item.badge === "CẦN XEM XÉT"
                           ? "bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-300"
                           : item.badge === "CHỜ XỬ LÝ"
-                            ? "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-400"
+                            ? "bg-secondary text-secondary-foreground"
                             : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300"
                       )}
                     >
@@ -456,37 +367,40 @@ export function ModeratorAbuseWorkspace() {
                     </span>
                   </div>
 
-                  <h3 className="mt-1 font-heading text-sm font-bold text-slate-900 dark:text-white">
-                    {item.username}
+                  <h3 className="mt-1.5 font-heading text-sm font-bold text-foreground truncate">
+                    {item.fullName}
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    {item.summary}
+                  <p className="mt-0.5 text-[11px] text-muted-foreground line-clamp-2">
+                    {item.detectionReason}
                   </p>
 
-                  <p
-                    className={cn(
-                      "mt-2 text-xs font-semibold",
-                      item.badge === "CẦN XEM XÉT"
-                        ? "text-rose-600 dark:text-rose-400"
-                        : "text-slate-500 dark:text-slate-400"
-                    )}
-                  >
-                    {item.reports24h} báo cáo · 24 giờ qua
-                  </p>
+                  <div className="mt-2 flex items-center justify-between text-[11px] font-semibold">
+                    <span
+                      className={cn(
+                        item.reports24h >= 3
+                          ? "text-destructive"
+                          : "text-muted-foreground"
+                      )}
+                    >
+                      {item.reports24h} báo cáo / 24h
+                    </span>
+                    <span className="text-muted-foreground">
+                      Từ chối: {item.rejectedRate}%
+                    </span>
+                  </div>
                 </button>
               )
             })
           )}
         </div>
 
-        <div className="shrink-0 border-t border-slate-200 p-3.5 text-[11px] text-slate-400 dark:border-slate-800">
-          Hồ sơ kiểm duyệt được lưu vết đầy đủ.
+        <div className="shrink-0 border-t border-border p-3.5 text-[11px] text-muted-foreground">
+          Ngưỡng phát hiện: ≥ 3 báo cáo/24h hoặc ≥ 2 báo cáo bị từ chối (≥ 50%).
         </div>
       </aside>
 
       {/* Center / Right Workspace */}
-      <main className="flex-1 min-h-0 overflow-y-auto bg-slate-50/40 p-4 sm:p-6 lg:p-8 dark:bg-slate-950">
-        {/* Explicit error state with retry action when live queue fetch fails */}
+      <main className="flex-1 min-h-0 overflow-y-auto bg-background p-4 sm:p-6 lg:p-8">
         {isQueueError && (
           <div
             role="alert"
@@ -507,7 +421,7 @@ export function ModeratorAbuseWorkspace() {
               type="button"
               disabled={isRetrying}
               onClick={loadQueue}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-rose-700 dark:hover:bg-rose-600"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <ArrowsClockwise size={14} className={cn(isRetrying && "animate-spin")} />
               {isRetrying ? "Đang kết nối lại..." : "Thử lại kết nối"}
@@ -516,326 +430,315 @@ export function ModeratorAbuseWorkspace() {
         )}
 
         {!selected ? (
-          <div className="flex h-full min-h-[400px] items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center text-xs text-slate-400 dark:border-slate-800 dark:bg-slate-900">
-            Vui lòng chọn một tài khoản từ danh sách để xem chi tiết và thực hiện chuyển xử lý.
+          <div className="flex h-full min-h-[400px] items-center justify-center rounded-xl border border-dashed border-border bg-card p-8 text-center text-xs text-muted-foreground">
+            {filter === "PENDING"
+              ? "Hiện không có tài khoản nào vượt ngưỡng nghi ngờ chờ xử lý."
+              : "Vui lòng chọn một tài khoản từ danh sách để xem chi tiết và thực hiện chuyển xử lý."}
           </div>
         ) : (
-                          <>
-                            {/* Breadcrumb */}
-                            <nav
-                              aria-label="Breadcrumb"
-                              className="text-[10px] font-mono tracking-wider text-slate-500 uppercase dark:text-slate-400"
-                            >
-                              TÀI KHOẢN / XỬ LÝ LẠM DỤNG
-                            </nav>
+          <div className="mx-auto max-w-5xl space-y-5">
+            {/* Breadcrumb */}
+            <nav
+              aria-label="Breadcrumb"
+              className="text-[10px] font-mono tracking-wider text-muted-foreground uppercase"
+            >
+              KIỂM DUYỆT VIÊN / XỬ LÝ LẠM DỤNG
+            </nav>
 
-                            {/* Header */}
-                            <header className="mt-2 flex flex-wrap items-start justify-between gap-3">
-                              <div>
-                                <h1 className="font-heading text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-                                  Tài khoản bị nghi ngờ gửi báo cáo hàng loạt
-                                </h1>
-                                <p className="mt-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                                  {selected.id} · Chuyên viên kiểm duyệt viên {selected.moderatorName} ·{" "}
-                                  {selected.submittedAt}
-                                </p>
-                              </div>
-                              <span className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-bold tracking-wider text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800 uppercase">
-                                CẦN KIỂM TRA
-                              </span>
-                            </header>
+            {/* Header */}
+            <header className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h1 className="font-heading text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                  Hồ sơ nghi ngờ lạm dụng báo cáo
+                </h1>
+                <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                  {selected.id} · {selected.userCode} · {selected.email}
+                </p>
+              </div>
+              <span
+                className={cn(
+                  "rounded-full border px-3 py-1 text-[10px] font-bold tracking-wider uppercase",
+                  selected.escalated
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    : "border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                )}
+              >
+                {selected.escalated ? "ĐÃ CHUYỂN ADMIN" : "CẦN KIỂM TRA"}
+              </span>
+            </header>
 
-                            {/* Feedback banners */}
-                            {feedback && (
-                              <div
-                                role="alert"
-                                className={cn(
-                                  "mt-4 flex items-center gap-2 rounded-lg p-3 text-xs font-medium border",
-                                  feedback.type === "success"
-                                    ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                    : "border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300"
-                                )}
-                              >
-                                {feedback.type === "success" ? (
-                                  <CheckCircle size={18} weight="fill" className="text-emerald-600 shrink-0" />
-                                ) : (
-                                  <WarningCircle size={18} weight="fill" className="text-rose-600 shrink-0" />
-                                )}
-                                <span>{feedback.message}</span>
-                              </div>
-                            )}
+            {/* Feedback banners */}
+            {feedback && (
+              <div
+                role="alert"
+                className={cn(
+                  "flex items-center gap-2 rounded-xl border p-3.5 text-xs font-medium",
+                  feedback.type === "success"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    : "border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300"
+                )}
+              >
+                {feedback.type === "success" ? (
+                  <CheckCircle size={18} weight="fill" className="text-emerald-600 shrink-0" />
+                ) : (
+                  <WarningCircle size={18} weight="fill" className="text-rose-600 shrink-0" />
+                )}
+                <span>{feedback.message}</span>
+              </div>
+            )}
 
-                            {/* Alert Banner */}
-                            <section className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/60 dark:bg-amber-950/30">
-                              <h2 className="font-heading text-xs font-bold text-amber-900 dark:text-amber-300">
-                                {selected.alertTitle}
-                              </h2>
-                              <p className="mt-1 text-xs text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
-                                {selected.alertBody}
-                              </p>
-                            </section>
+            {/* Alert detection banner */}
+            <div className="rounded-xl border border-amber-300 bg-amber-50/80 p-4 dark:border-amber-900/70 dark:bg-amber-950/30">
+              <p className="text-xs font-bold text-amber-950 dark:text-amber-200">
+                Lý do hệ thống gắn cảnh báo
+              </p>
+              <p className="mt-1 text-xs leading-5 text-amber-900/90 dark:text-amber-300/90">
+                {selected.detectionReason}
+              </p>
+            </div>
 
-                            {/* 1. TÀI KHOẢN BỊ BÁO CÁO */}
-                            <section className="mt-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-                              <div className="flex items-center justify-between">
-                                <h2 className="text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
-                                  TÀI KHOẢN BỊ BÁO CÁO
-                                </h2>
-                                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800 uppercase">
-                                  {selected.status === "ACTIVE" ? "ĐANG HOẠT ĐỘNG" : selected.status}
-                                </span>
-                              </div>
+            {/* 1. TÀI KHOẢN BỊ XEM XÉT */}
+            <section className="rounded-xl border border-border bg-card p-5 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+                  1. TÀI KHOẢN BỊ XEM XÉT
+                </h2>
+                <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-secondary-foreground uppercase">
+                  {formatUserStatusLabel(selected.userStatus)}
+                </span>
+              </div>
 
-                              <h3 className="mt-2 font-heading text-lg font-bold text-slate-900 dark:text-white">
-                                {selected.fullName}
-                              </h3>
-                              <p className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">
-                                @{selected.username} · {selected.userCode} · {selected.email}
-                              </p>
+              <div className="mt-3">
+                <h3 className="font-heading text-lg font-bold text-foreground">
+                  {selected.fullName}
+                </h3>
+                <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                  {selected.userCode} · {selected.email}
+                </p>
+              </div>
 
-                              <div className="mt-4 flex flex-wrap items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                                <span>
-                                  {selected.userType} · Tham gia {selected.joinedAt}
-                                </span>
-                                <span className="font-medium text-slate-700 dark:text-slate-300">
-                                  Điểm uy tín · {selected.reputation}
-                                </span>
-                              </div>
-                            </section>
+              <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-border pt-3 text-xs text-muted-foreground">
+                <span>
+                  Tham gia:{" "}
+                  <strong className="text-foreground">
+                    {selected.joinedAt
+                      ? new Date(selected.joinedAt).toLocaleDateString("vi-VN")
+                      : "—"}
+                  </strong>
+                </span>
+                <span>
+                  Điểm uy tín:{" "}
+                  <strong className="text-foreground">{selected.reputationPoints ?? 0}</strong>
+                </span>
+                <span>
+                  Tổng báo cáo:{" "}
+                  <strong className="text-foreground">{selected.totalReports}</strong>
+                </span>
+              </div>
+            </section>
 
-                            {/* 2. TÍN HIỆU HOẠT ĐỘNG · 24 GIỜ QUA */}
-                            <section className="mt-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-                              <h2 className="text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
-                                TÍN HIỆU HOẠT ĐỘNG · 24 GIỜ QUA
-                              </h2>
+            {/* 2. TÍN HIỆU HOẠT ĐỘNG */}
+            <section className="rounded-xl border border-border bg-card p-5 shadow-2xs">
+              <h2 className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+                2. TÍN HIỆU HOẠT ĐỘNG
+              </h2>
 
-                              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                                <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
-                                  <span className="text-[10px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-                                    BÁO CÁO ĐÃ GỬI
-                                  </span>
-                                  <p className="mt-1.5 font-heading text-3xl font-extrabold text-slate-900 dark:text-white">
-                                    {selected.reports24h}
-                                  </p>
-                                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                    {selected.reportsContext}
-                                  </p>
-                                </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-lg border border-border/80 bg-muted/40 p-3.5">
+                  <span className="text-[10px] font-bold tracking-wide text-muted-foreground uppercase">
+                    BÁO CÁO / 24 GIỜ
+                  </span>
+                  <p className="mt-1.5 font-heading text-3xl font-extrabold text-foreground">
+                    {selected.reports24h}
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Tổng {selected.totalReports} báo cáo
+                  </p>
+                </div>
 
-                                <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
-                                  <span className="text-[10px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-                                    BỊ TỪ CHỐI / TRÙNG
-                                  </span>
-                                  <p className="mt-1.5 font-heading text-3xl font-extrabold text-rose-600 dark:text-rose-400">
-                                    {selected.rejectedRate}%
-                                  </p>
-                                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                    {selected.rejectedCount} trong {selected.reports24h} báo cáo
-                                  </p>
-                                </div>
+                <div className="rounded-lg border border-border/80 bg-muted/40 p-3.5">
+                  <span className="text-[10px] font-bold tracking-wide text-muted-foreground uppercase">
+                    TỶ LỆ BỊ TỪ CHỐI
+                  </span>
+                  <p className="mt-1.5 font-heading text-3xl font-extrabold text-destructive">
+                    {selected.rejectedRate}%
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {selected.rejectedReports}/{selected.reviewedReports} báo cáo đã duyệt
+                  </p>
+                </div>
 
-                                <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
-                                  <span className="text-[10px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-                                    ĐỐI TƯỢNG KHÁC NHAU
-                                  </span>
-                                  <p className="mt-1.5 font-heading text-3xl font-extrabold text-slate-900 dark:text-white">
-                                    {selected.targetsCount}
-                                  </p>
-                                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                    {selected.verifiedTargetsCount} tổ chức đã xác minh
-                                  </p>
-                                </div>
+                <div className="rounded-lg border border-border/80 bg-muted/40 p-3.5">
+                  <span className="text-[10px] font-bold tracking-wide text-muted-foreground uppercase">
+                    ĐỐI TƯỢNG KHÁC NHAU
+                  </span>
+                  <p className="mt-1.5 font-heading text-3xl font-extrabold text-foreground">
+                    {selected.distinctTargetsCount}
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {selected.verifiedTargetsCount} đối tượng đã xác minh
+                  </p>
+                </div>
 
-                                <div className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-950">
-                                  <span className="text-[10px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-                                    TÀI KHOẢN NGUỒN
-                                  </span>
-                                  <p className="mt-1.5 font-heading text-3xl font-extrabold text-slate-900 dark:text-white">
-                                    1
-                                  </p>
-                                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                    Nguồn báo cáo đang rà soát
-                                  </p>
-                                </div>
-                              </div>
-                            </section>
+                <div className="rounded-lg border border-border/80 bg-muted/40 p-3.5">
+                  <span className="text-[10px] font-bold tracking-wide text-muted-foreground uppercase">
+                    TRẠNG THÁI HỒ SƠ
+                  </span>
+                  <p className="mt-1.5 font-heading text-lg font-bold text-foreground">
+                    {selected.latestEscalationCode || "Chưa lập"}
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {selected.latestEscalationStatus || "Chờ kiểm duyệt viên"}
+                  </p>
+                </div>
+              </div>
+            </section>
 
-                            {/* 3. BÁO CÁO LIÊN QUAN */}
-                            <section className="mt-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-                              <div className="flex items-center justify-between">
-                                <h2 className="text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
-                                  BÁO CÁO LIÊN QUAN
-                                </h2>
-                                <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
-                                  {selectedReportIds.length} ĐƯỢC CHỌN / {selected.relatedReports.length} TỔNG
-                                </span>
-                              </div>
+            {/* 3. BÁO CÁO LIÊN QUAN */}
+            <section className="rounded-xl border border-border bg-card p-5 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+                  3. CHỌN BÁO CÁO ĐÍNH KÈM LÀM BẰNG CHỨNG
+                </h2>
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  Đã chọn {selectedReportIds.length}/{selected.relatedReports.length} báo cáo
+                </span>
+              </div>
 
-                              <div className="mt-3 overflow-x-auto">
-                                <table className="w-full min-w-[620px] text-left text-xs">
-                                  <thead>
-                                    <tr className="border-y border-slate-200 text-[10px] font-semibold text-slate-400 uppercase dark:border-slate-800">
-                                      <th scope="col" className="w-8 py-2.5">
-                                        <span className="sr-only">Chọn</span>
-                                      </th>
-                                      <th scope="col" className="py-2.5 font-bold">
-                                        MÃ HỒ SƠ
-                                      </th>
-                                      <th scope="col" className="py-2.5 font-bold">
-                                        ĐỐI TƯỢNG BỊ BÁO CÁO
-                                      </th>
-                                      <th scope="col" className="py-2.5 font-bold">
-                                        KẾT QUẢ
-                                      </th>
-                                      <th scope="col" className="py-2.5 font-bold text-right pr-2">
-                                        THỜI GIAN
-                                      </th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                                    {selected.relatedReports.length === 0 ? (
-                                      <tr>
-                                        <td colSpan={5} className="py-4 text-center text-slate-400">
-                                          Không có báo cáo nào từ tài khoản này.
-                                        </td>
-                                      </tr>
-                                    ) : (
-                                      selected.relatedReports.map((report) => {
-                                        const isChecked = selectedReportIds.includes(report.id)
-                                        return (
-                                          <tr
-                                            key={report.id}
-                                            onClick={() => toggleReport(report.id)}
-                                            className={cn(
-                                              "cursor-pointer transition-colors",
-                                              isChecked
-                                                ? "bg-slate-50/80 dark:bg-slate-800/40"
-                                                : "hover:bg-slate-50/50 dark:hover:bg-slate-800/20"
-                                            )}
-                                          >
-                                            <td className="py-3">
-                                              <input
-                                                type="checkbox"
-                                                checked={isChecked}
-                                                onChange={() => toggleReport(report.id)}
-                                                className="size-4 rounded border-slate-300 accent-slate-900"
-                                              />
-                                            </td>
-                                            <td className="py-3 font-mono font-semibold text-slate-900 dark:text-white">
-                                              {report.code}
-                                            </td>
-                                            <td className="py-3 font-medium text-slate-800 dark:text-slate-200">
-                                              {report.target}
-                                            </td>
-                                            <td className="py-3">
-                                              <span
-                                                className={cn(
-                                                  "font-medium",
-                                                  report.statusTone === "danger"
-                                                    ? "text-rose-600 dark:text-rose-400"
-                                                    : report.statusTone === "warning"
-                                                      ? "text-amber-600 dark:text-amber-400"
-                                                      : "text-slate-600"
-                                                )}
-                                              >
-                                                {report.result}
-                                              </span>
-                                            </td>
-                                            <td className="py-3 text-right pr-2 font-mono text-slate-400">
-                                              {report.time}
-                                            </td>
-                                          </tr>
-                                        )
-                                      })
-                                    )}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </section>
-
-                            {/* 4. CHUYỂN HỒ SƠ ĐẾN QUẢN TRỊ VIÊN */}
-                            <section className="mt-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-                              <h2 className="text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
-                                CHUYỂN HỒ SƠ ĐẾN QUẢN TRỊ VIÊN
-                              </h2>
-
-                              <div className="mt-3">
-                                <label
-                                  htmlFor="moderator-reason"
-                                  className="text-[10px] font-bold tracking-wider text-slate-600 dark:text-slate-300 uppercase"
-                                >
-                                  LÝ DO GẮN CỜ VÀ CHUYỂN XỬ LÝ <span className="text-rose-500">*</span>
-                                </label>
-                                <textarea
-                                  id="moderator-reason"
-                                  required
-                                  minLength={20}
-                                  rows={3}
-                                  value={reason}
-                                  onChange={(e) => setReason(e.target.value)}
-                                  placeholder="Mô tả dấu hiệu lạm dụng, báo cáo liên quan và căn cứ nghi ngờ. Tối thiểu 20 ký tự."
-                                  className="mt-1.5 w-full resize-y rounded-lg border border-slate-200 bg-white p-3 text-xs leading-relaxed placeholder:text-slate-400 focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-950 dark:focus-visible:ring-slate-300"
-                                />
-                                <p className="mt-1 text-[10px] text-slate-400">
-                                  Bắt buộc · Lưu cùng danh tính kiểm duyệt viên vào nhật ký kiểm toán
-                                </p>
-                              </div>
-
-                              {/* Blue Notice */}
-                              <div className="mt-4 rounded-lg border border-sky-200 bg-sky-50/70 p-3 text-xs text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-200">
-                                Gắn cờ chỉ ghi nhận để theo dõi; thao tác này không khóa tài khoản.
-                              </div>
-
-                              {/* Local Feedback Banner if any */}
-                              {feedback && (
-                                <div
-                                  role="alert"
-                                  className={cn(
-                                    "mt-4 flex items-center gap-2 rounded-lg p-3 text-xs font-medium border",
-                                    feedback.type === "success"
-                                      ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                      : "border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300"
-                                  )}
-                                >
-                                  {feedback.type === "success" ? (
-                                    <CheckCircle size={18} weight="fill" className="text-emerald-600 shrink-0" />
-                                  ) : (
-                                    <WarningCircle size={18} weight="fill" className="text-rose-600 shrink-0" />
-                                  )}
-                                  <span>{feedback.message}</span>
-                                </div>
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[540px] border-collapse text-left text-xs">
+                  <thead className="border-y border-border text-[10px] tracking-wider text-muted-foreground uppercase">
+                    <tr>
+                      <th className="w-10 py-2.5 font-semibold">CHỌN</th>
+                      <th className="w-28 py-2.5 font-semibold">MÃ</th>
+                      <th className="py-2.5 font-semibold">ĐỐI TƯỢNG</th>
+                      <th className="py-2.5 font-semibold">TRẠNG THÁI / LÝ DO</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {selected.relatedReports.map((report) => {
+                      const checked = selectedReportIds.includes(report.id)
+                      return (
+                        <tr key={report.id} className="hover:bg-muted/30">
+                          <td className="py-2.5">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={selected.escalated}
+                              onChange={() => toggleReport(report.id)}
+                              className="size-4 rounded border-input accent-primary"
+                            />
+                          </td>
+                          <td className="py-2.5 font-mono font-semibold text-foreground">
+                            {report.reportCode}
+                          </td>
+                          <td className="py-2.5 pr-3 text-foreground/90">
+                            {report.targetValue}
+                          </td>
+                          <td className="py-2.5">
+                            <span
+                              className={cn(
+                                "font-medium",
+                                report.status === "REJECTED"
+                                  ? "text-destructive"
+                                  : report.status === "APPROVED"
+                                    ? "text-emerald-600 dark:text-emerald-400"
+                                    : "text-muted-foreground"
                               )}
+                            >
+                              {report.status === "REJECTED"
+                                ? report.moderationReason
+                                  ? `Từ chối: ${report.moderationReason}`
+                                  : "Đã từ chối"
+                                : report.status === "APPROVED"
+                                  ? "Đã xác nhận"
+                                  : "Đang chờ duyệt"}
+                            </span>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
 
-                              {/* Escalate Button */}
-                              <button
-                                type="button"
-                                disabled={
-                                  isSubmitting ||
-                                  isQueueError ||
-                                  reason.trim().length < 20 ||
-                                  selected.isEscalated ||
-                                  selectedReportIds.length === 0
-                                }
-                                onClick={handleEscalate}
-                                className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-slate-900 focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
-                              >
-                                {isSubmitting && <CircleNotch size={16} className="animate-spin" />}
-                                {isQueueError
-                                  ? "Mất kết nối máy chủ · Vui lòng thử lại kết nối"
-                                  : selected.isEscalated
-                                    ? "Hồ sơ đã được chuyển cho Quản trị viên"
-                                    : isSubmitting
-                                      ? "Đang chuyển hồ sơ..."
-                                      : "Gắn cờ & chuyển Quản trị viên"}
-                              </button>
-                            </section>
+            {/* 4. GẮN CỜ & CHUYỂN QUẢN TRỊ VIÊN */}
+            <section className="rounded-xl border border-border bg-card p-5 shadow-2xs">
+              <div className="flex items-center gap-2">
+                <Flag size={16} weight="fill" className="text-primary" />
+                <h2 className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+                  4. GẮN CỜ & CHUYỂN QUẢN TRỊ VIÊN XỬ LÝ
+                </h2>
+              </div>
 
-                            <p className="mt-5 text-center text-[11px] text-slate-400">
-                              Mọi quyết định xử lý tài khoản thuộc quyền của Quản trị viên.
-                            </p>
-                          </>
-          )}
-        </main>
+              <div className="mt-4 space-y-4">
+                <div>
+                  <label
+                    htmlFor="abuse-flag-type"
+                    className="block text-xs font-semibold text-foreground"
+                  >
+                    Phân loại hành vi lạm dụng
+                  </label>
+                  <select
+                    id="abuse-flag-type"
+                    value={flagType}
+                    disabled={selected.escalated || isSubmitting}
+                    onChange={(e) => setFlagType(e.target.value as AbuseFlagType)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60"
+                  >
+                    {FLAG_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="abuse-reason"
+                    className="block text-xs font-semibold text-foreground"
+                  >
+                    Lý do chuyển Quản trị viên (tối thiểu 20 ký tự)
+                  </label>
+                  <textarea
+                    id="abuse-reason"
+                    rows={3}
+                    disabled={selected.escalated || isSubmitting}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="Mô tả chi tiết dấu hiệu lạm dụng để Quản trị viên đối chiếu..."
+                    className="mt-1.5 w-full rounded-lg border border-input bg-background p-3 text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  disabled={
+                    isSubmitting ||
+                    isQueueError ||
+                    reason.trim().length < 20 ||
+                    selected.escalated ||
+                    selectedReportIds.length === 0
+                  }
+                  onClick={handleEscalate}
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground shadow-sm transition-all hover:opacity-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isSubmitting && <CircleNotch size={16} className="animate-spin" />}
+                  {isQueueError
+                    ? "Mất kết nối máy chủ · Vui lòng thử lại kết nối"
+                    : selected.escalated
+                      ? `Hồ sơ đã chuyển (${selected.latestEscalationCode || "PENDING"})`
+                      : isSubmitting
+                        ? "Đang chuyển hồ sơ..."
+                        : "Gắn cờ & chuyển Quản trị viên"}
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+      </main>
     </div>
   )
 }

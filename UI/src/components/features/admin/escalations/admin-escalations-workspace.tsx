@@ -247,15 +247,11 @@ export function AdminEscalationsWorkspace() {
               caseId={selectedId}
               status={selectedDetail?.escalation.status ?? null}
               userStatus={selectedDetail?.escalation.userStatus ?? null}
+              recommendedDecision={selectedDetail?.recommendation?.recommendedDecision ?? null}
               isSubmitting={isSubmitting}
               onSubmit={handleDecision}
             />
           </div>
-
-          {/* Bottom audit line matching Image 2 */}
-          <p className="pt-6 text-[11px] text-muted-foreground">
-            Bằng chứng và mọi thao tác quản trị đều được lưu sổ kiểm toán.
-          </p>
         </div>
       </div>
     </div>

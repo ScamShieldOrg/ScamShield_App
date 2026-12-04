@@ -82,10 +82,18 @@ export interface AuditEntryItem {
   createdAt: string
 }
 
+export interface SanctionRecommendation {
+  recommendedDecision: AbuseEscalationDecision
+  reason: string
+  previousOpenFlags: number
+  totalRejectedReports: number
+}
+
 export interface AdminAbuseEscalationDetail {
   escalation: AdminAbuseEscalationItem
   accountDetails: AccountDetails
   activity: ReportActivity
+  recommendation?: SanctionRecommendation | null
   reports: RelatedReportItem[]
   auditTrail: AuditEntryItem[]
 }

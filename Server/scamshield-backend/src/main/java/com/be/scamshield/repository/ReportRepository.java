@@ -22,6 +22,9 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
     Optional<Report> findFirstByReporterUser_IdAndIndicator_IdInAndStatusInOrderByIdDesc(
             Long reporterId, List<Long> indicatorIds, List<ReportStatus> statuses);
 
+    List<Report> findByReporterUser_IdAndIndicator_IdInAndStatusOrderByIdDesc(
+            Long reporterId, List<Long> indicatorIds, ReportStatus status);
+
     interface ReviewStats {
         String getBlacklistStatus();
         long getIndicatorReports();
@@ -122,4 +125,60 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
             )
             """)
     long countStartedReviewsByStatus(@Param("status") ReportStatus status);
+
+    interface AbuseSuspectAggregate {
+        Long getUserId();
+        String getFullName();
+        String getEmail();
+        String getUserStatus();
+        Integer getReputationPoints();
+        LocalDateTime getJoinedAt();
+        long getReports24h();
+        long getTotalReports();
+        long getReviewedReports();
+        long getRejectedReports();
+        long getDistinctTargets();
+        LocalDateTime getLatestReportAt();
+    }
+
+    @Query(value = """
+            SELECT u.id AS "userId",
+                   u.full_name AS "fullName",
+                   u.email AS "email",
+                   u.status AS "userStatus",
+                   u.reputation_points AS "reputationPoints",
+                   u.created_at AS "joinedAt",
+                   count(r.id) FILTER (WHERE r.created_at >= :since24h) AS "reports24h",
+                   count(r.id) AS "totalReports",
+                   count(r.id) FILTER (WHERE r.status IN ('APPROVED', 'REJECTED')) AS "reviewedReports",
+                   count(r.id) FILTER (WHERE r.status = 'REJECTED') AS "rejectedReports",
+                   count(DISTINCT r.indicator_id) AS "distinctTargets",
+                   max(r.created_at) AS "latestReportAt"
+            FROM users u
+            JOIN roles ro ON ro.id = u.role_id
+            JOIN reports r ON r.reporter_user_id = u.id
+            WHERE ro.name = 'REGISTERED_USER'
+            GROUP BY u.id, u.full_name, u.email, u.status, u.reputation_points, u.created_at
+            HAVING count(r.id) FILTER (WHERE r.created_at >= :since24h) >= :reports24hThreshold
+                OR (
+                    count(r.id) FILTER (WHERE r.status = 'REJECTED') >= :rejectedCountThreshold
+                    AND (
+                        count(r.id) FILTER (WHERE r.status = 'REJECTED') * 100.0
+                        / NULLIF(count(r.id) FILTER (WHERE r.status IN ('APPROVED', 'REJECTED')), 0)
+                    ) >= :rejectedRateThreshold
+                )
+                OR EXISTS (
+                    SELECT 1 FROM abuse_flags af
+                    WHERE af.user_id = u.id AND af.status IN ('PENDING', 'OPEN')
+                )
+            ORDER BY max(r.created_at) DESC, u.id DESC
+            """, nativeQuery = true)
+    List<AbuseSuspectAggregate> findAbuseSuspectAggregates(
+            @Param("since24h") LocalDateTime since24h,
+            @Param("reports24hThreshold") long reports24hThreshold,
+            @Param("rejectedCountThreshold") long rejectedCountThreshold,
+            @Param("rejectedRateThreshold") double rejectedRateThreshold);
+
+    @EntityGraph(attributePaths = {"indicator"})
+    List<Report> findByReporterUserIdInOrderByCreatedAtDescIdDesc(java.util.Collection<Long> reporterUserIds);
 }

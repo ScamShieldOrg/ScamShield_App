@@ -19,8 +19,20 @@ public class AdminAbuseEscalationDetailResponse {
     private AdminAbuseEscalationResponse escalation;
     private AccountDetails accountDetails;
     private ReportActivity activity;
+    private SanctionRecommendation recommendation;
     private List<RelatedReport> reports;
     private List<AuditEntry> auditTrail;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class SanctionRecommendation {
+        private String recommendedDecision;
+        private String reason;
+        private long previousOpenFlags;
+        private long totalRejectedReports;
+    }
 
     @Data
     @Builder

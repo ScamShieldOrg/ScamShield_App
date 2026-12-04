@@ -5,7 +5,9 @@ import com.be.scamshield.external.SupabaseStorageService;
 import com.be.scamshield.constant.ReportStatus;
 import com.be.scamshield.constant.AbuseFlagStatus;
 import com.be.scamshield.constant.AbuseEscalationDecision;
+import com.be.scamshield.constant.ReportStatus;
 import com.be.scamshield.dto.request.DecideAbuseEscalationRequest;
+import com.be.scamshield.dto.admin.AdminAbuseEscalationDetailResponse.SanctionRecommendation;
 import com.be.scamshield.security.UserPrincipal;
 import com.be.scamshield.repository.UserRepository;
 import com.be.scamshield.exception.AbuseEscalationConflictException;
@@ -190,15 +192,47 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
         AdminAbuseEscalationResponse summary = mapToResponse(flag);
         summary.setReportIds(reportIds);
 
+        ReportActivity activity = getReportActivity(user.getId(), flag.getCreatedAt());
+        SanctionRecommendation recommendation = buildRecommendation(user.getId(), activity);
+
         return AdminAbuseEscalationDetailResponse.builder()
                 .escalation(summary)
                 .accountDetails(AccountDetails.builder().phoneNumber(user.getPhoneNumber())
                         .phoneVerified(user.getIsPhoneVerified()).reputationPoints(user.getReputationPoints())
                         .joinedAt(user.getCreatedAt()).build())
-                .activity(getReportActivity(user.getId(), flag.getCreatedAt()))
+                .activity(activity)
+                .recommendation(recommendation)
                 .reports(relatedReports)
                 .auditTrail(auditLogRepository.findByEntityTypeAndEntityIdOrderByCreatedAtDescIdDesc("ABUSE_FLAG", id)
                         .stream().map(this::mapAuditEntry).toList())
+                .build();
+    }
+
+    private SanctionRecommendation buildRecommendation(Long userId, ReportActivity activity) {
+        long previousOpenFlags = abuseFlagRepository.countByUserIdAndStatus(userId, AbuseFlagStatus.OPEN.name());
+        long totalRejected = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.REJECTED);
+        double rejectedPct = activity.getRejectedPercentage() == null ? 0.0 : activity.getRejectedPercentage().doubleValue();
+
+        String decision;
+        String reason;
+        if (previousOpenFlags >= 1 || (totalRejected >= 5 && rejectedPct >= 80.0)) {
+            decision = AbuseEscalationDecision.BAN.name();
+            reason = previousOpenFlags >= 1
+                    ? "Tài khoản tái phạm sau khi đã có " + previousOpenFlags + " hồ sơ vi phạm đang mở (OPEN) → Đề xuất CẤM VĨNH VIỄN."
+                    : "Tổng " + totalRejected + " báo cáo bị từ chối với tỷ lệ " + Math.round(rejectedPct) + "% (ngưỡng >= 5 & >= 80%) → Đề xuất CẤM VĨNH VIỄN.";
+        } else if ((activity.getRejectedReports() >= 2 && rejectedPct >= 50.0) || activity.getTotalReports() >= 5) {
+            decision = AbuseEscalationDecision.SUSPEND.name();
+            reason = "Có " + activity.getRejectedReports() + " báo cáo bị từ chối trong 24h (" + Math.round(rejectedPct)
+                    + "%) hoặc gửi >= 5 báo cáo/24h → Đề xuất TẠM KHÓA.";
+        } else {
+            decision = AbuseEscalationDecision.FLAG.name();
+            reason = "Phát hiện dấu hiệu bất thường mức độ đầu → Đề xuất GẮN CỜ theo dõi.";
+        }
+        return SanctionRecommendation.builder()
+                .recommendedDecision(decision)
+                .reason(reason)
+                .previousOpenFlags(previousOpenFlags)
+                .totalRejectedReports(totalRejected)
                 .build();
     }
 
