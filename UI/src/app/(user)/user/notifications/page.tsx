@@ -312,9 +312,8 @@ export default function UserNotificationsPage() {
                     }
                   }}
                   className={cn(
-                    "group flex w-full cursor-pointer flex-col justify-between gap-4 p-5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:flex-row sm:items-center",
-                    theme.tableRowHover,
-                    notif.unread && theme.tableRowSelected
+                    "group flex w-full cursor-pointer flex-col justify-between gap-4 bg-white p-5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none sm:flex-row sm:items-center dark:bg-card",
+                    theme.tableRowHover
                   )}
                 >
                   <div className="min-w-0">

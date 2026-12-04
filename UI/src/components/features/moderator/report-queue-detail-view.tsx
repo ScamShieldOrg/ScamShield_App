@@ -378,19 +378,21 @@ export function ReportQueueDetailView({
           )}
         </div>
       </header>
-      <ReviewContext
-        item={item}
-        onOpenEscalate={() => setIsEscalateOpen(true)}
-      />
       {pending &&
         !canReview &&
         !(item.status === "Pending" && item.canReview === true) && (
-          <p className="rounded-lg border border-sky-500/20 bg-sky-500/10 px-4 py-3 text-sm text-sky-900 dark:border-sky-400/20 dark:bg-sky-500/15 dark:text-sky-200">
+          <p role="status" className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-100">
+            <ShieldWarning size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
             {item.status === "In Review"
               ? "Báo cáo này đang được xử lý bởi kiểm duyệt viên khác (chế độ chỉ xem)."
               : "Báo cáo này chỉ được xem. Bạn chưa có phiên duyệt hoặc không có quyền duyệt."}
           </p>
         )}
+
+      <ReviewContext
+        item={item}
+        onOpenEscalate={() => setIsEscalateOpen(true)}
+      />
 
       {item.whitelisted && (
         <section

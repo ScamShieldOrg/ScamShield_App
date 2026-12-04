@@ -10,6 +10,8 @@ import {
 } from "react"
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from "motion/react"
 import { cn } from "@/lib/utils"
+import { useAuthStore } from "@/store/auth.store"
+import { UserScamCheck } from "./user-scam-check"
 import { useScamCheckTheme } from "./scam-check-theme"
 import { ScamHeroHeader } from "./scam-hero-header"
 import { ScamErrorCallout } from "./scam-error-callout"
@@ -45,7 +47,19 @@ const EMPTY_DRAFTS: Record<CheckType, string> = {
   BANK_ACCOUNT: "",
 }
 
-export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
+export function GuestScamCheck(props: GuestScamCheckProps) {
+  const isRegisteredUser = useAuthStore(
+    (state) => Boolean(state.token && state.user?.role === "REGISTERED_USER")
+  )
+
+  return isRegisteredUser ? (
+    <UserScamCheck showRecentChecks={false} />
+  ) : (
+    <AnonymousScamCheck {...props} />
+  )
+}
+
+function AnonymousScamCheck({ idleFooter }: GuestScamCheckProps) {
   const [activeTab, setActiveTab] = useState<CheckType>("TEXT")
   const [drafts, setDrafts] = useState<Partial<Record<CheckType, string>>>({})
   const [focusSignal, setFocusSignal] = useState(0)

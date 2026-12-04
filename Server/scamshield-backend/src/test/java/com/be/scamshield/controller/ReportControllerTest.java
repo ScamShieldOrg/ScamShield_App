@@ -74,6 +74,23 @@ class ReportControllerTest {
     }
 
     @Test
+    void moderatorCannotSubmitReportsOrRequestEvidenceUpload() throws Exception {
+        var moderator = user("moderator").roles("MODERATOR");
+        mvc.perform(post("/api/reports/presigned-url").with(moderator)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fileName":"proof.jpg","contentType":"image/jpeg"}
+                                """))
+                .andExpect(status().isForbidden());
+        mvc.perform(multipart("/api/reports")
+                        .file(new MockMultipartFile("request", "request.json", "application/json", REQUEST.getBytes(StandardCharsets.UTF_8)))
+                        .file(new MockMultipartFile("files", "proof.png", "image/png", new byte[]{1}))
+                        .with(moderator))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(reports);
+    }
+
+    @Test
     void anonymousCannotReadReportDetail() throws Exception {
         mvc.perform(get("/api/reports/42")).andExpect(status().isUnauthorized());
         verifyNoInteractions(reports);

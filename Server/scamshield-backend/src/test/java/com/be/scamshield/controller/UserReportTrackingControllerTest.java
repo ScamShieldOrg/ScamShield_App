@@ -34,6 +34,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import org.springframework.http.MediaType;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -90,6 +91,19 @@ class UserReportTrackingControllerTest {
         mvc.perform(put(BASE_URL + "/41").with(authentication(auth)).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"description\":\"\",\"evidences\":[{\"fileUrl\":\"\"}]}"))
                 .andExpect(status().isBadRequest());
+        verifyNoInteractions(ownReportService);
+    }
+
+    @Test
+    void moderatorCannotEditWithdrawOrRestoreEvidence() throws Exception {
+        var moderator = user("moderator").roles("MODERATOR");
+        mvc.perform(put(BASE_URL + "/41").with(moderator).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\":\"Thông tin bổ sung cho báo cáo\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(BASE_URL + "/41").with(moderator))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(BASE_URL + "/41/evidence/2/original").with(moderator))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(ownReportService);
     }
 

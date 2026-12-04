@@ -29,7 +29,7 @@ export const reportStatusDotClasses: Record<string, string> = {
 export const reportStatusLabels: Record<string, string> = {
   PENDING: "Đang chờ duyệt",
   IN_REVIEW: "Đang kiểm duyệt",
-  APPROVED: "Đã chấp nhận",
+  APPROVED: "Đã vào Blacklist",
   REJECTED: "Bị từ chối",
   MERGED: "Đã gộp trùng",
   WITHDRAWN: "Đã thu hồi",

@@ -120,7 +120,7 @@ public class ScamCheckServiceImpl implements IScamCheckService {
         log.info("Scam check result persisted: checkId={}, verdictId={}, verdict={}, stage={}, unknownReason={}, elapsedMs={}",
                 check.getId(), saved.getId(), saved.getVerdict(), saved.getDecidedByStage(),
                 saved.getUnknownReason(), (System.nanoTime() - started) / 1_000_000);
-        return response(saved);
+        return response(saved, null);
     }
 
     @Override
@@ -137,7 +137,8 @@ public class ScamCheckServiceImpl implements IScamCheckService {
             log.debug("Scam check result unavailable: checkId={}, owned={}, status={}", checkId, owned, check.getStatus());
             throw notFound();
         }
-        return response(verdicts.findByCheckRequestId(checkId).orElseThrow(this::notFound));
+        return response(verdicts.findByCheckRequestId(checkId).orElseThrow(this::notFound),
+                owner.user() == null ? null : check.getRawInput());
     }
 
     @Override
@@ -156,7 +157,7 @@ public class ScamCheckServiceImpl implements IScamCheckService {
         return new Owner(user, null);
     }
 
-    private ScamCheckResponse response(CheckVerdict verdict) {
+    private ScamCheckResponse response(CheckVerdict verdict, String checkedContent) {
         var check = verdict.getCheckRequest();
         var indicator = verdict.getMatchedIndicator();
         return new ScamCheckResponse(check.getId(), verdict.getId(), check.getInputType(), check.getStatus(),
@@ -168,7 +169,8 @@ public class ScamCheckServiceImpl implements IScamCheckService {
                 verdict.getReasons().stream().map(r -> new ScamCheckResponse.Reason(
                         r.getReasonCode(), r.getSourceStage(), r.getDetail())).toList(),
                 check.getCreatedAt(), check.getCompletedAt(), check.getRetentionExpiresAt(),
-                verdict.getAiSnapshot() == null ? null : new ObjectMapper().readValue(verdict.getAiSnapshot(), ScamCheckAiDetails.class));
+                verdict.getAiSnapshot() == null ? null : new ObjectMapper().readValue(verdict.getAiSnapshot(), ScamCheckAiDetails.class),
+                checkedContent);
     }
 
     private LocalDateTime now() {

@@ -11,11 +11,12 @@ type Mask = EvidenceMask
 interface EvidenceImageEditorProps {
   source: string
   originalFile?: File
+  originalSource?: string
   onRestoreOriginal?: () => Promise<void>
   onApplyOriginal?: () => void
   fileName: string
   saveLabel: string
-  onSave: (file: File) => void
+  onSave: (file: File, changes: { hasMasks: boolean; restored: boolean }) => void
   onCancel: () => void
 }
 
@@ -81,7 +82,7 @@ function paint(canvas: HTMLCanvasElement, image: HTMLImageElement, masks: Mask[]
   return true
 }
 
-export function EvidenceImageEditor({ source, originalFile, onRestoreOriginal, onApplyOriginal, fileName, saveLabel, onSave, onCancel }: EvidenceImageEditorProps) {
+export function EvidenceImageEditor({ source, originalFile, originalSource, onRestoreOriginal, onApplyOriginal, fileName, saveLabel, onSave, onCancel }: EvidenceImageEditorProps) {
   const discardDialogRef = useRef<HTMLDialogElement>(null)
   const discardDialogId = useId()
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -123,18 +124,19 @@ export function EvidenceImageEditor({ source, originalFile, onRestoreOriginal, o
     const controller = new AbortController()
     sourceScope.current = controller
     const loaded = new Image()
-    if (/^https?:\/\//i.test(source)) loaded.crossOrigin = "anonymous"
+    const imageSource = restored && originalSource ? originalSource : source
+    if (/^https?:\/\//i.test(imageSource)) loaded.crossOrigin = "anonymous"
     loaded.onload = () => setImage(loaded)
     loaded.onerror = () => setError("Không mở được ảnh. Vui lòng chọn ảnh PNG hoặc JPG hợp lệ.")
     const originalUrl = restored && originalFile ? URL.createObjectURL(originalFile) : null
-    loaded.src = originalUrl ?? source
+    loaded.src = originalUrl ?? imageSource
     return () => {
       controller.abort()
       loaded.onload = null
       loaded.onerror = null
       if (originalUrl) URL.revokeObjectURL(originalUrl)
     }
-  }, [source, restored, originalFile])
+  }, [source, restored, originalFile, originalSource])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -211,7 +213,7 @@ export function EvidenceImageEditor({ source, originalFile, onRestoreOriginal, o
 
   function restoreOriginal() {
     if (saving || scanning || drag.current) return
-    if (originalFile && !restored) setImage(null)
+    if ((originalFile || originalSource) && !restored) setImage(null)
     setRestored(true)
     setMasks([])
     setSuggestions([])
@@ -229,7 +231,7 @@ export function EvidenceImageEditor({ source, originalFile, onRestoreOriginal, o
       return
     }
     if (restored && originalFile && masks.length === 0) {
-      onSave(originalFile)
+      onSave(originalFile, { hasMasks: false, restored })
       return
     }
     const canvas = document.createElement("canvas")
@@ -247,7 +249,10 @@ export function EvidenceImageEditor({ source, originalFile, onRestoreOriginal, o
         const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, mimeType, quality))
         if (signal.aborted) return
         if (blob?.type === mimeType && blob.size <= MAX_REPORT_FILE_BYTES) {
-          onSave(new File([blob], outputName, { type: mimeType }))
+          onSave(new File([blob], outputName, { type: mimeType }), {
+            hasMasks: masks.length > 0,
+            restored,
+          })
           return
         }
       }
@@ -442,7 +447,7 @@ export function EvidenceImageEditor({ source, originalFile, onRestoreOriginal, o
               Khôi phục ảnh gốc
             </button>
           )}
-          {(originalFile || masks.length > 0 || suggestions.length > 0) && (
+          {(originalFile || originalSource || masks.length > 0 || suggestions.length > 0) && (
             <button
               type="button"
               className={buttonClass}
