@@ -142,7 +142,7 @@ public class PartnerRegistrationExpiryServiceImpl implements PartnerRegistration
         profiles.flush();
         users.delete(user);
         users.flush();
-        auditLogs.save(AuditLog.builder().action("EXPIRE_PARTNER_REGISTRATION").entityType("PARTNER_PROFILE")
+        auditLogs.append(AuditLog.builder().action("EXPIRE_PARTNER_REGISTRATION").entityType("PARTNER_PROFILE")
                 .entityId(work.id()).previousValue("PENDING").newValue("DELETED").reason(REASON).createdAt(now()).build());
         receipt.setDeletedAt(now());
         receipt.setEmail(null);

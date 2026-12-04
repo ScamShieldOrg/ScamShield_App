@@ -3,6 +3,8 @@ package com.be.scamshield.serviceImpl;
 import com.be.scamshield.constant.IndicatorType;
 
 import com.be.scamshield.constant.ConfirmedIndicatorStatus;
+import com.be.scamshield.constant.ModerationReasonCode;
+import com.be.scamshield.constant.NotificationType;
 
 import com.be.scamshield.external.SupabaseStorageService;
 
@@ -15,6 +17,7 @@ import com.be.scamshield.entity.*;
 import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.exception.ResourceNotFoundException;
 import com.be.scamshield.repository.*;
+import com.be.scamshield.service.IDisputeEmailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,6 +68,15 @@ class ModeratorDisputeServiceImplTest {
 
     @Mock
     private PartnerProfileRepository partnerProfileRepository;
+
+    @Mock
+    private NotificationRepository notificationRepository;
+
+    @Mock
+    private IDisputeEmailService disputeEmailService;
+
+    @Mock
+    private BlacklistLookupCacheService blacklistLookupCacheService;
 
 
     @InjectMocks
@@ -386,6 +398,7 @@ class ModeratorDisputeServiceImplTest {
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("RETRACT")
+                .reasonCode(ModerationReasonCode.OWNERSHIP_VERIFIED_FALSE_POSITIVE)
                 .reason("Bằng chứng giấy phép kinh doanh và chứng từ thuế hợp lệ, xác minh số tổng đài chính thức.")
                 .build();
 
@@ -393,14 +406,42 @@ class ModeratorDisputeServiceImplTest {
 
         assertThat(response).isNotNull();
         assertThat(response.getStatus()).isEqualTo("Chấp nhận");
+        assertThat(response.getResolutionReasonCode()).isEqualTo(ModerationReasonCode.OWNERSHIP_VERIFIED_FALSE_POSITIVE.name());
         assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.APPROVED);
+        assertThat(sampleDispute.getResolutionReasonCode()).isEqualTo(ModerationReasonCode.OWNERSHIP_VERIFIED_FALSE_POSITIVE.name());
+        assertThat(sampleDispute.getProgressMessage()).contains("gỡ bỏ khỏi danh sách cảnh báo công khai");
         assertThat(confirmedIndicator.getStatus()).isEqualTo(ConfirmedIndicatorStatus.RETRACTED);
         assertThat(confirmedIndicator.getRetractedAt()).isNotNull();
         assertThat(confirmedIndicator.getRetractionReason()).isEqualTo(request.getReason());
 
         verify(confirmedIndicatorRepository).save(confirmedIndicator);
+        verify(blacklistLookupCacheService).evict(indicator.getId());
         verify(disputeRepository).save(sampleDispute);
-        verify(auditLogRepository).save(any(AuditLog.class));
+        verify(auditLogRepository).append(argThat(a -> "DISPUTE".equals(a.getEntityType())
+                && "DISPUTE_RETRACT".equals(a.getAction())
+                && ModerationReasonCode.OWNERSHIP_VERIFIED_FALSE_POSITIVE.name().equals(a.getReasonCode())
+                && a.getReason().contains(request.getReason())));
+        verify(auditLogRepository).append(argThat(a -> "CONFIRMED_INDICATOR".equals(a.getEntityType())
+                && "MODERATION_RETRACT".equals(a.getAction())
+                && "ACTIVE".equals(a.getPreviousValue())
+                && "RETRACTED".equals(a.getNewValue())
+                && ModerationReasonCode.OWNERSHIP_VERIFIED_FALSE_POSITIVE.name().equals(a.getReasonCode())));
+
+        ArgumentCaptor<Notification> notificationCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notificationCaptor.capture());
+        assertThat(notificationCaptor.getValue().getType()).isEqualTo(NotificationType.DISPUTE);
+        assertThat(notificationCaptor.getValue().getUser()).isEqualTo(submitter);
+        assertThat(notificationCaptor.getValue().getReferenceId()).isEqualTo(41L);
+        assertThat(notificationCaptor.getValue().getTitle()).contains("chấp thuận");
+
+        verify(disputeEmailService).sendDisputeResolution(
+                eq(41L),
+                eq("contact@tungbiz.vn"),
+                eq("lehoangtung_biz"),
+                eq("0383 456 789"),
+                eq(true),
+                eq(request.getReason())
+        );
     }
 
     @Test
@@ -413,13 +454,18 @@ class ModeratorDisputeServiceImplTest {
         when(userRepository.findByEmailOrPhoneNumber(moderator.getEmail())).thenReturn(Optional.of(moderator));
         when(confirmedIndicatorRepository.findLockedById(50L)).thenReturn(Optional.of(confirmedIndicator));
         when(disputeRepository.save(any(Dispute.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        var request = DisputeVerdictRequest.builder().verdict("ACCEPT").reason("Second valid dispute reason").build();
+        var request = DisputeVerdictRequest.builder()
+                .verdict("ACCEPT")
+                .reasonCode(ModerationReasonCode.EVIDENCE_NO_LONGER_VALID)
+                .reason("Second valid dispute reason with enough detail")
+                .build();
 
         var response = service.makeDecision("41", request, moderator.getEmail());
 
         assertThat(response.getStatus()).isEqualTo("Chấp nhận");
         assertThat(sampleDispute.getStatus()).isEqualTo(DisputeStatus.APPROVED);
         assertThat(sampleDispute.getResolutionAction()).isEqualTo("RETRACT");
+        assertThat(sampleDispute.getResolutionReasonCode()).isEqualTo(ModerationReasonCode.EVIDENCE_NO_LONGER_VALID.name());
         assertThat(sampleDispute.getResolutionReason()).isEqualTo(request.getReason());
         assertThat(sampleDispute.getResolvedByUser()).isEqualTo(moderator);
         assertThat(sampleDispute.getResolvedAt()).isNotNull();
@@ -428,9 +474,11 @@ class ModeratorDisputeServiceImplTest {
         assertThat(confirmedIndicator.getRetractionReason()).isEqualTo("First accepted dispute reason");
         verify(confirmedIndicatorRepository, never()).save(any());
         verify(disputeRepository).save(sampleDispute);
-        verify(auditLogRepository).save(argThat(a -> "DISPUTE_VERDICT".equals(a.getAction())
+        verify(auditLogRepository).append(argThat(a -> "DISPUTE_RETRACT".equals(a.getAction())
                 && a.getEntityId().equals(41L) && "PENDING".equals(a.getPreviousValue())
-                && "APPROVED".equals(a.getNewValue()) && a.getReason().contains(request.getReason())));
+                && "APPROVED".equals(a.getNewValue())
+                && ModerationReasonCode.EVIDENCE_NO_LONGER_VALID.name().equals(a.getReasonCode())
+                && a.getReason().contains(request.getReason())));
     }
 
     @Test
@@ -442,6 +490,7 @@ class ModeratorDisputeServiceImplTest {
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("UPHOLD")
+                .reasonCode(ModerationReasonCode.COUNTER_EVIDENCE_INSUFFICIENT)
                 .reason("Bằng chứng cung cấp chưa đủ cơ sở chứng minh quyền sở hữu hợp pháp; giữ nguyên quyết định.")
                 .build();
 
@@ -453,8 +502,56 @@ class ModeratorDisputeServiceImplTest {
         assertThat(confirmedIndicator.getStatus()).isEqualTo(ConfirmedIndicatorStatus.ACTIVE);
 
         verify(confirmedIndicatorRepository, never()).save(any());
+        verify(blacklistLookupCacheService, never()).evict(any());
         verify(disputeRepository).save(sampleDispute);
-        verify(auditLogRepository).save(any(AuditLog.class));
+        verify(auditLogRepository).append(any(AuditLog.class));
+
+        ArgumentCaptor<Notification> notificationCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).save(notificationCaptor.capture());
+        assertThat(notificationCaptor.getValue().getType()).isEqualTo(NotificationType.DISPUTE);
+        assertThat(notificationCaptor.getValue().getTitle()).contains("từ chối");
+        verify(disputeEmailService).sendDisputeResolution(
+                eq(41L),
+                eq("contact@tungbiz.vn"),
+                eq("lehoangtung_biz"),
+                eq("0383 456 789"),
+                eq(false),
+                eq(request.getReason())
+        );
+    }
+
+    @Test
+    @DisplayName("makeDecision sends email to anonymous submitterContact without creating in-app notification")
+    void makeDecision_AnonymousSubmitter_SendsEmailOnly() {
+        sampleDispute.setSubmittedByUser(null);
+        sampleDispute.setSubmitterName("Công ty TNHH ABC");
+        sampleDispute.setSubmitterContact("legal@abc.vn");
+
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
+        when(userRepository.findByEmailOrPhoneNumber("moderator@scamshield.vn")).thenReturn(Optional.of(moderator));
+        when(confirmedIndicatorRepository.findLockedById(confirmedIndicator.getId())).thenReturn(Optional.of(confirmedIndicator));
+        when(disputeRepository.save(any(Dispute.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        DisputeVerdictRequest request = DisputeVerdictRequest.builder()
+                .verdict("RETRACT")
+                .reasonCode(ModerationReasonCode.OWNERSHIP_VERIFIED_FALSE_POSITIVE)
+                .reason("Đã xác minh hồ sơ sở hữu tên miền và thông tin doanh nghiệp hợp lệ.")
+                .build();
+
+        ModeratorDisputeResponse response = service.makeDecision("41", request, "moderator@scamshield.vn");
+
+        assertThat(response.isPublicDispute()).isTrue();
+
+        verify(notificationRepository, never()).save(any());
+        verify(blacklistLookupCacheService).evict(indicator.getId());
+        verify(disputeEmailService).sendDisputeResolution(
+                eq(41L),
+                eq("legal@abc.vn"),
+                eq("Công ty TNHH ABC"),
+                eq("0383 456 789"),
+                eq(true),
+                eq(request.getReason())
+        );
     }
 
     @Test
@@ -488,7 +585,7 @@ class ModeratorDisputeServiceImplTest {
                 .hasMessageContaining("Không thể ra phán quyết cho hồ sơ khiếu nại có trạng thái: APPROVED");
 
         verify(disputeRepository, never()).save(any());
-        verify(auditLogRepository, never()).save(any());
+        verify(auditLogRepository, never()).append(any());
     }
 
     @Test
@@ -507,7 +604,7 @@ class ModeratorDisputeServiceImplTest {
                 .hasMessageContaining("Không thể ra phán quyết cho hồ sơ khiếu nại có trạng thái: REJECTED");
 
         verify(disputeRepository, never()).save(any());
-        verify(auditLogRepository, never()).save(any());
+        verify(auditLogRepository, never()).append(any());
     }
 
     @Test
@@ -526,7 +623,7 @@ class ModeratorDisputeServiceImplTest {
                 .hasMessageContaining("Không thể ra phán quyết cho hồ sơ khiếu nại có trạng thái: DRAFT");
 
         verify(disputeRepository, never()).save(any());
-        verify(auditLogRepository, never()).save(any());
+        verify(auditLogRepository, never()).append(any());
     }
 
     @Test
@@ -537,6 +634,7 @@ class ModeratorDisputeServiceImplTest {
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("RETRACT")
+                .reasonCode(ModerationReasonCode.OWNERSHIP_VERIFIED_FALSE_POSITIVE)
                 .reason("Bằng chứng hợp lệ đủ 20 ký tự cần xử lý thẩm định...")
                 .build();
 
@@ -545,7 +643,7 @@ class ModeratorDisputeServiceImplTest {
                 .hasMessageContaining("Không tìm thấy thông tin tài khoản kiểm duyệt viên: nonexistent@scamshield.vn");
 
         verify(disputeRepository, never()).save(any());
-        verify(auditLogRepository, never()).save(any());
+        verify(auditLogRepository, never()).append(any());
     }
 
     @Test
@@ -556,6 +654,7 @@ class ModeratorDisputeServiceImplTest {
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("UPHOLD")
+                .reasonCode(ModerationReasonCode.COUNTER_EVIDENCE_INSUFFICIENT)
                 .reason("Bằng chứng không hợp lệ đầy đủ tối thiểu 20 ký tự...")
                 .build();
 
@@ -578,6 +677,7 @@ class ModeratorDisputeServiceImplTest {
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("APPROVED")
+                .reasonCode(ModerationReasonCode.LEGAL_OR_PARTNER_CONFIRMATION)
                 .reason("Bằng chứng đầy đủ tính pháp lý và thông tin đã được thẩm tra chuẩn xác.")
                 .build();
 
@@ -598,6 +698,7 @@ class ModeratorDisputeServiceImplTest {
 
         DisputeVerdictRequest request = DisputeVerdictRequest.builder()
                 .verdict("REJECTED")
+                .reasonCode(ModerationReasonCode.OWNERSHIP_NOT_PROVEN)
                 .reason("Bằng chứng không chứng minh được quyền sử dụng hợp pháp của người yêu cầu.")
                 .build();
 
@@ -634,5 +735,28 @@ class ModeratorDisputeServiceImplTest {
         verify(disputeRepository, never()).save(any());
         verify(confirmedIndicatorRepository, never()).save(any());
         verifyNoInteractions(auditLogRepository);
+    }
+
+    @Test
+    @DisplayName("makeDecision rejects missing or mismatched reasonCode for RETRACT and UPHOLD")
+    void makeDecision_MissingOrMismatchedReasonCode_ThrowsBadRequestException() {
+        when(disputeRepository.findLockedById(41L)).thenReturn(Optional.of(sampleDispute));
+
+        DisputeVerdictRequest missingCode = DisputeVerdictRequest.builder()
+                .verdict("RETRACT")
+                .reason("Bằng chứng giấy phép kinh doanh và chứng từ thuế hợp lệ, xác minh số tổng đài chính thức.")
+                .build();
+        assertThatThrownBy(() -> service.makeDecision("41", missingCode, "moderator@scamshield.vn"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Mã lý do");
+
+        DisputeVerdictRequest mismatched = DisputeVerdictRequest.builder()
+                .verdict("RETRACT")
+                .reasonCode(ModerationReasonCode.COUNTER_EVIDENCE_INSUFFICIENT)
+                .reason("Bằng chứng giấy phép kinh doanh và chứng từ thuế hợp lệ, xác minh số tổng đài chính thức.")
+                .build();
+        assertThatThrownBy(() -> service.makeDecision("41", mismatched, "moderator@scamshield.vn"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Mã lý do");
     }
 }

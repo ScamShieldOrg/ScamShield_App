@@ -123,6 +123,14 @@ function extractFallbackFeatures(
  * BANK_ACCOUNT checks are directory lookups only, so their wording never
  * implies an AI judgement.
  */
+const scamCategoryLabels = new Map([
+  ["GIA_DANH_CQCN", "Giả danh cơ quan chức năng"],
+  ["GIA_DANH_NGAN_HANG", "Mạo danh ngân hàng"],
+  ["TRUNG_THUONG", "Lừa đảo trúng thưởng"],
+  ["VIEN_THONG", "Giả mạo nhà mạng"],
+  ["VIEC_LAM", "Lừa đảo việc làm, CTV"],
+])
+
 function fallbackScamType(riskLevel: RiskLevel, resolvedType: string): string {
   const isPhone = resolvedType === "PHONE"
   const isUrl = resolvedType === "URL"
@@ -225,9 +233,15 @@ export function mapBackendDtoToScanResponse(
       : null
 
   // 3. Determine scam type & summary
+  const aiScamType = ai?.verdict?.scamType?.trim()
+  const categoryLabel = backendData.categoryCode
+    ? scamCategoryLabels.get(backendData.categoryCode.trim().toUpperCase())
+    : undefined
   const scamType =
-    ai?.verdict?.scamType ||
-    backendData.categoryCode ||
+    (aiScamType && scamCategoryLabels.get(aiScamType.toUpperCase())) ||
+    (aiScamType && !/^[A-Z0-9]+(?:_[A-Z0-9]+)+$/i.test(aiScamType)
+      ? aiScamType
+      : categoryLabel) ||
     fallbackScamType(riskLevel, resolvedType)
 
   const summary =

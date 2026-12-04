@@ -6,12 +6,14 @@ import com.be.scamshield.constant.ConfirmedIndicatorStatus;
 import com.be.scamshield.constant.IndicatorType;
 import com.be.scamshield.constant.ReportEvidenceType;
 import com.be.scamshield.constant.ReportStatus;
+import com.be.scamshield.constant.ModerationReasonCode;
 import com.be.scamshield.dto.request.ModeratorDecisionRequest;
 import com.be.scamshield.dto.request.BlacklistResourceFilterRequest;
 import com.be.scamshield.entity.*;
 import com.be.scamshield.external.SupabaseStorageService;
 import com.be.scamshield.service.IConfirmedIndicatorService;
 import com.be.scamshield.security.UserPrincipal;
+import com.be.scamshield.serviceImpl.BlacklistLookupCacheService;
 import com.be.scamshield.serviceImpl.ReportAssignmentService;
 import com.be.scamshield.serviceImpl.ModeratorReportServiceImpl;
 import com.be.scamshield.serviceImpl.ResourceServiceImpl;
@@ -51,6 +53,7 @@ class ReportAssignmentPersistenceTest extends PostgresIntegrationTest {
     @Autowired ResourceServiceImpl resourceService;
     @MockitoBean SupabaseStorageService storage;
     @MockitoBean IConfirmedIndicatorService confirmedIndicators;
+    @MockitoBean BlacklistLookupCacheService blacklistCache;
 
     @Test
     void imageIsDiscoverableOnlyForTheCurrentApprovedReportOfAnActiveBlacklistEntry() throws Exception {
@@ -75,7 +78,8 @@ class ReportAssignmentPersistenceTest extends PostgresIntegrationTest {
 
         var principal = UserPrincipal.builder().id(moderator.getId()).role("MODERATOR").build();
         var request = ModeratorDecisionRequest.builder().decision(ModeratorDecisionRequest.DecisionType.APPROVE)
-                .reason("Ghi chú nội bộ").build();
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
+                .reason("Ghi chú nội bộ đã xác minh bằng chứng lừa đảo hợp lệ và đầy đủ").build();
         var bytes = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", bytes);
         var image = new MockMultipartFile("publicImage", "proof.png", "image/png", bytes.toByteArray());

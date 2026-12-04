@@ -11,7 +11,6 @@ export default function UserLayout({
       allowedRoles={[
         "REGISTERED_USER",
         "ADMINISTRATOR",
-        "MODERATOR",
         "BUSINESS_PARTNER",
       ]}
     >

@@ -108,3 +108,48 @@ export interface DisputeListParams {
   page?: number
   size?: number
 }
+
+export interface SubmitPublicDisputePayload {
+  submitterName: string
+  submitterContact: string
+  indicatorType: Exclude<DisputeIndicatorType, "BRANDNAME">
+  indicatorValue: string
+  legalRelationship: DisputeLegalRelationship
+  reason: string
+  agreeTerms: boolean
+  evidenceDescriptions?: string[]
+}
+
+export interface PublicDisputeSubmissionResponse {
+  id: number
+  disputeCode: string
+  trackingToken: string
+  status: DisputeStatus
+  indicatorType: DisputeIndicatorType | null
+  indicatorValue: string | null
+  submitterName: string
+  submitterContactMasked: string
+  legalRelationship: DisputeLegalRelationship | null
+  reason: string
+  declarationAcceptedAt: string | null
+  createdAt: string
+  evidenceCount: number
+  attachments: DisputeAttachment[]
+}
+
+export interface PublicDisputeTrackingResponse {
+  id: number
+  disputeCode: string
+  status: DisputeStatus
+  indicatorType: DisputeIndicatorType | null
+  indicatorValue: string | null
+  blacklistStatus: "ACTIVE" | "RETRACTED" | null
+  retractedAt: string | null
+  progressMessage: string | null
+  resolutionAction: "RETRACT" | "UPHOLD" | "CORRECT_PARTNER" | null
+  resolutionReason: string | null
+  createdAt: string
+  updatedAt: string | null
+  resolvedAt: string | null
+  evidenceCount: number
+}

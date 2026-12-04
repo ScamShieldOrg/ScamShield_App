@@ -9,6 +9,7 @@ export interface ScamCheckRequest {
 
 export interface ScamCheckResult {
   checkId: number
+  checkedContent?: string | null
   verdictId: number
   inputType: string
   status: string

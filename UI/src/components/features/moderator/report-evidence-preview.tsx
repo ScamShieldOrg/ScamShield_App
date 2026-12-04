@@ -2,9 +2,10 @@
 import { useEffect, useId, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import Link from "next/link"
-import { ArrowCounterClockwise, ArrowSquareOut, CaretDown, CaretUp, Eye, FileText, PencilSimple } from "@phosphor-icons/react"
+import { ArrowSquareOut, CaretDown, CaretUp, Eye, FileText, PencilSimple } from "@phosphor-icons/react"
 import type { ModerationDecisionPayload, QueueEvidence } from "@/features/moderator/types/moderator.types"
 import { reportStatusClasses } from "@/features/report/utils/report-status"
+import { EvidenceViewerButton } from "@/components/features/report/evidence-viewer"
 import { safeEvidenceUrl } from "@/features/moderator/report-review"
 import {
   analysisStatusLabels,
@@ -173,9 +174,8 @@ function EvidenceComparison({ evidence }: { evidence: QueueEvidence }) {
 }
 const comparisonLinkClass =
   "inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold transition-colors hover:border-primary/30 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-function EvidenceThumbnail({ evidence }: { evidence: QueueEvidence }) {
+function EvidenceThumbnail({ evidence, url }: { evidence: QueueEvidence; url?: string }) {
   const [failed, setFailed] = useState(false)
-  const url = safeEvidenceUrl(evidence.url)
   const image = [
     "image",
     "jpg",
@@ -187,7 +187,7 @@ function EvidenceThumbnail({ evidence }: { evidence: QueueEvidence }) {
   return (
     <span className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-current/15 bg-white/90 text-primary">
       {image && url && !failed ? (
-        // Preserve original evidence URLs, including signed storage URLs.
+        // Support signed evidence URLs and local previews of confirmed edits.
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={url}
@@ -299,7 +299,7 @@ export function ReportEvidencePreview({
   const [evidenceId, setEvidenceId] = useState<number>()
   const [preview, setPreview] = useState<{ evidenceId: number; source: string }>()
   const [imageError, setImageError] = useState<{ evidenceId: number; message: string }>()
-  const [confirmedImages, setConfirmedImages] = useState<Record<number, { file: File; url: string }>>({})
+  const [confirmedImages, setConfirmedImages] = useState<Record<number, { file: File; url: string; hasMasks: boolean }>>({})
   const [visibleImageId, setVisibleImageId] = useState<number>()
   const confirmedUrls = useRef(new Map<number, string>())
 
@@ -336,12 +336,12 @@ export function ReportEvidencePreview({
     setImageError(undefined)
   }
 
-  function confirmImage(id: number, file: File) {
+  function confirmImage(id: number, file: File, hasMasks: boolean) {
     const previousUrl = confirmedUrls.current.get(id)
     const url = URL.createObjectURL(file)
     confirmedUrls.current.set(id, url)
     if (previousUrl) URL.revokeObjectURL(previousUrl)
-    const nextImages = { ...confirmedImages, [id]: { file, url } }
+    const nextImages = { ...confirmedImages, [id]: { file, url, hasMasks } }
     setConfirmedImages(nextImages)
     setVisibleImageId(undefined)
     setEvidenceId(undefined)
@@ -386,7 +386,7 @@ export function ReportEvidencePreview({
   }, [reportId, awaitingAnalysis])
   return (
     <section className="space-y-4 rounded-xl border border-black/10 bg-card p-5 shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] sm:p-6 dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]">
-      <h2 className="flex items-center gap-2 font-heading text-base font-bold tracking-[-0.02em] text-foreground">
+      <h2 className="flex items-center gap-2 font-sans text-base font-semibold text-foreground">
         <FileText size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />
         <span>Bằng chứng đính kèm ({displayed.length})</span>
       </h2>
@@ -403,12 +403,15 @@ export function ReportEvidencePreview({
         <div className="divide-y divide-border/70">
           {displayed.map((evidence) => {
             const url = safeEvidenceUrl(evidence.url)
+            const confirmedImage = evidence.rawId == null ? undefined : confirmedImages[evidence.rawId]
+            const editedUrl = confirmedImage?.hasMasks ? confirmedImage.url : undefined
+            const effectiveUrl = editedUrl ?? url
             const content = (
               <>
-                <EvidenceThumbnail key={evidence.url} evidence={evidence} />
+                <EvidenceThumbnail key={effectiveUrl} evidence={evidence} url={effectiveUrl} />
                 <span className="min-w-0 space-y-1.5">
-                  <span className="inline-flex rounded-md border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs font-semibold text-foreground tabular-nums">
-                    Minh chứng #{evidence.rawId ?? evidence.id}
+                  <span className="inline-flex rounded-md border border-border bg-muted/40 px-2 py-0.5 font-sans text-xs font-medium text-foreground tabular-nums">
+                    Minh chứng {evidence.rawId ?? evidence.id}
                   </span>
                   <span className="block text-sm font-semibold">{evidence.name}</span>
                 </span>
@@ -417,18 +420,22 @@ export function ReportEvidencePreview({
             const cardClass =
               "flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left text-xs break-all text-foreground"
             const canCheckImage = onPublicationDraftChange && evidence.type === "image" && evidence.rawId != null
-            const confirmedImage = evidence.rawId == null ? undefined : confirmedImages[evidence.rawId]
             const showConfirmedImage = visibleImageId === evidence.rawId
-            const fileDetails = url ? (
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Mở tệp gốc: ${evidence.name}`}
+            const fileDetails = editedUrl || (reportId != null && evidence.rawId != null) ? (
+              <EvidenceViewerButton
+                name={evidence.name}
+                getUrl={async () => {
+                  if (editedUrl) return editedUrl
+                  if (reportId == null || evidence.rawId == null) return
+                  const report = await getModeratorReportById(reportId)
+                  const fresh = report.evidences?.find(item => item.rawId === evidence.rawId)
+                  return safeEvidenceUrl(fresh?.url)
+                }}
+                aria-label={`Mở ${editedUrl ? "bản đã chỉnh" : "tệp gốc"}: ${evidence.name}`}
                 className={`${cardClass} cursor-pointer transition-all hover:border-primary/40 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none`}
               >
                 {content}
-              </a>
+              </EvidenceViewerButton>
             ) : (
               <div className={cardClass}>
                 {content}
@@ -448,7 +455,7 @@ export function ReportEvidencePreview({
                       {fileDetails}
                     </PublishedEvidenceImage>
                   ) : fileDetails}
-                  {canCheckImage && evidenceId !== evidence.rawId && !confirmedImage && (
+                  {canCheckImage && evidenceId !== evidence.rawId && !editedUrl && (
                     <button
                       type="button"
                       disabled={busy}
@@ -474,16 +481,19 @@ export function ReportEvidencePreview({
                     {evidenceId && preview?.evidenceId === evidenceId && (
                       <EvidenceImageEditor
                         key={evidenceId}
-                        source={preview.source}
+                        source={editedUrl ?? preview.source}
+                        originalSource={editedUrl ? preview.source : undefined}
                         fileName={evidence.name}
                         saveLabel="Xác nhận"
-                        onSave={file => confirmImage(evidenceId, file)}
+                        onSave={(file, { hasMasks, restored }) =>
+                          confirmImage(evidenceId, file, hasMasks || Boolean(editedUrl && !restored))
+                        }
                         onCancel={() => chooseImage()}
                       />
                     )}
                   </fieldset>
                 )}
-                {canCheckImage && evidence.rawId != null && evidenceId !== evidence.rawId && confirmedImage && (
+                {canCheckImage && evidence.rawId != null && evidenceId !== evidence.rawId && editedUrl && (
                   <fieldset disabled={busy || evidenceId != null}>
                     <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3 text-sm">
                       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -505,14 +515,14 @@ export function ReportEvidencePreview({
                             className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring"
                             onClick={() => chooseImage(evidence.rawId)}
                           >
-                            <ArrowCounterClockwise size={16} aria-hidden="true" />
-                            Rà soát lại từ đầu
+                            <PencilSimple size={16} aria-hidden="true" />
+                            Rà soát tiếp
                           </button>
                         </div>
                       </div>
                       {showConfirmedImage && (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={confirmedImage.url} alt="Minh chứng đã chỉnh" className="mx-auto max-h-96 max-w-full rounded-lg object-contain" />
+                        <img src={editedUrl} alt="Minh chứng đã chỉnh" className="mx-auto max-h-96 max-w-full rounded-lg object-contain" />
                       )}
                     </div>
                   </fieldset>

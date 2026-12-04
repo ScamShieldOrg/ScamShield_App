@@ -12,6 +12,7 @@ import org.hibernate.tool.schema.extract.spi.ColumnInformation;
 import org.hibernate.tool.schema.extract.spi.TableInformation;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -84,5 +85,18 @@ class ColumnDefaultSchemaTest {
         assertThat(dialect.getTableMigrator().getSqlAlterStrings(table, metadata, existingTable, context))
                 .anySatisfy(sql -> assertThat(sql).contains("alter column " + column.getName()
                         + " set data type " + column.getSqlType(metadata)).doesNotContain("default"));
+    }
+
+    @Test
+    void notificationMessageMapsToText() {
+        var binding = metadata.getEntityBinding(Notification.class.getName());
+        var table = binding.getTable();
+        var column = binding.getProperty("message").getValue().getColumns().getFirst();
+        var dialect = new PostgreSQLDialect();
+        var context = SqlStringGenerationContextImpl.forTests(registry.getService(JdbcEnvironment.class));
+
+        assertThat(column.getSqlType(metadata)).isEqualTo("text");
+        assertThat(dialect.getTableExporter().getSqlCreateStrings(table, metadata, context))
+                .anySatisfy(sql -> assertThat(sql).contains("message text not null"));
     }
 }

@@ -12,8 +12,11 @@ import com.be.scamshield.constant.DisputeStatus;
 import com.be.scamshield.dto.PaginatedResponse;
 import com.be.scamshield.dto.request.SaveDisputeDraftRequest;
 import com.be.scamshield.dto.request.SubmitDisputeRequest;
+import com.be.scamshield.dto.request.SubmitPublicDisputeRequest;
 import com.be.scamshield.dto.response.DisputeFormResponse;
 import com.be.scamshield.dto.response.DisputeListItemResponse.Attachment;
+import com.be.scamshield.dto.response.PublicDisputeSubmissionResponse;
+import com.be.scamshield.dto.response.PublicDisputeTrackingResponse;
 import com.be.scamshield.entity.ConfirmedIndicator;
 import com.be.scamshield.entity.Dispute;
 import com.be.scamshield.entity.DisputeEvidence;
@@ -32,29 +35,41 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -64,6 +79,21 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final long MAX_FILE_SIZE = 5L * 1024 * 1024;
     private static final int MAX_FILES = 10;
+    private static final int PUBLIC_DISPUTE_RATE_LIMIT = 5;
+    private static final Duration PUBLIC_DISPUTE_RATE_WINDOW = Duration.ofMinutes(15);
+    private static final String PUBLIC_RATE_LIMIT_KEY_PREFIX = "scamshield:public-dispute:rate:";
+    static final DefaultRedisScript<Long> PUBLIC_RATE_LIMIT_SCRIPT = new DefaultRedisScript<>(
+            """
+            local count = redis.call('INCR', KEYS[1])
+            if count == 1 or redis.call('TTL', KEYS[1]) < 0 then
+                redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+            end
+            return count
+            """,
+            Long.class
+    );
+    private static final Pattern TRACKING_CODE_PATTERN = Pattern.compile("^(?:DSP-|AP-(?:\\d{4}-)?)?(\\d+)$", Pattern.CASE_INSENSITIVE);
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final byte[] PNG_SIGNATURE = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
     private static final List<DisputeStatus> OPEN_STATUSES = List.of(
             DisputeStatus.PENDING, DisputeStatus.IN_REVIEW, DisputeStatus.NEEDS_MORE_INFO);
@@ -75,6 +105,7 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     private final Validator validator;
     private final Clock clock;
     private final IPartnerIncidentService partnerIncidents;
+    private final ObjectProvider<StringRedisTemplate> redisProvider;
 
     @Override
     public DisputeFormResponse submit(Long userId, SubmitDisputeRequest request, List<MultipartFile> files) {
@@ -93,6 +124,129 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         List<DisputeEvidence> evidence = new ArrayList<>();
         persistFiles(dispute, evidence, validated, List.of(), now);
         return toResponse(dispute, evidence);
+    }
+
+    @Override
+    public PublicDisputeSubmissionResponse submitPublic(
+            SubmitPublicDisputeRequest request,
+            List<MultipartFile> files,
+            String clientIp
+    ) {
+        validate(request);
+        enforcePublicRateLimit(clientIp);
+        List<ValidatedFile> validated = validateFiles(files, request.getEvidenceDescriptions());
+        requireFileCount(validated.size(), true);
+
+        ConfirmedIndicator confirmed = requireActiveIndicator(request.getIndicatorType(), request.getIndicatorValue());
+        String normalizedEmail = request.getSubmitterContact().trim().toLowerCase(Locale.ROOT);
+        if (disputeRepository.existsBySubmitterContactIgnoreCaseAndConfirmedIndicatorIdAndStatusIn(
+                normalizedEmail, confirmed.getId(), OPEN_STATUSES)) {
+            throw new DisputeConflictException("Email này đã có hồ sơ khiếu nại đang xử lý cho chỉ số này");
+        }
+
+        LocalDateTime now = now();
+        String trackingToken = generateTrackingToken();
+        Dispute dispute = Dispute.builder()
+                .confirmedIndicator(confirmed)
+                .submittedByUser(null)
+                .submitterName(request.getSubmitterName().trim())
+                .submitterContact(normalizedEmail)
+                .trackingTokenHash(sha256Hex(trackingToken))
+                .legalRelationship(request.getLegalRelationship())
+                .reason(request.getReason().trim())
+                .status(DisputeStatus.PENDING)
+                .priority(DisputePriority.NORMAL)
+                .declarationAcceptedAt(now)
+                .progressMessage("Đã tiếp nhận hồ sơ khiếu nại công khai, chờ thẩm định.")
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        disputeRepository.saveAndFlush(dispute);
+
+        List<DisputeEvidence> evidence = new ArrayList<>();
+        persistFiles(dispute, evidence, validated, List.of(), now);
+
+        List<Attachment> attachments = evidence.stream().map(e -> new Attachment(
+                e.getId(), e.getEvidenceType(), e.getFileName(),
+                downloadUrl(e.getFileUrl(), e.getStorageObjectKey()),
+                e.getFileSize(), e.getContentType(), e.getDescription(),
+                EvidenceVerificationStatus.fromStoredValue(e.getVerificationStatus()), e.getCreatedAt())).toList();
+
+        DisputeFormResponse mapped = formResponse(dispute, attachments);
+        return new PublicDisputeSubmissionResponse(
+                dispute.getId(),
+                mapped.disputeCode(),
+                trackingToken,
+                dispute.getStatus(),
+                mapped.indicatorType(),
+                mapped.indicatorValue(),
+                dispute.getSubmitterName(),
+                maskEmail(normalizedEmail),
+                dispute.getLegalRelationship(),
+                dispute.getReason(),
+                dispute.getDeclarationAcceptedAt(),
+                dispute.getCreatedAt(),
+                attachments.size(),
+                attachments
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PublicDisputeTrackingResponse trackPublicDispute(String disputeCode, String trackingToken) {
+        Long disputeId = parseTrackingDisputeId(disputeCode);
+        if (trackingToken == null || trackingToken.isBlank()) {
+            throw new BadRequestException("Mã theo dõi hồ sơ không được để trống");
+        }
+        Dispute dispute = disputeRepository.findById(disputeId)
+                .orElseThrow(this::publicDisputeNotFound);
+        if (dispute.getStatus() == DisputeStatus.DRAFT || dispute.getTrackingTokenHash() == null) {
+            throw publicDisputeNotFound();
+        }
+        byte[] expected = dispute.getTrackingTokenHash().getBytes(StandardCharsets.UTF_8);
+        byte[] actual = sha256Hex(trackingToken.trim()).getBytes(StandardCharsets.UTF_8);
+        if (!MessageDigest.isEqual(expected, actual)) {
+            throw publicDisputeNotFound();
+        }
+
+        DisputeIndicatorType indicatorType = dispute.getDraftIndicatorType();
+        String indicatorValue = dispute.getDraftIndicatorValue();
+        ConfirmedIndicatorStatus blacklistStatus = null;
+        LocalDateTime retractedAt = null;
+        if (dispute.getConfirmedIndicator() != null) {
+            ConfirmedIndicator confirmed = dispute.getConfirmedIndicator();
+            blacklistStatus = confirmed.getStatus();
+            retractedAt = confirmed.getRetractedAt();
+            if (confirmed.getIndicator() != null) {
+                IndicatorType storedType = confirmed.getIndicator().getType();
+                if (storedType == IndicatorType.URL) {
+                    indicatorType = DisputeIndicatorType.URL;
+                } else if (storedType == IndicatorType.PHONE || storedType == IndicatorType.BANK_ACCOUNT) {
+                    indicatorType = DisputeIndicatorType.valueOf(storedType.name());
+                }
+                indicatorValue = confirmed.getIndicator().getDisplayValue() != null
+                        && !confirmed.getIndicator().getDisplayValue().isBlank()
+                        ? confirmed.getIndicator().getDisplayValue()
+                        : confirmed.getIndicator().getNormalizedValue();
+            }
+        }
+        int evidenceCount = evidenceRepository.findByDisputeIdOrderByCreatedAtAscIdAsc(dispute.getId()).size();
+        return new PublicDisputeTrackingResponse(
+                dispute.getId(),
+                "DSP-" + dispute.getId(),
+                dispute.getStatus(),
+                indicatorType,
+                indicatorValue,
+                blacklistStatus,
+                retractedAt,
+                dispute.getProgressMessage(),
+                dispute.getResolutionAction(),
+                dispute.getResolutionReason(),
+                dispute.getCreatedAt(),
+                dispute.getUpdatedAt(),
+                dispute.getResolvedAt(),
+                evidenceCount
+        );
     }
 
     @Override
@@ -302,6 +456,14 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
     }
 
     private List<ValidatedFile> validateFiles(List<MultipartFile> files) {
+        return validateFiles(files, null);
+    }
+
+    private List<ValidatedFile> validateFiles(List<MultipartFile> files, List<String> descriptions) {
+        int fileCount = files == null ? 0 : files.size();
+        if (descriptions != null && descriptions.size() != fileCount) {
+            throw new BadRequestException("Danh sách mô tả phải khớp số lượng và thứ tự của các tài liệu đính kèm");
+        }
         if (files == null) return List.of();
         requireFileCount(files.size(), false);
         List<ValidatedFile> result = new ArrayList<>();
@@ -331,7 +493,8 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
             if (!extensionMatches || !contentType.equalsIgnoreCase(file.getContentType())) {
                 throw new BadRequestException("Chỉ hỗ trợ PDF, JPG, PNG; phần mở rộng, MIME và nội dung tệp phải khớp");
             }
-            result.add(new ValidatedFile(file, name, contentType, bytes.length));
+            String description = descriptions == null ? null : trimToNull(descriptions.get(result.size()));
+            result.add(new ValidatedFile(file, name, contentType, bytes.length, description));
         }
         return result;
     }
@@ -377,6 +540,7 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
                     .evidenceType("application/pdf".equals(file.contentType()) ? "DOCUMENT" : "IMAGE")
                     .fileName(file.name()).fileUrl(uploaded.fileUrl()).fileHash(uploaded.fileHash())
                     .storageObjectKey(uploaded.objectKey()).fileSize(file.size()).contentType(file.contentType())
+                    .description(file.description())
                     .verificationStatus(EvidenceVerificationStatus.PENDING.name()).createdAt(now).build();
             evidence.add(evidenceRepository.save(attachment));
         }
@@ -441,6 +605,75 @@ public class DisputeSubmissionServiceImpl implements IDisputeSubmissionService {
         return LocalDateTime.now(clock.withZone(VIETNAM));
     }
 
-    private record ValidatedFile(MultipartFile file, String name, String contentType, long size) {
+    private void enforcePublicRateLimit(String clientIp) {
+        StringRedisTemplate redis = redisProvider != null ? redisProvider.getIfAvailable() : null;
+        if (redis == null || clientIp == null || clientIp.isBlank()) {
+            return;
+        }
+        String key = PUBLIC_RATE_LIMIT_KEY_PREFIX + sha256Hex(clientIp.trim());
+        try {
+            Long count = redis.execute(
+                    PUBLIC_RATE_LIMIT_SCRIPT,
+                    List.of(key),
+                    String.valueOf(PUBLIC_DISPUTE_RATE_WINDOW.toSeconds())
+            );
+            if (count != null && count > PUBLIC_DISPUTE_RATE_LIMIT) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "Bạn đã gửi quá nhiều hồ sơ khiếu nại trong thời gian ngắn. Vui lòng thử lại sau 15 phút.");
+            }
+        } catch (ResponseStatusException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            log.warn("Không thể kiểm tra giới hạn tốc độ khiếu nại công khai trên Redis: {}", ex.getMessage());
+        }
+    }
+
+    private Long parseTrackingDisputeId(String disputeCode) {
+        if (disputeCode == null || disputeCode.isBlank()) {
+            throw new BadRequestException("Mã hồ sơ khiếu nại không được để trống");
+        }
+        Matcher matcher = TRACKING_CODE_PATTERN.matcher(disputeCode.trim());
+        if (!matcher.matches()) {
+            throw new BadRequestException("Mã hồ sơ khiếu nại không đúng định dạng (ví dụ: DSP-41 hoặc 41)");
+        }
+        try {
+            long id = Long.parseLong(matcher.group(1));
+            if (id <= 0) {
+                throw new BadRequestException("Mã hồ sơ khiếu nại không hợp lệ");
+            }
+            return id;
+        } catch (NumberFormatException ex) {
+            throw new BadRequestException("Mã hồ sơ khiếu nại không hợp lệ");
+        }
+    }
+
+    private ResourceNotFoundException publicDisputeNotFound() {
+        return new ResourceNotFoundException("Không tìm thấy hồ sơ khiếu nại hoặc mã theo dõi không chính xác");
+    }
+
+    private String generateTrackingToken() {
+        byte[] bytes = new byte[12];
+        SECURE_RANDOM.nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes).toUpperCase(Locale.ROOT);
+    }
+
+    private String sha256Hex(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 algorithm unavailable", ex);
+        }
+    }
+
+    private String maskEmail(String email) {
+        int at = email.indexOf('@');
+        if (at <= 1) {
+            return "***" + (at >= 0 ? email.substring(at) : "");
+        }
+        return email.charAt(0) + "***" + email.substring(at);
+    }
+
+    private record ValidatedFile(MultipartFile file, String name, String contentType, long size, String description) {
     }
 }

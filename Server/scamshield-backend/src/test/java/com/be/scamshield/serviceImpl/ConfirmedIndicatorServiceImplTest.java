@@ -47,7 +47,7 @@ class ConfirmedIndicatorServiceImplTest {
         assertThat(indicator.getConfirmedAt()).isEqualTo(confirmedAt);
         assertThat(indicator.getPartnerReviewedBy().getId()).isEqualTo(1L);
         assertThat(indicator.getPartnerReviewedAt()).isEqualTo(LocalDateTime.of(2026, 11, 28, 14, 0));
-        verify(audits).save(argThat(a -> "CONFIRM_IMPERSONATED_PARTNER".equals(a.getAction())));
+        verify(audits).append(argThat(a -> "CONFIRM_IMPERSONATED_PARTNER".equals(a.getAction())));
     }
 
     @Test void ordinaryApprovalCannotOverwriteEstablishedBrand() {
@@ -74,7 +74,7 @@ class ConfirmedIndicatorServiceImplTest {
         assertThat(indicator.getPublicReason()).isEqualTo("Reviewed reason");
         assertThat(indicator.getPublicEvidenceSummary()).isEqualTo("Safe evidence");
         verify(indicators).save(indicator);
-        verify(audits).save(argThat(a -> "CONFIRM_IMPERSONATED_PARTNER".equals(a.getAction())
+        verify(audits).append(argThat(a -> "CONFIRM_IMPERSONATED_PARTNER".equals(a.getAction())
                 && "9".equals(a.getPreviousValue()) && "10".equals(a.getNewValue())
                 && a.getActorUser().getId().equals(1L)));
     }

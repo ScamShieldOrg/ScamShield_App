@@ -5,5 +5,6 @@ public enum ReportStatus {
     IN_REVIEW,
     APPROVED,
     REJECTED,
+    MERGED,
     WITHDRAWN
 }

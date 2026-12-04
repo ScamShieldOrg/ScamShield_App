@@ -12,4 +12,7 @@ public interface ReputationTransactionRepository extends JpaRepository<Reputatio
     List<ReputationTransaction> findByUserIdOrderByCreatedAtDesc(Long userId);
 
     List<ReputationTransaction> findByReferenceTypeAndReferenceId(String referenceType, Long referenceId);
+
+    List<ReputationTransaction> findByUserIdAndReferenceTypeAndReasonCodeAndReferenceIdIn(
+            Long userId, String referenceType, String reasonCode, List<Long> referenceIds);
 }

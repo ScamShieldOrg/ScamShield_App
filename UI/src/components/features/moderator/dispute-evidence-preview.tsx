@@ -115,6 +115,11 @@ export function DisputeEvidencePreview({ disputeId, evidences }: DisputeEvidence
         <div className="mt-3 text-sm font-bold text-slate-900 dark:text-white">
           {activeEvidence?.name || "Chưa có tài liệu đính kèm"}
         </div>
+        {activeEvidence?.description && (
+          <p className="mt-2 text-sm whitespace-pre-wrap wrap-anywhere text-muted-foreground">
+            {activeEvidence.description}
+          </p>
+        )}
         {activeEvidence?.url || activeEvidence?.downloadUrl ? (
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {activeEvidence.url && (

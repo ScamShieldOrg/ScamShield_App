@@ -97,10 +97,8 @@ export function ModeratorAbuseWorkspace() {
         groups.forEach((userReports, uid) => {
           const first = userReports[0]
           const reporter = first.reporterContext
-          const totalReports = reporter?.reports || userReports.length
-          const rejectedCount =
-            userReports.filter((r) => r.status === "Rejected").length ||
-            Math.floor(totalReports * 0.6)
+          const totalReports = userReports.length
+          const rejectedCount = userReports.filter((r) => r.status === "Rejected").length
           const rejectedRate =
             totalReports > 0 ? Math.round((rejectedCount / totalReports) * 100) : 0
 

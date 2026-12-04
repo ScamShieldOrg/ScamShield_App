@@ -143,7 +143,7 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
         // OPEN remains an active flag; review time and action are recorded in audit.
         flag.setResolvedAt(decision == AbuseEscalationDecision.DISMISS ? now : null);
         abuseFlagRepository.save(flag);
-        auditLogRepository.save(AuditLog.builder().actorUser(admin)
+        auditLogRepository.append(AuditLog.builder().actorUser(admin)
                 .action("DECIDE_ABUSE_ESCALATION_" + decision.name()).entityType("ABUSE_FLAG").entityId(id)
                 .previousValue(AbuseFlagStatus.PENDING.name()).newValue(newFlagStatus)
                 .reason(reason).createdAt(now).build());
@@ -151,7 +151,7 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
             target.setStatus(newUserStatus);
             target.setUpdatedAt(now);
             userRepository.save(target);
-            auditLogRepository.save(AuditLog.builder().actorUser(admin).action("UPDATE_STATUS")
+            auditLogRepository.append(AuditLog.builder().actorUser(admin).action("UPDATE_STATUS")
                     .entityType("USER").entityId(targetId).previousValue(oldUserStatus).newValue(newUserStatus)
                     .reason("Hồ sơ ESC-" + id + ": " + reason).createdAt(now).build());
         }

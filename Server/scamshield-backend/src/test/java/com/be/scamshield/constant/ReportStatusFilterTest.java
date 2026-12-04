@@ -8,8 +8,10 @@ class ReportStatusFilterTest {
     @Test
     void acceptsKnownStatusesAndRejectsRemovedOrUnknownOnes() {
         assertThat(ReportStatusFilter.parse(" approved ")).isEqualTo(ReportStatus.APPROVED);
+        assertThat(ReportStatusFilter.parse("merged")).isEqualTo(ReportStatus.MERGED);
+        assertThat(ReportStatusFilter.parse("MERGED_DUPLICATE")).isEqualTo(ReportStatus.MERGED);
         assertThat(ReportStatusFilter.parse("ALL")).isNull();
-        for (String invalid : new String[] {"APPROVED_BLACKLIST", "MERGED_DUPLICATE", "MERGED", "DELETED", "INVALID"}) {
+        for (String invalid : new String[] {"APPROVED_BLACKLIST", "DELETED", "INVALID"}) {
             assertThatThrownBy(() -> ReportStatusFilter.parse(invalid)).isInstanceOf(BadRequestException.class);
         }
     }
