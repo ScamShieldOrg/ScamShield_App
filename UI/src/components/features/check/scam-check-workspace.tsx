@@ -189,6 +189,7 @@ export function ScamCheckComposerBlock({
       <ScamQuotaStrip mode={mode} quota={quota} error={quotaError} />
 
       <ScamCheckInput
+        mode={mode}
         activeTab={activeTab}
         onTabChange={onTabChange}
         drafts={drafts}

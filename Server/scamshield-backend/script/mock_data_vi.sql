@@ -15,7 +15,7 @@ INSERT INTO roles (name, description) VALUES
 INSERT INTO reputation_ranks (name, min_points, max_points, description) VALUES
 ('Tân Binh', 0, 99, 'Người dùng mới tham gia, cần thêm uy tín'),
 ('Hiệp Sĩ', 100, 499, 'Thành viên đóng góp tích cực'),
-('Thủ Lĩnh', 500, 9999, 'Chuyên gia diệt lừa đảo đáng tin cậy');
+('Thủ Lĩnh', 500, NULL, 'Chuyên gia diệt lừa đảo đáng tin cậy');
 
 -- 03. scam_categories (5 bản ghi)
 INSERT INTO scam_categories (code, name, description, version, is_active, created_at, updated_at) VALUES
@@ -25,7 +25,7 @@ INSERT INTO scam_categories (code, name, description, version, is_active, create
 ('VIEN_THONG', 'Giả Mạo Viễn Thông', 'Giả mạo nhà mạng khóa chiều thuê bao', 1, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval)),
 ('GIA_DANH_NGAN_HANG', 'Mạo danh ngân hàng', 'Giả danh ngân hàng qua SMS Brandname và đường dẫn giả', 1, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP));
 
--- 04. users (21 bản ghi)
+-- 04. users (22 bản ghi)
 INSERT INTO users (full_name, phone_number, email, password_hash, role_id, reputation_rank_id, status, reputation_points, is_phone_verified, created_at, updated_at) VALUES
 ('Nguyễn Văn A', '0987654321', 'nguyenvana@gmail.com', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'REGISTERED_USER'), (SELECT id FROM reputation_ranks WHERE name = 'Tân Binh'), 'ACTIVE', 0, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval)),
 ('Admin ScamShield', '0988888888', 'admin@scamshield.vn', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'ADMINISTRATOR'), (SELECT id FROM reputation_ranks WHERE name = 'Thủ Lĩnh'), 'ACTIVE', 9999, FALSE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval)),
@@ -35,6 +35,7 @@ INSERT INTO users (full_name, phone_number, email, password_hash, role_id, reput
 ('Lê Thanh Hà', '0912345602', 'ha.le@gmail.com', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'REGISTERED_USER'), (SELECT id FROM reputation_ranks WHERE name = 'Tân Binh'), 'ACTIVE', 50, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('45 days' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)),
 ('Nguyễn Gia Bảo', '0912345603', 'bao.nguyen@gmail.com', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'REGISTERED_USER'), (SELECT id FROM reputation_ranks WHERE name = 'Tân Binh'), 'ACTIVE', 0, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('120 days' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)),
 ('Phạm Ngọc Linh', '0912345604', 'linh.pham@gmail.com', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'REGISTERED_USER'), (SELECT id FROM reputation_ranks WHERE name = 'Hiệp Sĩ'), 'ACTIVE', 100, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('30 days' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)),
+('Vũ Minh Đức', '0912345606', 'duc.quota@scamshield.test', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'REGISTERED_USER'), (SELECT id FROM reputation_ranks WHERE name = 'Thủ Lĩnh'), 'ACTIVE', 500, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('30 days' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)),
 ('Hoàng Thu Trang', '0913555888', 'trang.hoang@gmail.com', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'REGISTERED_USER'), (SELECT id FROM reputation_ranks WHERE name = 'Tân Binh'), 'ACTIVE', 20, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('15 days' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)),
 ('Đỗ Văn Tuấn', '0914666777', 'tuan.do@gmail.com', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'REGISTERED_USER'), (SELECT id FROM reputation_ranks WHERE name = 'Tân Binh'), 'ACTIVE', 10, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('20 days' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)),
 ('Mai Phương', '0912345605', 'moderator.phuong@scamshield.vn', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'MODERATOR'), (SELECT id FROM reputation_ranks WHERE name = 'Thủ Lĩnh'), 'ACTIVE', 1500, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('180 days' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)),
@@ -63,10 +64,12 @@ INSERT INTO monthly_rewards (user_id, reward_month, total_points, status) VALUES
 INSERT INTO guest_sessions (session_token_hash, created_at) VALUES
 ('guest_token_abc123', pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval));
 
--- 09. quota_policies (2 bản ghi)
+-- 09. quota_policies (4 bản ghi). Kiểm tra reset 00:00 GMT+7; báo cáo giữ 10 trong cửa sổ 24 giờ.
 INSERT INTO quota_policies (name, rank_id, max_checks_per_day, max_reports_per_day, created_at, updated_at) VALUES
 ('GUEST', NULL, 5, 0, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval)),
-('Tân Binh Quota', (SELECT id FROM reputation_ranks WHERE name = 'Tân Binh'), 100, 10, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval));
+('Tân Binh Quota', (SELECT id FROM reputation_ranks WHERE name = 'Tân Binh'), 10, 10, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval)),
+('Hiệp Sĩ Quota', (SELECT id FROM reputation_ranks WHERE name = 'Hiệp Sĩ'), 20, 10, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval)),
+('Thủ Lĩnh Quota', (SELECT id FROM reputation_ranks WHERE name = 'Thủ Lĩnh'), 30, 10, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval));
 
 -- 10. rate_limit_policies (1 bản ghi)
 INSERT INTO rate_limit_policies (name, scope, max_requests, window_seconds, enabled, created_at, updated_at) VALUES

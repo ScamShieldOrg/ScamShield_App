@@ -312,6 +312,8 @@ class ModeratorReportServiceImplTest {
         when(reportRepository.save(any(Report.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(reportEvidenceRepository.findByReportId(1891L)).thenReturn(List.of(testEvidence));
 
+        ReputationRank promotedRank = ReputationRank.builder().id(2L).name("Hiệp Sĩ").minPoints(100).maxPoints(499).build();
+        when(reputationRankRepository.findRankByPoints(100)).thenReturn(Optional.of(promotedRank));
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
                 .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
@@ -334,6 +336,7 @@ class ModeratorReportServiceImplTest {
         verify(notificationRepository, times(1)).save(any(Notification.class));
         verify(reputationTransactionRepository, times(1)).save(any(ReputationTransaction.class));
         assertThat(testUser.getReputationPoints()).isEqualTo(100); // 50 + 50
+        assertThat(testUser.getReputationRank()).isSameAs(promotedRank);
         assertThat(secondUser.getReputationPoints()).isEqualTo(10); // 10 + 50
     }
 
