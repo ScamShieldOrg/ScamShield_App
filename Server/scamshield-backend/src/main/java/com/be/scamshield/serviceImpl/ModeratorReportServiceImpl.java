@@ -562,6 +562,9 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
         if (report.getStatus() != ReportStatus.PENDING && report.getStatus() != ReportStatus.IN_REVIEW) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Báo cáo đã kết thúc xử lý");
         }
+        if (!isAdmin(currentUser)) {
+            reviewAssignments.requireAssigned(report, currentUser);
+        }
         if (report.getStatus() == ReportStatus.PENDING) {
             User moderator = resolveModeratorUser(currentUser);
             LocalDateTime now = LocalDateTime.now();
@@ -577,8 +580,6 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                         .action("IN_REVIEW").previousValue("PENDING").newValue("IN_REVIEW")
                         .reason("Báo cáo đang được kiểm duyệt").createdAt(now).build());
             }
-        } else if (!isAdmin(currentUser)) {
-            reviewAssignments.requireAssigned(report, currentUser);
         }
         return mapToModeratorReportResponse(report, reportEvidenceRepository.findByReportId(id), currentUser);
     }
@@ -800,8 +801,8 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                 .reportedMessage(report.getReportedMessage())
                 .category(categoryName)
                 .categoryId(categoryId)
-                .canReview(report.getStatus() == ReportStatus.PENDING
-                        || ((assignedToMe || isAdmin(currentUser)) && report.getStatus() == ReportStatus.IN_REVIEW))
+                .canReview((assignedToMe || isAdmin(currentUser))
+                        && (report.getStatus() == ReportStatus.PENDING || report.getStatus() == ReportStatus.IN_REVIEW))
                 .assignedToMe(assignedToMe)
                 .whitelisted(!whitelistMatches.isEmpty())
                 .whitelistMatches(whitelistMatches)

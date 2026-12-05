@@ -52,6 +52,9 @@ public class TrackingReportResponse {
     @Schema(description = "Tổng số tệp bằng chứng", example = "3")
     private Integer evidenceCount;
 
+    @Schema(description = "Điểm thưởng đã ghi nhận khi duyệt báo cáo", example = "50")
+    private Integer rewardPoints;
+
     @Schema(description = "Trạng thái báo cáo (APPROVED_BLACKLIST, PENDING, MERGED_DUPLICATE, REJECTED)", example = "APPROVED_BLACKLIST")
     private String status;
 }

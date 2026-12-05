@@ -118,7 +118,7 @@ export function GuestFooter() {
         {/* Bottom Bar */}
         <div className="flex flex-col items-center justify-between gap-4 pt-6 text-xs text-muted-foreground md:flex-row">
           <p>
-            © 2025 ScamShield Vietnam. Hợp tác bảo vệ người dùng số và giao dịch
+            © 2026 ScamShield Vietnam. Hợp tác bảo vệ người dùng số và giao dịch
             ngân hàng điện tử.
           </p>
           <div className="flex items-center gap-2 font-semibold text-foreground/85">

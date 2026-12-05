@@ -364,7 +364,7 @@ export function ReportTrackingTable({
             submittedDate: item.submittedDate,
             evidenceCount: Number(item.evidenceBadge.match(/\d+/)?.[0] ?? 0),
             status: item.status,
-            rewardPoints: null,
+            rewardPoints: item.rewardPoints,
           }))}
         />
 

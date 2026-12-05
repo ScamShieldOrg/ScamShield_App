@@ -605,6 +605,7 @@ class ModeratorReportServiceImplTest {
     void reportAssignedToAnotherModeratorCanBeReadWithoutDisclosingReviewer() throws Exception {
         when(reportRepository.findById(1891L)).thenReturn(Optional.of(testReport));
         testReport.setAssignedModerator(User.builder().id(123L).fullName("Private reviewer").build());
+        testReport.setStatus(ReportStatus.PENDING);
         var response = service.getReportById(1891L, moderatorPrincipal);
         assertThat(response.isCanReview()).isFalse();
         String json = new ObjectMapper().writeValueAsString(response);
@@ -615,6 +616,7 @@ class ModeratorReportServiceImplTest {
     @Test
     void assignedModeratorReceivesOnlyOwnPermissionAndCannotReviewCompletedReport() {
         when(reportRepository.findById(1891L)).thenReturn(Optional.of(testReport));
+        testReport.setStatus(ReportStatus.PENDING);
         assertThat(service.getReportById(1891L, moderatorPrincipal).isCanReview()).isTrue();
         testReport.setStatus(ReportStatus.APPROVED);
         assertThat(service.getReportById(1891L, moderatorPrincipal).isCanReview()).isFalse();
@@ -660,11 +662,17 @@ class ModeratorReportServiceImplTest {
 
     @Test
     void otherModeratorCannotStartAssignedReport() {
+        testReport.setStatus(ReportStatus.PENDING);
+        User otherModerator = User.builder().id(123L).build();
+        testReport.setAssignedModerator(otherModerator);
         when(reportRepository.findById(1891L)).thenReturn(Optional.of(testReport));
         doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(reviewAssignments)
                 .requireAssigned(testReport, moderatorPrincipal);
         assertThatThrownBy(() -> service.startReview(1891L, moderatorPrincipal)).hasMessageContaining("403");
+        assertThat(testReport.getStatus()).isEqualTo(ReportStatus.PENDING);
+        assertThat(testReport.getAssignedModerator()).isSameAs(otherModerator);
         verify(reportRepository, never()).save(any());
+        verify(moderationActionRepository, never()).save(any());
     }
 
     @Test
