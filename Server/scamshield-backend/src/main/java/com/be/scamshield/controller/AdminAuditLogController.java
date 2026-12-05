@@ -31,7 +31,7 @@ public class AdminAuditLogController {
 
     @GetMapping
     @Operation(summary = "Tra cứu nhật ký hoạt động",
-            description = "Lọc theo đối tượng, hành động, mã lý do, từ khóa và khoảng ngày Việt Nam. Trang bắt đầu từ 0.")
+            description = "Lọc theo đối tượng, hành động, nhóm hành động, mã lý do, từ khóa và ngày. Trang bắt đầu từ 0.")
     public ResponseEntity<BaseResponse<PaginatedResponse<AdminAuditLogResponse>>> list(
             @Valid @ModelAttribute @ParameterObject AdminAuditLogFilterRequest filter) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())

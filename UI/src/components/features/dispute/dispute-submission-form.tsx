@@ -13,6 +13,11 @@ import {
   CheckCircle,
 } from "@phosphor-icons/react"
 import { DisputeEvidenceSection } from "./dispute-evidence-section"
+import {
+  disputeUploadFiles,
+  type DisputeAttachment,
+} from "@/features/dispute/utils/dispute-evidence"
+import { normalizeEvidencePhone } from "@/features/report/utils/evidence-ocr"
 import { toast } from "react-toastify"
 import { cn } from "@/lib/utils"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
@@ -175,7 +180,11 @@ export function DisputeSubmissionForm({
     useState<DisputeLegalRelationship>("OWNER")
   const [reason, setReason] = useState("")
   const [agreeTerms, setAgreeTerms] = useState(false)
-  const [files, setFiles] = useState<File[]>([])
+  const [attachments, setAttachments] = useState<DisputeAttachment[]>([])
+  const [editingFile, setEditingFile] = useState<File | null>(null)
+  const protectedPhone =
+    indicatorType === "PHONE" ? normalizeEvidencePhone(indicatorValue) : ""
+  const uploadFiles = disputeUploadFiles(attachments, protectedPhone)
 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSavingDraft, setIsSavingDraft] = useState(false)
@@ -196,14 +205,14 @@ export function DisputeSubmissionForm({
     const incomingFiles = Array.from(e.target.files)
 
     // Check quantity limit
-    if (files.length + incomingFiles.length > MAX_FILES) {
+    if (attachments.length + incomingFiles.length > MAX_FILES) {
       toast.error(`Mỗi hồ sơ chỉ được đính kèm tối đa ${MAX_FILES} tài liệu.`)
       return
     }
 
     const validNewFiles: File[] = []
     for (const file of incomingFiles) {
-      if (file.size > MAX_FILE_SIZE) {
+      if (!file.size || file.size > MAX_FILE_SIZE) {
         toast.error(`Tệp "${file.name}" vượt quá dung lượng tối đa 5MB.`)
         continue
       }
@@ -216,11 +225,25 @@ export function DisputeSubmissionForm({
       validNewFiles.push(file)
     }
 
-    setFiles((prev) => [...prev, ...validNewFiles])
+    setAttachments((prev) => [
+      ...prev,
+      ...validNewFiles.map((file) => ({ file })),
+    ])
   }
 
   const handleRemoveFile = (index: number) => {
-    setFiles((prev) => prev.filter((_, i) => i !== index))
+    setAttachments((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  const handleRedactFile = (original: File, file: File) => {
+    setAttachments((prev) =>
+      prev.map((attachment) =>
+        attachment.file === original
+          ? { ...attachment, redaction: { file, protectedPhone } }
+          : attachment
+      )
+    )
+    setEditingFile(null)
   }
 
   const formatFileSize = (bytes: number) => {
@@ -231,6 +254,13 @@ export function DisputeSubmissionForm({
 
   // Handle Save Draft
   const handleSaveDraft = async () => {
+    if (isSavingDraft || isSubmitting) return
+    if (editingFile || !uploadFiles) {
+      toast.warning(
+        "Vui lòng lưu bản đã che cho tất cả ảnh đính kèm trước khi lưu nháp."
+      )
+      return
+    }
     setIsSavingDraft(true)
     try {
       await createDisputeDraft(
@@ -240,7 +270,7 @@ export function DisputeSubmissionForm({
           legalRelationship,
           reason: reason.trim() || undefined,
         },
-        files
+        uploadFiles
       )
       toast.success("Đã lưu bản nháp thành công! Bạn có thể xem và nộp sau.")
       if (onSuccess) onSuccess()
@@ -258,6 +288,13 @@ export function DisputeSubmissionForm({
   // Handle Submit Formal Dispute
   const handleSubmitDispute = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSubmitting || isSavingDraft) return
+    if (editingFile || !uploadFiles) {
+      toast.warning(
+        "Vui lòng lưu bản đã che cho tất cả ảnh đính kèm trước khi gửi."
+      )
+      return
+    }
 
     if (!indicatorValue.trim()) {
       toast.warning("Vui lòng nhập chỉ số cần khiếu nại giải tỏa.")
@@ -269,7 +306,7 @@ export function DisputeSubmissionForm({
       return
     }
 
-    if (files.length === 0) {
+    if (uploadFiles.length === 0) {
       toast.warning(
         "Vui lòng tải lên ít nhất một tài liệu chứng minh chính chủ (PDF/Ảnh)."
       )
@@ -294,7 +331,7 @@ export function DisputeSubmissionForm({
           reason: reason.trim(),
           agreeTerms: true,
         },
-        files
+        uploadFiles
       )
 
       toast.success(
@@ -304,7 +341,7 @@ export function DisputeSubmissionForm({
       // Reset form
       setIndicatorValue("")
       setReason("")
-      setFiles([])
+      setAttachments([])
       setAgreeTerms(false)
 
       if (onSuccess) onSuccess()
@@ -554,7 +591,12 @@ export function DisputeSubmissionForm({
       <DisputeEvidenceSection
         indicatorType={indicatorType}
         indicatorLabel={activeIndicatorConfig.label}
-        files={files}
+        attachments={attachments}
+        protectedPhone={protectedPhone}
+        editingFile={editingFile}
+        onEditFile={setEditingFile}
+        onRedactFile={handleRedactFile}
+        busy={isSubmitting || isSavingDraft}
         maxFiles={MAX_FILES}
         onFileChange={handleFileChange}
         onRemoveFile={handleRemoveFile}
@@ -595,7 +637,13 @@ export function DisputeSubmissionForm({
       <div className="flex flex-col-reverse items-center justify-end gap-3 border-t border-border/70 pt-4 sm:flex-row">
         <button
           type="button"
-          disabled={Boolean(incident) || isSavingDraft || isSubmitting}
+          disabled={
+            Boolean(incident) ||
+            isSavingDraft ||
+            isSubmitting ||
+            Boolean(editingFile) ||
+            !uploadFiles
+          }
           onClick={handleSaveDraft}
           className={cn(
             "inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full border px-5 text-xs font-semibold transition-[background-color,border-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto",
@@ -603,7 +651,7 @@ export function DisputeSubmissionForm({
           )}
         >
           {isSavingDraft ? (
-            <CircleNotch className="motion-safe:animate-spin text-base" />
+            <CircleNotch className="text-base motion-safe:animate-spin" />
           ) : (
             <FloppyDisk weight="bold" className="text-base" />
           )}
@@ -612,14 +660,19 @@ export function DisputeSubmissionForm({
 
         <button
           type="submit"
-          disabled={isSubmitting || isSavingDraft}
+          disabled={
+            isSubmitting ||
+            isSavingDraft ||
+            Boolean(editingFile) ||
+            !uploadFiles
+          }
           className={cn(
-            "inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-xs font-semibold transition-[background-color,color,opacity,transform] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto",
+            "inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-xs font-semibold transition-[background-color,color,opacity,transform] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto",
             theme.ctaButton
           )}
         >
           {isSubmitting ? (
-            <CircleNotch className="motion-safe:animate-spin text-base" />
+            <CircleNotch className="text-base motion-safe:animate-spin" />
           ) : (
             <PaperPlaneRight weight="bold" className="text-base" />
           )}
