@@ -31,7 +31,8 @@ public class ScamCheckController {
 
     @PostMapping
     @Operation(summary = "Kiểm tra nội dung hoặc chỉ số khả nghi", description = "Dùng JWT hoặc X-Guest-Session. "
-            + "Core kiểm tra danh sách xác minh; nội dung còn lại được gửi sang dịch vụ AI sau khi che thông tin cá nhân. Chưa hỗ trợ tải ảnh OCR.")
+            + "Core kiểm tra danh sách xác minh; nội dung còn lại được gửi sang dịch vụ AI sau khi che thông tin cá nhân. Chưa hỗ trợ tải ảnh OCR. "
+            + "Mỗi yêu cầu hoàn tất tiêu thụ một lượt theo hạng; gửi lại là yêu cầu mới và có thể tiêu thụ thêm lượt. Không tự động retry sau timeout.")
     public ResponseEntity<BaseResponse<ScamCheckResponse>> check(
             @Valid @RequestBody ScamCheckRequest request,
             @AuthenticationPrincipal UserPrincipal user,

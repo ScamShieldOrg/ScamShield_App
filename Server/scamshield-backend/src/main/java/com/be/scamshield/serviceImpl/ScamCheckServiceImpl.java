@@ -16,6 +16,7 @@ import com.be.scamshield.repository.ExtractedIocRepository;
 import com.be.scamshield.repository.UserRepository;
 import com.be.scamshield.service.IGuestSessionService;
 import com.be.scamshield.service.IScamCheckService;
+import com.be.scamshield.service.IScamCheckQuotaService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -43,14 +44,14 @@ public class ScamCheckServiceImpl implements IScamCheckService {
     private final IGuestSessionService guestSessions;
     private final ScamCheckInputProcessor inputProcessor;
     private final ScamCheckDecisionService decisions;
-    private final ScamCheckQuotaService quotas;
+    private final IScamCheckQuotaService quotas;
     private final Clock applicationClock;
     private final TransactionTemplate transactions;
 
     public ScamCheckServiceImpl(CheckRequestRepository checks, CheckVerdictRepository verdicts,
                                 ExtractedIocRepository extractedIocs, UserRepository users,
                                 IGuestSessionService guestSessions, ScamCheckInputProcessor inputProcessor,
-                                ScamCheckDecisionService decisions, ScamCheckQuotaService quotas,
+                                ScamCheckDecisionService decisions, IScamCheckQuotaService quotas,
                                 Clock applicationClock, PlatformTransactionManager transactionManager) {
         this.checks = checks;
         this.verdicts = verdicts;

@@ -260,6 +260,7 @@ test("dispute review exposes only retract and uphold without brand fields", () =
     "src/components/features/moderator/dispute-verdict-form.tsx",
     {},
     {
+      "@/features/moderator/constants/moderation-reason-codes": load("src/features/moderator/constants/moderation-reason-codes.ts"),
       "@phosphor-icons/react": {
         ArrowUUpLeft: () => null,
         ShieldCheck: () => null,

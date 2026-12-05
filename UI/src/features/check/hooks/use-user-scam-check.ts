@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { useAuthStore } from "@/store/auth.store"
+import { useRef, useState } from "react"
+import { useUserQuota } from "./use-user-quota"
 import { checkScamContent } from "../services/check.service"
 import {
   normalizeScamCheckRequest,
@@ -49,20 +49,13 @@ export function useUserScamCheck() {
   )
   const locked = useRef(false)
 
-  const token = useAuthStore((state) => state.token)
-  const storedQuota = useUserQuotaStore((state) => state.quota)
-  const quotaSourceToken = useUserQuotaStore((state) => state.sourceToken)
-  const fetchQuota = useUserQuotaStore((state) => state.fetchQuota)
-  const quotaLoading = useUserQuotaStore((state) => state.isLoading)
-  const storedQuotaError = useUserQuotaStore((state) => state.error)
-  // Ignore a quota fetched for a previous session token.
-  const quota = quotaSourceToken === token ? storedQuota : null
+  const {
+    quota,
+    isLoading: quotaLoading,
+    error: storedQuotaError,
+    refresh: fetchQuota,
+  } = useUserQuota()
   const quotaExhausted = quota != null && quota.remaining <= 0
-
-  useEffect(() => {
-    if (!token) return
-    void fetchQuota()
-  }, [token, fetchQuota])
 
   const content = drafts[inputType] ?? ""
   const resultType = lastSubmittedType ?? inputType
@@ -71,8 +64,8 @@ export function useUserScamCheck() {
   const lastSubmittedContent = submittedContents[resultType] ?? ""
   const isResultStale = Boolean(
     result &&
-      lastSubmittedType === inputType &&
-      content.trim() !== lastSubmittedContent.trim()
+    lastSubmittedType === inputType &&
+    content.trim() !== lastSubmittedContent.trim()
   )
 
   const changeDraft = (type: CheckType, value: string) => {
@@ -105,7 +98,10 @@ export function useUserScamCheck() {
       inputType: toRequestInputType(type),
       content: text,
     })
-    setSubmittedContents((previous) => ({ ...previous, [type]: payload.content }))
+    setSubmittedContents((previous) => ({
+      ...previous,
+      [type]: payload.content,
+    }))
     const validationError = validateScamCheck(payload)
     setErrors((previous) => ({ ...previous, [type]: validationError }))
     if (validationError) return

@@ -26,6 +26,13 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(ScamCheckQuotaExceededException.class)
+    public ResponseEntity<BaseResponse<Map<String, Object>>> handleScamCheckQuota(ScamCheckQuotaExceededException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(new BaseResponse<>(false, ex.getReason(),
+                        Map.of("code", "QUOTA_EXCEEDED", "quota", ex.getQuota())));
+    }
+
     @ExceptionHandler(PartnerDomainConflictException.class)
     public ResponseEntity<BaseResponse<Map<String, String>>> handleDomainConflict(PartnerDomainConflictException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new BaseResponse<>(false, ex.getMessage(),
