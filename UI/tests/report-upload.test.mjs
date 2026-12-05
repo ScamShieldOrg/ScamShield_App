@@ -35,7 +35,8 @@ function loadTypeScript(relativePath, mocks = {}) {
 }
 
 const upload = loadTypeScript("src/features/report/utils/report-upload.ts")
-const { findEvidenceSuggestions, suggestEvidenceMasks } = loadTypeScript("src/features/report/utils/evidence-ocr.ts")
+const { evidenceMasksOverlap, findEvidenceSuggestions, normalizeEvidencePhone, suggestEvidenceMasks } = loadTypeScript("src/features/report/utils/evidence-ocr.ts")
+const { disputeUploadFiles } = loadTypeScript("src/features/dispute/utils/dispute-evidence.ts")
 
 test("OCR masks cover the number and email without covering surrounding words", () => {
   const words = (texts, y) => texts.map((text, index) => ({
@@ -59,6 +60,43 @@ test("OCR does not flag short numbers without context", () => {
   assert.deepEqual(findEvidenceSuggestions([
     [{ text: "1234", bbox: { x0: 0, y0: 0, x1: 20, y1: 10 } }],
   ], 100, 70), [])
+})
+
+test("dispute OCR keeps equivalent subscriber numbers and suggests masking unrelated data", () => {
+  const row = (texts, y) => texts.map((text, index) => ({
+    text,
+    bbox: { x0: index * 32, y0: y, x1: index * 32 + 25, y1: y + 12 },
+  }))
+  const matches = findEvidenceSuggestions([
+    row(["SĐT", "+84", "90", "123-4567"], 3),
+    row(["SĐT", "090.123.4567"], 25),
+    row(["Email", "demo@example.test"], 48),
+    row(["OTP:", "135790"], 70),
+    row(["Liên hệ", "0912345678"], 92),
+  ], 170, 112, "0901234567")
+
+  const kept = matches.filter(({ keep }) => keep)
+  assert.deepEqual(kept.map(({ text }) => text), ["+84 90 123-4567", "090.123.4567"])
+  assert.deepEqual(matches.filter(({ keep }) => !keep).map(({ text }) => text), [
+    "demo@example.test", "135790", "0912345678",
+  ])
+  assert.ok(evidenceMasksOverlap(kept[0].mask, { x: 55, y: 5, width: 55, height: 12 }))
+})
+
+test("dispute submission uses only saved redactions in the original attachment order", () => {
+  const original = new File(["original"], "photo.png", { type: "image/png" })
+  const redacted = new File(["redacted"], "photo.png", { type: "image/png" })
+  const originalPdf = new File(["pdf"], "proof.pdf", { type: "application/pdf" })
+  const target = normalizeEvidencePhone("+84 90 123 4567")
+  const pending = [{ file: original, description: "Xác minh thuê bao" }, { file: originalPdf }]
+  assert.equal(disputeUploadFiles(pending, target), null)
+
+  const reviewed = [{ ...pending[0], redaction: { file: redacted, protectedPhone: target } }, pending[1]]
+  const files = disputeUploadFiles(reviewed, normalizeEvidencePhone("090.123.4567"))
+  assert.equal(files[0], redacted)
+  assert.equal(files[1], originalPdf)
+  assert.equal(disputeUploadFiles(reviewed, "0912345678"), null)
+  assert.equal(disputeUploadFiles(reviewed, ""), null)
 })
 
 test("OCR uses OTP context from the adjacent line and masks only the code", () => {

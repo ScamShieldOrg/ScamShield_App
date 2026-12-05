@@ -3,13 +3,15 @@
 import { ArrowCounterClockwise, Check, CircleNotch, Minus, Plus, Scan, ShieldCheck, X } from "@phosphor-icons/react"
 import { type PointerEvent, useEffect, useId, useRef, useState } from "react"
 import { MAX_REPORT_FILE_BYTES } from "@/features/report/utils/report-upload"
-import { suggestEvidenceMasks, type EvidenceMask, type EvidenceSuggestion } from "@/features/report/utils/evidence-ocr"
+import { evidenceMasksOverlap, suggestEvidenceMasks, type EvidenceMask, type EvidenceSuggestion } from "@/features/report/utils/evidence-ocr"
 
 type Point = { x: number; y: number }
 type Mask = EvidenceMask
 
 interface EvidenceImageEditorProps {
-  source: string
+  source?: string
+  sourceFile?: File
+  disputeEvidence?: { protectedPhone: string }
   originalFile?: File
   originalSource?: string
   onRestoreOriginal?: () => Promise<void>
@@ -82,7 +84,7 @@ function paint(canvas: HTMLCanvasElement, image: HTMLImageElement, masks: Mask[]
   return true
 }
 
-export function EvidenceImageEditor({ source, originalFile, originalSource, onRestoreOriginal, onApplyOriginal, fileName, saveLabel, onSave, onCancel }: EvidenceImageEditorProps) {
+export function EvidenceImageEditor({ source, sourceFile, disputeEvidence, originalFile, originalSource, onRestoreOriginal, onApplyOriginal, fileName, saveLabel, onSave, onCancel }: EvidenceImageEditorProps) {
   const discardDialogRef = useRef<HTMLDialogElement>(null)
   const discardDialogId = useId()
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -101,7 +103,16 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
   const [focusedSuggestion, setFocusedSuggestion] = useState<EvidenceSuggestion | null>(null)
   const [scanning, setScanning] = useState(false)
   const [ocrNotice, setOcrNotice] = useState("")
+  const [phoneConfirmed, setPhoneConfirmed] = useState(false)
   const scanRef = useRef<AbortController>(null)
+  const protectedPhone = disputeEvidence?.protectedPhone ?? ""
+  const keptRegions = suggestions.filter(suggestion => suggestion.keep)
+  const hasMaskSuggestions = suggestions.some(suggestion => !suggestion.keep)
+  const coversPhone = masks.some(mask =>
+    keptRegions.some(({ mask: region }) => evidenceMasksOverlap(mask, region))
+  )
+  const cannotSaveDisputeImage = Boolean(disputeEvidence &&
+    (!masks.length || scanning || coversPhone || (protectedPhone && !phoneConfirmed)))
 
   useEffect(() => {
     const viewport = viewportRef.current
@@ -124,19 +135,20 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
     const controller = new AbortController()
     sourceScope.current = controller
     const loaded = new Image()
-    const imageSource = restored && originalSource ? originalSource : source
+    const localFile = (restored ? originalFile : undefined) ?? sourceFile
+    const localUrl = localFile ? URL.createObjectURL(localFile) : null
+    const imageSource = localUrl ?? (restored && originalSource ? originalSource : source) ?? ""
     if (/^https?:\/\//i.test(imageSource)) loaded.crossOrigin = "anonymous"
     loaded.onload = () => setImage(loaded)
     loaded.onerror = () => setError("Không mở được ảnh. Vui lòng chọn ảnh PNG hoặc JPG hợp lệ.")
-    const originalUrl = restored && originalFile ? URL.createObjectURL(originalFile) : null
-    loaded.src = originalUrl ?? imageSource
+    loaded.src = imageSource
     return () => {
       controller.abort()
       loaded.onload = null
       loaded.onerror = null
-      if (originalUrl) URL.revokeObjectURL(originalUrl)
+      if (localUrl) URL.revokeObjectURL(localUrl)
     }
-  }, [source, restored, originalFile, originalSource])
+  }, [source, sourceFile, restored, originalFile, originalSource])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -154,14 +166,14 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
   async function scanImage() {
     if (!image || scanRef.current || saving || drag.current) return
     const snapshot = document.createElement("canvas")
-    if (!paint(snapshot, image, masks)) return
+    if (!paint(snapshot, image, protectedPhone ? [] : masks)) return
     const scan = new AbortController()
     const sourceSignal = sourceScope.current?.signal
     const abort = () => scan.abort()
     sourceSignal?.addEventListener("abort", abort, { once: true })
     scanRef.current = scan
     setScanning(true)
-    setSuggestions([])
+    setSuggestions(previous => previous.filter(suggestion => suggestion.keep))
     setOcrNotice("")
     const timeout = setTimeout(() => {
       scan.abort()
@@ -171,10 +183,10 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
     }, 60_000)
     scan.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true })
     try {
-      const matches = await suggestEvidenceMasks(snapshot, scan.signal)
+      const matches = await suggestEvidenceMasks(snapshot, scan.signal, protectedPhone)
       if (scan.signal.aborted) return
       setSuggestions(matches)
-      setOcrNotice(matches.length
+      setOcrNotice(matches.some(suggestion => !suggestion.keep)
         ? "Đối chiếu số trên ảnh với danh sách vùng gợi ý trước khi che."
         : "OCR chưa tìm thấy vùng gợi ý. Hãy kiểm tra ảnh và che thủ công nếu cần.")
     } catch {
@@ -192,14 +204,18 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
   }
 
   function reviewSuggestion(suggestion: EvidenceSuggestion, apply: boolean) {
-    if (saving || drag.current) return
-    if (apply) setMasks(previous => [...previous, suggestion.mask])
+    if (saving || drag.current || suggestion.keep) return
+    if (apply) {
+      setMasks(previous => [...previous, suggestion.mask])
+      setPhoneConfirmed(false)
+    }
     setSuggestions(previous => previous.filter(item => item !== suggestion))
   }
 
   function undo() {
     if (saving || drag.current) return
     setMasks(previous => previous.slice(0, -1))
+    setPhoneConfirmed(false)
   }
 
   function point(event: PointerEvent<HTMLCanvasElement>): Point {
@@ -216,7 +232,8 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
     if ((originalFile || originalSource) && !restored) setImage(null)
     setRestored(true)
     setMasks([])
-    setSuggestions([])
+    setPhoneConfirmed(false)
+    setSuggestions(previous => previous.filter(suggestion => suggestion.keep))
     setHoveredSuggestion(null)
     setFocusedSuggestion(null)
     setOcrNotice("")
@@ -225,7 +242,7 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
 
   async function save() {
     const signal = sourceScope.current?.signal
-    if (!image || !signal || signal.aborted || saving || draft || drag.current) return
+    if (!image || !signal || signal.aborted || saving || draft || drag.current || cannotSaveDisputeImage) return
     if (onApplyOriginal && masks.length === 0) {
       onApplyOriginal()
       return
@@ -296,13 +313,19 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
             <div className="border-l-2 border-amber-400 pl-2.5 dark:border-amber-500">
               <dt className="font-semibold text-amber-900 dark:text-amber-200">Thông tin cần che</dt>
               <dd className="mt-0.5 text-foreground">
-                Tên, email, số điện thoại riêng, địa chỉ, số giấy tờ, mã OTP và giao dịch cá nhân.
+                {disputeEvidence
+                  ? "Số giấy tờ, ngày sinh, địa chỉ, mã OTP và thông tin cá nhân không liên quan."
+                  : "Tên, email, số điện thoại riêng, địa chỉ, số giấy tờ, mã OTP và giao dịch cá nhân."}
               </dd>
             </div>
             <div className="border-l-2 border-sky-400 pl-2.5 dark:border-sky-500">
               <dt className="font-semibold text-sky-900 dark:text-sky-200">Thông tin cần giữ</dt>
               <dd className="mt-0.5 text-foreground">
-                Đối tượng bị báo cáo và nội dung cần để đối chiếu.
+                {protectedPhone
+                  ? `Giữ số thuê bao ${protectedPhone}, nguồn xác nhận và nội dung cần để đối chiếu.`
+                  : disputeEvidence
+                    ? "Đối tượng đang khiếu nại, nguồn xác nhận và nội dung cần để đối chiếu."
+                    : "Đối tượng bị báo cáo và nội dung cần để đối chiếu."}
               </dd>
             </div>
           </dl>
@@ -366,7 +389,15 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
               onPointerUp={event => {
                 if (drag.current?.pointerId !== event.pointerId) return
                 const mask = maskBetween(drag.current.origin, point(event))
-                if (mask.width >= 2 && mask.height >= 2) setMasks(previous => [...previous, mask])
+                if (mask.width >= 2 && mask.height >= 2) {
+                  if (keptRegions.some(({ mask: region }) => evidenceMasksOverlap(mask, region))) {
+                    setError("Vùng che trùng với số thuê bao cần giữ. Hãy vẽ lại vùng che.")
+                  } else {
+                    setError("")
+                    setMasks(previous => [...previous, mask])
+                    setPhoneConfirmed(false)
+                  }
+                }
                 drag.current = null
                 setDraft(null)
               }}
@@ -399,7 +430,9 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
                     </span>
                     <span className="min-w-0 wrap-anywhere tabular-nums" dir="auto">{suggestion.text}</span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1">
+                  {suggestion.keep ? (
+                    <span className="font-semibold text-sky-800 dark:text-sky-200">Cần giữ để đối chiếu</span>
+                  ) : <div className="flex flex-wrap items-center gap-1">
                     <button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-2 font-semibold text-primary-foreground transition-colors enabled:cursor-pointer enabled:hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50" disabled={saving} onClick={() => reviewSuggestion(suggestion, true)}>
                       <ShieldCheck size={15} aria-hidden="true" />
                       Che vùng {index + 1}
@@ -408,7 +441,7 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
                       <X size={14} aria-hidden="true" />
                       Bỏ gợi ý {index + 1}
                     </button>
-                  </div>
+                  </div>}
                 </li>
               ))}
             </ol>
@@ -416,9 +449,21 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
         )}
       </div>
       {error && <p role="alert" className="px-4 pb-3 text-xs text-destructive sm:px-5">{error}</p>}
+      {coversPhone && (
+        <p role="alert" className="px-4 pb-3 text-xs text-destructive sm:px-5">
+          Một vùng che đang đè lên số thuê bao cần giữ. Hãy hoàn tác vùng đó trước khi lưu.
+        </p>
+      )}
+      {protectedPhone && (
+        <label className="flex items-center gap-2 px-4 pb-3 text-xs sm:px-5">
+          <input type="checkbox" checked={phoneConfirmed} onChange={event => setPhoneConfirmed(event.target.checked)} />
+          Tôi đã kiểm tra số thuê bao {protectedPhone} vẫn đọc được trên ảnh.
+        </label>
+      )}
       <footer className="flex flex-wrap items-center justify-between gap-2.5 rounded-b-2xl border-t border-border bg-muted/25 px-4 py-3 sm:px-5">
         <span className="text-xs text-muted-foreground" role="status">
           Đã che <strong className="font-semibold text-foreground tabular-nums">{masks.length}</strong> vùng
+          {disputeEvidence && !masks.length && " · Cần che ít nhất một vùng để lưu ảnh."}
         </span>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {onRestoreOriginal && (
@@ -447,11 +492,11 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
               Khôi phục ảnh gốc
             </button>
           )}
-          {(originalFile || originalSource || masks.length > 0 || suggestions.length > 0) && (
+          {(originalFile || originalSource || masks.length > 0 || hasMaskSuggestions) && (
             <button
               type="button"
               className={buttonClass}
-              disabled={saving || scanning || Boolean(draft) || (restored && !masks.length && !suggestions.length)}
+              disabled={saving || scanning || Boolean(draft) || (restored && !masks.length && !hasMaskSuggestions)}
               onClick={restoreOriginal}
             >
               {onRestoreOriginal ? "Xóa vùng che vừa thêm" : "Khôi phục ảnh gốc"}
@@ -474,7 +519,7 @@ export function EvidenceImageEditor({ source, originalFile, originalSource, onRe
           </button>
           <button
             type="button"
-            disabled={!image || saving || Boolean(draft)}
+            disabled={!image || saving || Boolean(draft) || cannotSaveDisputeImage}
             onClick={() => void save()}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors enabled:cursor-pointer enabled:hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 motion-reduce:transition-none"
           >
