@@ -19,6 +19,7 @@ function loadTypeScript(relativePath, mocks = {}) {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2020,
+      jsx: ts.JsxEmit.ReactJSX,
     },
   }).outputText
   vm.compileFunction(source, ["require", "module", "exports"], { filename })(
@@ -67,20 +68,91 @@ test("dispute OCR keeps equivalent subscriber numbers and suggests masking unrel
     text,
     bbox: { x0: index * 32, y0: y, x1: index * 32 + 25, y1: y + 12 },
   }))
-  const matches = findEvidenceSuggestions([
+  const words = [
     row(["SĐT", "+84", "90", "123-4567"], 3),
     row(["SĐT", "090.123.4567"], 25),
     row(["Email", "demo@example.test"], 48),
     row(["OTP:", "135790"], 70),
     row(["Liên hệ", "0912345678"], 92),
-  ], 170, 112, "0901234567")
+    row(["SĐT", "84901234567"], 115),
+    row(["SĐT", "0084901234567"], 138),
+  ]
+  for (const number of ["0901234567", "+84 90 123 4567", "0084901234567", "84901234567"]) {
+    assert.equal(normalizeEvidencePhone(number), "0901234567")
+    const matches = findEvidenceSuggestions(words, 170, 160, number)
+    const kept = matches.filter(({ keep }) => keep)
+    assert.deepEqual(kept.map(({ text }) => text), ["+84 90 123-4567", "090.123.4567", "84901234567", "0084901234567"])
+    assert.deepEqual(matches.filter(({ keep }) => !keep).map(({ text }) => text), [
+      "demo@example.test", "135790", "0912345678",
+    ])
+    assert.ok(evidenceMasksOverlap(kept[0].mask, { x: 55, y: 5, width: 55, height: 12 }))
+  }
+  assert.equal(normalizeEvidencePhone("842812345678"), "02812345678")
+  assert.equal(normalizeEvidencePhone("8412345678"), "8412345678")
+  assert.equal(normalizeEvidencePhone("8412345678901"), "8412345678901")
+})
 
-  const kept = matches.filter(({ keep }) => keep)
-  assert.deepEqual(kept.map(({ text }) => text), ["+84 90 123-4567", "090.123.4567"])
-  assert.deepEqual(matches.filter(({ keep }) => !keep).map(({ text }) => text), [
-    "demo@example.test", "135790", "0912345678",
-  ])
-  assert.ok(evidenceMasksOverlap(kept[0].mask, { x: 55, y: 5, width: 55, height: 12 }))
+test("a dispute image can be masked and undone using the keyboard", () => {
+  const state = [{ naturalWidth: 100, naturalHeight: 100 }]
+  let hook = 0
+  const { EvidenceImageEditor } = loadTypeScript("src/components/features/report/evidence-image-editor.tsx", {
+    react: {
+      useEffect() {},
+      useId: () => "test-label",
+      useRef: current => ({ current }),
+      useState(initial) {
+        const index = hook++
+        if (!(index in state)) state[index] = initial
+        return [state[index], value => {
+          state[index] = typeof value === "function" ? value(state[index]) : value
+        }]
+      },
+    },
+    "@phosphor-icons/react": new Proxy({}, { get: () => () => null }),
+  })
+
+  function find(node, predicate) {
+    if (Array.isArray(node)) return node.map(child => find(child, predicate)).find(Boolean)
+    if (!node?.props) return undefined
+    return predicate(node) ? node : find(node.props.children, predicate)
+  }
+
+  function editor() {
+    hook = 0
+    return EvidenceImageEditor({ disputeEvidence: { protectedPhone: "" }, fileName: "proof.png", saveLabel: "Lưu ảnh đã che" })
+  }
+
+  function press(key) {
+    const canvas = find(editor(), node => node.type === "canvas")
+    let prevented = false
+    let stopped = false
+    canvas.props.onKeyDown({ key, currentTarget: { width: 100, height: 100 },
+      preventDefault: () => { prevented = true }, stopPropagation: () => { stopped = true } })
+    return { prevented, stopped }
+  }
+
+  const save = () => find(editor(), node => node.type === "button" &&
+    Array.isArray(node.props.children) && node.props.children.includes("Lưu ảnh đã che"))
+  assert.equal(save().props.disabled, true)
+  press("Enter")
+  assert.equal(press("Escape").stopped, true)
+  assert.equal(save().props.disabled, true)
+  assert.equal(press("Tab").prevented, false)
+  press("Enter")
+  press("ArrowRight")
+  press("ArrowDown")
+  assert.equal(press(" ").prevented, true)
+  assert.equal(save().props.disabled, false)
+  const undo = find(editor(), node => node.props["aria-keyshortcuts"] === "Control+Z")
+  undo.props.onClick()
+  assert.equal(save().props.disabled, true)
+
+  const canvas = find(editor(), node => node.type === "canvas")
+  const currentTarget = { width: 100, height: 100, focus() {}, setPointerCapture() {},
+    getBoundingClientRect: () => ({ width: 100, height: 100, left: 0, top: 0 }) }
+  canvas.props.onPointerDown({ button: 0, pointerId: 1, currentTarget, clientX: 10, clientY: 10 })
+  canvas.props.onPointerUp({ pointerId: 1, currentTarget, clientX: 30, clientY: 30 })
+  assert.equal(save().props.disabled, false)
 })
 
 test("dispute submission uses only saved redactions in the original attachment order", () => {

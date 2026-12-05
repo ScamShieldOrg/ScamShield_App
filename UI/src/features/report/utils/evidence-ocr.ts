@@ -5,7 +5,7 @@ export type EvidenceSuggestion = { mask: EvidenceMask; text: string; keep?: true
 export function normalizeEvidencePhone(value: string) {
   const phone = value.replace(/[\s.()-]/g, "")
   if (!/^\+?\d{6,15}$/.test(phone)) return ""
-  return phone.replace(/^(?:\+84|0084)/, "0")
+  return phone.replace(/^(?:\+84|0084|84(?=\d{9,10}$))/, "0")
 }
 
 export function evidenceMasksOverlap(a: EvidenceMask, b: EvidenceMask) {

@@ -47,6 +47,10 @@ export function DisputeEvidenceSection({
   formatFileSize,
 }: DisputeEvidenceSectionProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const editingAttachment = attachments.find(({ file }) => file === editingFile)
+  const savedRedaction =
+    editingAttachment?.redaction &&
+    disputeEvidenceFile(editingAttachment, protectedPhone)
 
   return (
     <div className="space-y-4">
@@ -302,7 +306,8 @@ export function DisputeEvidenceSection({
       {editingFile && (
         <EvidenceImageEditor
           key={protectedPhone}
-          sourceFile={editingFile}
+          sourceFile={savedRedaction ?? editingFile}
+          originalFile={savedRedaction ? editingFile : undefined}
           fileName={editingFile.name}
           disputeEvidence={{ protectedPhone }}
           saveLabel="Lưu ảnh đã che"

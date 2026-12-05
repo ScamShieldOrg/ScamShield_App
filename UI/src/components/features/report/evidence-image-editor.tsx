@@ -1,12 +1,19 @@
 "use client"
 
 import { ArrowCounterClockwise, Check, CircleNotch, Minus, Plus, Scan, ShieldCheck, X } from "@phosphor-icons/react"
-import { type PointerEvent, useEffect, useId, useRef, useState } from "react"
+import { type KeyboardEvent, type PointerEvent, useEffect, useId, useRef, useState } from "react"
 import { MAX_REPORT_FILE_BYTES } from "@/features/report/utils/report-upload"
 import { evidenceMasksOverlap, suggestEvidenceMasks, type EvidenceMask, type EvidenceSuggestion } from "@/features/report/utils/evidence-ocr"
 
 type Point = { x: number; y: number }
 type Mask = EvidenceMask
+
+const arrowDirections = {
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+}
 
 interface EvidenceImageEditorProps {
   source?: string
@@ -36,7 +43,7 @@ function maskBetween(start: Point, end: Point): Mask {
   }
 }
 
-function paint(canvas: HTMLCanvasElement, image: HTMLImageElement, masks: Mask[], draft?: Mask | null, suggestions: EvidenceSuggestion[] = [], activeSuggestion?: EvidenceSuggestion | null) {
+function paint(canvas: HTMLCanvasElement, image: HTMLImageElement, masks: Mask[], draft?: Mask | null, suggestions: EvidenceSuggestion[] = [], activeSuggestion?: EvidenceSuggestion | null, cursor?: Point) {
   const context = canvas.getContext("2d", { alpha: false })
   if (!context) return false
   const scale = Math.min(1, 4096 / Math.max(image.naturalWidth, image.naturalHeight))
@@ -81,12 +88,27 @@ function paint(canvas: HTMLCanvasElement, image: HTMLImageElement, masks: Mask[]
     context.fillText(String(index + 1), x + badgeSize / 2, Math.max(0, y) + badgeSize / 2)
   }
   context.restore()
+  if (cursor) {
+    const radius = 8 * pixel
+    context.beginPath()
+    context.moveTo(cursor.x - radius, cursor.y)
+    context.lineTo(cursor.x + radius, cursor.y)
+    context.moveTo(cursor.x, cursor.y - radius)
+    context.lineTo(cursor.x, cursor.y + radius)
+    context.strokeStyle = "#fff"
+    context.lineWidth = 4 * pixel
+    context.stroke()
+    context.strokeStyle = "#0f172a"
+    context.lineWidth = 2 * pixel
+    context.stroke()
+  }
   return true
 }
 
 export function EvidenceImageEditor({ source, sourceFile, disputeEvidence, originalFile, originalSource, onRestoreOriginal, onApplyOriginal, fileName, saveLabel, onSave, onCancel }: EvidenceImageEditorProps) {
   const discardDialogRef = useRef<HTMLDialogElement>(null)
   const discardDialogId = useId()
+  const keyboardHelpId = useId()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ pointerId: number; origin: Point } | null>(null)
@@ -94,6 +116,7 @@ export function EvidenceImageEditor({ source, sourceFile, disputeEvidence, origi
   const [image, setImage] = useState<HTMLImageElement | null>(null)
   const [masks, setMasks] = useState<Mask[]>([])
   const [draft, setDraft] = useState<Mask | null>(null)
+  const [keyboardMask, setKeyboardMask] = useState<{ cursor: Point; start?: Point } | null>(null)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
   const [restored, setRestored] = useState(false)
@@ -156,12 +179,13 @@ export function EvidenceImageEditor({ source, sourceFile, disputeEvidence, origi
     const activeSuggestion = hoveredSuggestion && suggestions.includes(hoveredSuggestion)
       ? hoveredSuggestion
       : focusedSuggestion
-    const redraw = () => paint(canvas, image, masks, draft, suggestions, activeSuggestion)
+    const preview = keyboardMask?.start ? maskBetween(keyboardMask.start, keyboardMask.cursor) : draft
+    const redraw = () => paint(canvas, image, masks, preview, suggestions, activeSuggestion, keyboardMask?.cursor)
     redraw()
     const observer = new ResizeObserver(redraw)
     observer.observe(canvas)
     return () => observer.disconnect()
-  }, [image, masks, draft, suggestions, hoveredSuggestion, focusedSuggestion])
+  }, [image, masks, draft, keyboardMask, suggestions, hoveredSuggestion, focusedSuggestion])
 
   async function scanImage() {
     if (!image || scanRef.current || saving || drag.current) return
@@ -227,6 +251,58 @@ export function EvidenceImageEditor({ source, sourceFile, disputeEvidence, origi
     }
   }
 
+  function addManualMask(mask: Mask) {
+    if (keptRegions.some(({ mask: region }) => evidenceMasksOverlap(mask, region))) {
+      setError("Vùng che trùng với số thuê bao cần giữ. Hãy vẽ lại vùng che.")
+      return false
+    }
+    setError("")
+    setMasks(previous => [...previous, mask])
+    setPhoneConfirmed(false)
+    return true
+  }
+
+  function handleMaskKeyDown(event: KeyboardEvent<HTMLCanvasElement>) {
+    if (!image || saving || drag.current || event.altKey || event.ctrlKey || event.metaKey) return
+    const { key, currentTarget: canvas } = event
+    if (key === "Escape" && keyboardMask?.start) {
+      event.preventDefault()
+      event.stopPropagation()
+      setKeyboardMask({ cursor: keyboardMask.cursor })
+      setError("")
+      return
+    }
+
+    const cursor = keyboardMask?.cursor ?? { x: Math.floor(canvas.width / 2), y: Math.floor(canvas.height / 2) }
+    if (Object.hasOwn(arrowDirections, key)) {
+      event.preventDefault()
+      const direction = arrowDirections[key as keyof typeof arrowDirections]
+      const step = event.shiftKey ? 0.1 : 0.01
+      const dx = direction.x * Math.max(2, Math.round(canvas.width * step))
+      const dy = direction.y * Math.max(2, Math.round(canvas.height * step))
+      setKeyboardMask({
+        start: keyboardMask?.start,
+        cursor: {
+          x: Math.min(canvas.width, Math.max(0, cursor.x + dx)),
+          y: Math.min(canvas.height, Math.max(0, cursor.y + dy)),
+        },
+      })
+    } else if (key === "Enter" || key === " ") {
+      event.preventDefault()
+      if (event.repeat) return
+      if (!keyboardMask?.start) {
+        setKeyboardMask({ cursor, start: cursor })
+        return
+      }
+      const mask = maskBetween(keyboardMask.start, cursor)
+      if (mask.width < 2 || mask.height < 2) {
+        setError("Dùng phím mũi tên để mở rộng vùng che theo cả hai chiều.")
+      } else if (addManualMask(mask)) {
+        setKeyboardMask({ cursor })
+      }
+    }
+  }
+
   function restoreOriginal() {
     if (saving || scanning || drag.current) return
     if ((originalFile || originalSource) && !restored) setImage(null)
@@ -242,7 +318,7 @@ export function EvidenceImageEditor({ source, sourceFile, disputeEvidence, origi
 
   async function save() {
     const signal = sourceScope.current?.signal
-    if (!image || !signal || signal.aborted || saving || draft || drag.current || cannotSaveDisputeImage) return
+    if (!image || !signal || signal.aborted || saving || draft || keyboardMask?.start || drag.current || cannotSaveDisputeImage) return
     if (onApplyOriginal && masks.length === 0) {
       onApplyOriginal()
       return
@@ -370,12 +446,17 @@ export function EvidenceImageEditor({ source, sourceFile, disputeEvidence, origi
             <canvas
               ref={canvasRef}
               tabIndex={0}
-              aria-label="Ảnh minh chứng. Kéo trên ảnh để thêm vùng che."
+              role="application"
+              aria-label="Vẽ vùng che trên ảnh minh chứng"
+              aria-describedby={keyboardHelpId}
               hidden={!image}
               className="mx-auto block h-auto max-w-none touch-none cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               style={image ? { width: `calc(min(100cqw, ${65 * image.naturalWidth / image.naturalHeight}vh) * ${zoom})` } : undefined}
+              onKeyDown={handleMaskKeyDown}
+              onBlur={() => setKeyboardMask(null)}
               onPointerDown={event => {
                 if (saving || drag.current || event.button !== 0) return
+                setKeyboardMask(null)
                 event.currentTarget.focus({ preventScroll: true })
                 const origin = point(event)
                 drag.current = { pointerId: event.pointerId, origin }
@@ -390,13 +471,7 @@ export function EvidenceImageEditor({ source, sourceFile, disputeEvidence, origi
                 if (drag.current?.pointerId !== event.pointerId) return
                 const mask = maskBetween(drag.current.origin, point(event))
                 if (mask.width >= 2 && mask.height >= 2) {
-                  if (keptRegions.some(({ mask: region }) => evidenceMasksOverlap(mask, region))) {
-                    setError("Vùng che trùng với số thuê bao cần giữ. Hãy vẽ lại vùng che.")
-                  } else {
-                    setError("")
-                    setMasks(previous => [...previous, mask])
-                    setPhoneConfirmed(false)
-                  }
+                  addManualMask(mask)
                 }
                 drag.current = null
                 setDraft(null)
@@ -408,6 +483,17 @@ export function EvidenceImageEditor({ source, sourceFile, disputeEvidence, origi
               }}
             />
           </div>
+          <p id={keyboardHelpId} className="px-3 py-2 text-xs text-muted-foreground">
+            Dùng phím mũi tên để di chuyển, giữ Shift để đi bước lớn. Nhấn Enter hoặc phím cách để đặt hai góc. Nhấn Escape để hủy vùng đang vẽ.
+          </p>
+          <p role="status" className="sr-only">
+            {keyboardMask && (
+              <>
+                {keyboardMask.start ? "Chọn góc thứ hai." : "Chọn góc thứ nhất."}{" "}
+                Vị trí ngang {keyboardMask.cursor.x}, dọc {keyboardMask.cursor.y} pixel.
+              </>
+            )}
+          </p>
         </div>
         {suggestions.length > 0 && (
           <div className="min-w-0 space-y-2">
@@ -519,7 +605,7 @@ export function EvidenceImageEditor({ source, sourceFile, disputeEvidence, origi
           </button>
           <button
             type="button"
-            disabled={!image || saving || Boolean(draft) || cannotSaveDisputeImage}
+            disabled={!image || saving || Boolean(draft || keyboardMask?.start) || cannotSaveDisputeImage}
             onClick={() => void save()}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors enabled:cursor-pointer enabled:hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50 motion-reduce:transition-none"
           >
