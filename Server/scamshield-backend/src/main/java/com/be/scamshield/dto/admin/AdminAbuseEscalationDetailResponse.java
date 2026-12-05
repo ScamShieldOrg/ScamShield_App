@@ -20,8 +20,23 @@ public class AdminAbuseEscalationDetailResponse {
     private AccountDetails accountDetails;
     private ReportActivity activity;
     private SanctionRecommendation recommendation;
+    private List<PreviousEscalationItem> previousEscalations;
     private List<RelatedReport> reports;
     private List<AuditEntry> auditTrail;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PreviousEscalationItem {
+        private Long id;
+        private String escalationCode;
+        private String status;
+        private String flagType;
+        private String reason;
+        private LocalDateTime createdAt;
+        private LocalDateTime resolvedAt;
+    }
 
     @Data
     @Builder

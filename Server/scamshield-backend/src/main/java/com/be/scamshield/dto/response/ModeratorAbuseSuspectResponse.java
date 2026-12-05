@@ -40,6 +40,20 @@ public class ModeratorAbuseSuspectResponse {
     private LocalDateTime latestReportAt;
 
     private List<SuspectReportItem> relatedReports;
+    private List<PreviousEscalationItem> previousEscalations;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PreviousEscalationItem {
+        private Long id;
+        private String escalationCode;
+        private String status;
+        private String flagType;
+        private String reason;
+        private LocalDateTime createdAt;
+    }
 
     @Data
     @Builder

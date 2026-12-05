@@ -6,6 +6,7 @@ import com.be.scamshield.constant.ModerationReasonCode;
 import com.be.scamshield.constant.PartnerVerificationStatus;
 import com.be.scamshield.constant.ReportStatus;
 import com.be.scamshield.dto.response.ModeratorAbuseSuspectResponse;
+import com.be.scamshield.dto.response.ModeratorAbuseSuspectResponse.PreviousEscalationItem;
 import com.be.scamshield.dto.response.ModeratorAbuseSuspectResponse.SuspectReportItem;
 import com.be.scamshield.entity.AbuseFlag;
 import com.be.scamshield.entity.ModerationAction;
@@ -154,9 +155,11 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
                 }
             }
 
+            long reports7d = agg.getReports7d();
             long reviewed = agg.getReviewedReports();
             long rejected = agg.getRejectedReports();
-            int rejectedRate = reviewed > 0 ? (int) Math.round((rejected * 100.0d) / reviewed) : 0;
+            long rateDenominator = reports7d > 0 ? reports7d : agg.getTotalReports();
+            int rejectedRate = rateDenominator > 0 ? (int) Math.round((rejected * 100.0d) / rateDenominator) : 0;
 
             long maliciousRejects = 0;
             long accidentalRejects = 0;
@@ -182,7 +185,7 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
                     .count();
 
             List<SuspectReportItem> reportItems = userReports.stream()
-                    .limit(20)
+                    .limit(100)
                     .map(r -> {
                         ModerationAction action = latestActionByReport.get(r.getId());
                         String targetVal = r.getIndicator() == null ? "Đối tượng báo cáo"
@@ -213,6 +216,17 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
                     maliciousRejects, accidentalRejects, verifiedTargetsCount,
                     hasNewReportsAfterOpenFlag ? activeFlag : null);
 
+            List<PreviousEscalationItem> previousEscalations = userFlags.stream()
+                    .map(f -> PreviousEscalationItem.builder()
+                            .id(f.getId())
+                            .escalationCode(String.format(Locale.ROOT, "ESC-%04d", f.getId()))
+                            .status(f.getStatus())
+                            .flagType(f.getFlagType())
+                            .reason(f.getReason())
+                            .createdAt(f.getCreatedAt())
+                            .build())
+                    .toList();
+
             results.add(ModeratorAbuseSuspectResponse.builder()
                     .userId(userId)
                     .userCode(userCode)
@@ -238,6 +252,7 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
                     .latestEscalationStatus(activeFlag == null ? null : activeFlag.getStatus())
                     .latestReportAt(agg.getLatestReportAt())
                     .relatedReports(reportItems)
+                    .previousEscalations(previousEscalations)
                     .build());
         }
         return results;
@@ -263,7 +278,7 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
             signals.add("Gửi " + reports7d + " báo cáo trong 7 ngày qua (ngưỡng >= " + SUSPECT_7D_REPORT_THRESHOLD + ")");
         }
         if (rejected >= SUSPECT_REJECTED_COUNT_THRESHOLD && rejectedRate >= SUSPECT_REJECTED_RATE_THRESHOLD) {
-            signals.add(rejected + "/" + reviewed + " báo cáo đã duyệt trong 7 ngày bị từ chối (" + rejectedRate + "%)");
+            signals.add(rejected + "/" + reports7d + " báo cáo trong 7 ngày bị từ chối (" + rejectedRate + "%)");
         }
         if (maliciousRejects > 0) {
             signals.add(maliciousRejects + " báo cáo có dấu hiệu cố ý sai sự thật/nhắm đối tượng xác minh");

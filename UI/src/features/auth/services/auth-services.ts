@@ -233,7 +233,21 @@ export const authServices = {
             }
             const { role } = syncAuthFromToken(accessToken)
             return { role: role || "" }
-        } catch {
+        } catch (error) {
+            if (axios.isAxiosError(error)) {
+                const status = error.response?.status
+                const serverMessage = error.response?.data?.message as string | undefined
+                if (
+                    status === 403 ||
+                    (serverMessage &&
+                        /cấm|tạm khóa|banned|suspended/i.test(serverMessage))
+                ) {
+                    throw new Error(
+                        serverMessage ||
+                            "Tài khoản của bạn đang bị tạm khóa hoặc đã bị cấm."
+                    )
+                }
+            }
             throw new Error("Tài khoản/mật khẩu không chính xác")
         }
     },

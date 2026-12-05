@@ -25,9 +25,6 @@ function getItemTag(item: AdminAbuseEscalationItem): string {
   if (item.status === "PENDING") {
     return item.severity === "HIGH" ? "CẦN XEM XÉT" : "CHỜ DUYỆT"
   }
-  if (item.status === "OPEN") {
-    return "ĐANG XEM XÉT"
-  }
   return "ĐÃ XỬ LÝ"
 }
 

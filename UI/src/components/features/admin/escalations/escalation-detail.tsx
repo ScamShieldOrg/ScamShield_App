@@ -1,3 +1,4 @@
+import Link from "next/link"
 import {
   CircleNotch,
   FilePdf,
@@ -81,7 +82,7 @@ export function EscalationDetail({
     )
   }
 
-  const { escalation, accountDetails, activity, recommendation, reports, auditTrail } = detail
+  const { escalation, accountDetails, activity, recommendation, previousEscalations, reports, auditTrail } = detail
   const alertInfo = formatFlagTypeAlert(escalation.flagType)
 
   const reportsCount = reports?.length || 0
@@ -103,11 +104,11 @@ export function EscalationDetail({
     : new Set(reports?.map((r) => r.targetValue || r.indicatorId).filter(Boolean)).size ||
       reportsCount
 
-  const hasReviewed7d =
-    activity.reviewedReports7d !== undefined && activity.reviewedReports7d > 0
+  const has7d =
+    activity.reports7d !== undefined && activity.reports7d > 0
 
   const rejectionRate =
-    hasReviewed7d &&
+    has7d &&
     activity.reviewedRejectedPercentage !== null &&
     activity.reviewedRejectedPercentage !== undefined
       ? Math.round(Number(activity.reviewedRejectedPercentage))
@@ -119,8 +120,8 @@ export function EscalationDetail({
       ? Math.round((rejectedReportsCount / totalReportsCount) * 100)
       : 0
 
-  const rejectionContext = hasReviewed7d
-    ? `${activity.rejectedReports7d ?? 0}/${activity.reviewedReports7d} đã duyệt (7 ngày)`
+  const rejectionContext = has7d
+    ? `${activity.rejectedReports7d ?? 0}/${activity.reports7d} báo cáo (7 ngày)`
     : `${rejectedReportsCount}/${totalReportsCount} báo cáo`
 
   return (
@@ -219,6 +220,56 @@ export function EscalationDetail({
           />
         </div>
       </section>
+
+      {/* Lịch sử hồ sơ lạm dụng trước đây của tài khoản */}
+      {previousEscalations && previousEscalations.length > 0 && (
+        <section
+          className="rounded-xl border border-border bg-card p-4 shadow-2xs"
+          aria-labelledby="prev-escalations-heading"
+        >
+          <h2
+            id="prev-escalations-heading"
+            className="flex items-center gap-1.5 font-heading text-xs font-bold uppercase tracking-wider text-muted-foreground"
+          >
+            <ClockCounterClockwise size={16} weight="duotone" className="text-primary" />
+            <span>Hồ sơ lạm dụng trước đây ({previousEscalations.length})</span>
+          </h2>
+          <div className="mt-3 space-y-2">
+            {previousEscalations.map((prev) => (
+              <div
+                key={prev.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5 text-xs"
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/admin/escalations/${prev.id}`}
+                      className="font-mono font-bold text-primary hover:underline"
+                    >
+                      {prev.escalationCode} ↗
+                    </Link>
+                    <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold text-secondary-foreground">
+                      {prev.status}
+                    </span>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {formatDateTime(prev.createdAt)}
+                    </span>
+                  </div>
+                  {prev.reason && (
+                    <p className="line-clamp-1 text-[11px] text-muted-foreground">{prev.reason}</p>
+                  )}
+                </div>
+                <Link
+                  href={`/admin/escalations/${prev.id}`}
+                  className="shrink-0 rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted"
+                >
+                  Xem hồ sơ
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Bằng chứng báo cáo liên quan */}
       <section

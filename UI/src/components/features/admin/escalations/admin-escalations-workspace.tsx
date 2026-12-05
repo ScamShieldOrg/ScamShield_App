@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, useCallback } from "react"
+import { toast } from "react-toastify"
 import { cn } from "@/lib/utils"
 import { EscalationQueue } from "./escalation-queue"
 import { EscalationDetail } from "./escalation-detail"
@@ -12,7 +13,7 @@ import {
   type AbuseEscalationDecision,
   formatDateTime,
 } from "@/features/admin/services/admin-abuse-escalations"
-import { CheckCircle, WarningCircle } from "@phosphor-icons/react"
+import { WarningCircle } from "@phosphor-icons/react"
 
 const statusBadges: Record<
   string,
@@ -24,9 +25,9 @@ const statusBadges: Record<
       "bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800",
   },
   OPEN: {
-    label: "ĐANG THEO DÕI",
+    label: "ĐÃ XỬ LÝ",
     className:
-      "bg-sky-100 text-sky-900 border border-sky-300 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800",
+      "bg-emerald-100 text-emerald-900 border border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800",
   },
   DISMISSED: {
     label: "ĐÃ BÁC BỎ",
@@ -35,20 +36,23 @@ const statusBadges: Record<
   },
 }
 
-export function AdminEscalationsWorkspace() {
+export function AdminEscalationsWorkspace({
+  initialSelectedId,
+}: {
+  initialSelectedId?: number
+} = {}) {
   const [queueItems, setQueueItems] = useState<AdminAbuseEscalationItem[]>([])
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(initialSelectedId ?? null)
   const [selectedDetail, setSelectedDetail] = useState<AdminAbuseEscalationDetail | null>(null)
 
   const [search, setSearch] = useState("")
-  const [filter, setFilter] = useState<"PENDING" | "ALL">("PENDING")
+  const [filter, setFilter] = useState<"PENDING" | "ALL">(initialSelectedId ? "ALL" : "PENDING")
 
   const [isLoadingQueue, setIsLoadingQueue] = useState(true)
   const [isLoadingDetail, setIsLoadingDetail] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
   // Load Queue from Backend API
   const loadQueue = useCallback(async () => {
@@ -126,13 +130,12 @@ export function AdminEscalationsWorkspace() {
     if (!selectedId) return
     setIsSubmitting(true)
     setErrorMessage(null)
-    setSuccessMessage(null)
     try {
       await adminAbuseEscalationService.decide(selectedId, {
         decision,
         reason,
       })
-      setSuccessMessage(
+      toast.success(
         `Đã lưu quyết định xử lý cho hồ sơ ESC-${String(selectedId).padStart(4, "0")}.`
       )
       // Refresh detail and queue
@@ -140,9 +143,9 @@ export function AdminEscalationsWorkspace() {
       setSelectedDetail(updatedDetail)
       await loadQueue()
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Đã xảy ra lỗi khi lưu quyết định."
-      )
+      const errMsg = err instanceof Error ? err.message : "Đã xảy ra lỗi khi lưu quyết định."
+      setErrorMessage(errMsg)
+      toast.error(errMsg)
     } finally {
       setIsSubmitting(false)
     }
@@ -165,23 +168,6 @@ export function AdminEscalationsWorkspace() {
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="ml-auto text-xs underline hover:no-underline"
-          >
-            Đóng
-          </button>
-        </div>
-      )}
-
-      {successMessage && (
-        <div
-          role="status"
-          className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-2.5 text-xs font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
-        >
-          <CheckCircle size={16} className="shrink-0" weight="fill" />
-          <span>{successMessage}</span>
-          <button
-            type="button"
-            onClick={() => setSuccessMessage(null)}
             className="ml-auto text-xs underline hover:no-underline"
           >
             Đóng

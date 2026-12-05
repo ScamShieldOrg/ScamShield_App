@@ -191,7 +191,7 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
                     count(r.id) FILTER (WHERE r.created_at >= :since7d AND r.status = 'REJECTED') >= :rejectedCountThreshold
                     AND (
                         count(r.id) FILTER (WHERE r.created_at >= :since7d AND r.status = 'REJECTED') * 100.0
-                        / NULLIF(count(r.id) FILTER (WHERE r.created_at >= :since7d AND r.status IN ('APPROVED', 'REJECTED')), 0)
+                        / NULLIF(count(r.id) FILTER (WHERE r.created_at >= :since7d), 0)
                     ) >= :rejectedRateThreshold
                 )
                 OR EXISTS (

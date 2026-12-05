@@ -20,6 +20,15 @@ export interface SuspectReportItem {
   createdAt: string
 }
 
+export interface SuspectPreviousEscalationItem {
+  id: number
+  escalationCode: string
+  status: string
+  flagType: string
+  reason: string | null
+  createdAt: string
+}
+
 export interface ModeratorAbuseSuspectItem {
   userId: number
   userCode: string
@@ -45,6 +54,7 @@ export interface ModeratorAbuseSuspectItem {
   latestEscalationStatus: string | null
   latestReportAt: string | null
   relatedReports: SuspectReportItem[]
+  previousEscalations?: SuspectPreviousEscalationItem[]
 }
 
 export interface ModeratorAbuseEscalationItem {

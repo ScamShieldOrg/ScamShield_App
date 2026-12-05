@@ -15,6 +15,7 @@ import {
   moderatorAbuseService,
   type AbuseFlagType,
   type ModeratorAbuseSuspectItem,
+  type SuspectPreviousEscalationItem,
 } from "@/features/moderator/services/moderator-abuse.service"
 
 interface SuspectView extends ModeratorAbuseSuspectItem {
@@ -44,6 +45,8 @@ function formatUserStatusLabel(status?: string | null): string {
   }
 }
 
+const REPORT_PAGE_SIZE = 10
+
 export function ModeratorAbuseWorkspace() {
   const [suspects, setSuspects] = useState<SuspectView[]>([])
   const [selectedId, setSelectedId] = useState<string>("")
@@ -56,6 +59,9 @@ export function ModeratorAbuseWorkspace() {
 
   // Form state
   const [selectedReportIds, setSelectedReportIds] = useState<number[]>([])
+  const [reportPage, setReportPage] = useState(1)
+  const [viewingPrevEscalation, setViewingPrevEscalation] =
+    useState<SuspectPreviousEscalationItem | null>(null)
   const [flagType, setFlagType] = useState<AbuseFlagType>("BULK_REPORTING")
   const [reason, setReason] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -138,6 +144,7 @@ export function ModeratorAbuseWorkspace() {
   useEffect(() => {
     if (selected) {
       setSelectedReportIds(selected.relatedReports.map((r) => r.id))
+      setReportPage(1)
       setFlagType(selected.suggestedFlagType || "BULK_REPORTING")
       setReason(
         selected.detectionReason
@@ -147,6 +154,31 @@ export function ModeratorAbuseWorkspace() {
       setFeedback(null)
     }
   }, [selected?.userId])
+
+  const totalReportPages = selected
+    ? Math.max(1, Math.ceil(selected.relatedReports.length / REPORT_PAGE_SIZE))
+    : 1
+
+  const paginatedReports = useMemo(() => {
+    if (!selected) return []
+    const start = (reportPage - 1) * REPORT_PAGE_SIZE
+    return selected.relatedReports.slice(start, start + REPORT_PAGE_SIZE)
+  }, [selected, reportPage])
+
+  const allReportsSelected = Boolean(
+    selected &&
+      selected.relatedReports.length > 0 &&
+      selected.relatedReports.every((r) => selectedReportIds.includes(r.id))
+  )
+
+  function toggleAllReports() {
+    if (!selected) return
+    if (allReportsSelected) {
+      setSelectedReportIds([])
+    } else {
+      setSelectedReportIds(selected.relatedReports.map((r) => r.id))
+    }
+  }
 
   function toggleReport(id: number) {
     setSelectedReportIds((current) =>
@@ -564,7 +596,7 @@ export function ModeratorAbuseWorkspace() {
                     {selected.rejectedRate}%
                   </p>
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    {selected.rejectedReports}/{selected.reviewedReports} đã duyệt (7 ngày)
+                    {selected.rejectedReports}/{selected.reports7d ?? selected.totalReports} báo cáo (7 ngày)
                   </p>
                 </div>
 
@@ -585,14 +617,63 @@ export function ModeratorAbuseWorkspace() {
                     TRẠNG THÁI HỒ SƠ
                   </span>
                   <p className="mt-1.5 font-heading text-lg font-bold text-foreground">
-                    {selected.latestEscalationCode || "Chưa lập"}
+                    {selected.latestEscalationStatus || "CHƯA LẬP"}
                   </p>
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    {selected.latestEscalationStatus || "Chờ kiểm duyệt viên"}
+                    {selected.latestEscalationCode
+                      ? `Mã hồ sơ: ${selected.latestEscalationCode}`
+                      : "Chờ kiểm duyệt viên"}
                   </p>
                 </div>
               </div>
             </section>
+
+            {/* 2b. LỊCH SỬ HỒ SƠ ĐÃ CHUYỂN TRƯỚC ĐÂY (NẾU CÓ) */}
+            {selected.previousEscalations && selected.previousEscalations.length > 0 && (
+              <section className="rounded-xl border border-border bg-card p-5 shadow-2xs">
+                <h2 className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+                  HỒ SƠ ĐÃ CHUYỂN TRƯỚC ĐÂY ({selected.previousEscalations.length})
+                </h2>
+                <div className="mt-3 space-y-2">
+                  {selected.previousEscalations.map((prev) => (
+                    <div
+                      key={prev.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/30 px-3 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setViewingPrevEscalation(prev)}
+                            className="font-mono font-bold text-primary hover:underline"
+                          >
+                            {prev.escalationCode}
+                          </button>
+                          <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold text-secondary-foreground">
+                            {prev.status}
+                          </span>
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            {new Date(prev.createdAt).toLocaleDateString("vi-VN")}
+                          </span>
+                        </div>
+                        {prev.reason && (
+                          <p className="mt-0.5 line-clamp-1 text-[11px] text-muted-foreground">
+                            {prev.reason}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setViewingPrevEscalation(prev)}
+                        className="shrink-0 rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted"
+                      >
+                        Xem chi tiết
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* 3. BÁO CÁO LIÊN QUAN */}
             <section className="rounded-xl border border-border bg-card p-5 shadow-2xs">
@@ -609,24 +690,34 @@ export function ModeratorAbuseWorkspace() {
                 <table className="w-full min-w-[540px] border-collapse text-left text-xs">
                   <thead className="border-y border-border text-[10px] tracking-wider text-muted-foreground uppercase">
                     <tr>
-                      <th className="w-10 py-2.5 font-semibold">CHỌN</th>
-                      <th className="w-28 py-2.5 font-semibold">MÃ</th>
-                      <th className="py-2.5 font-semibold">ĐỐI TƯỢNG</th>
+                      <th className="w-10 py-2.5 pr-3 font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={allReportsSelected}
+                          disabled={selected.escalated || selected.relatedReports.length === 0}
+                          onChange={toggleAllReports}
+                          title="Chọn / bỏ chọn tất cả báo cáo"
+                          aria-label="Chọn tất cả báo cáo"
+                          className="block size-4 cursor-pointer rounded border-input accent-primary disabled:cursor-not-allowed"
+                        />
+                      </th>
+                      <th className="w-28 py-2.5 pr-3 font-semibold">MÃ</th>
+                      <th className="py-2.5 pr-3 font-semibold">ĐỐI TƯỢNG</th>
                       <th className="py-2.5 font-semibold">TRẠNG THÁI / LÝ DO</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
-                    {selected.relatedReports.map((report) => {
+                    {paginatedReports.map((report) => {
                       const checked = selectedReportIds.includes(report.id)
                       return (
                         <tr key={report.id} className="hover:bg-muted/30">
-                          <td className="py-2.5">
+                          <td className="py-2.5 pr-3">
                             <input
                               type="checkbox"
                               checked={checked}
                               disabled={selected.escalated}
                               onChange={() => toggleReport(report.id)}
-                              className="size-4 rounded border-input accent-primary"
+                              className="block size-4 cursor-pointer rounded border-input accent-primary disabled:cursor-not-allowed"
                             />
                           </td>
                           <td className="py-2.5 font-mono font-semibold text-foreground">
@@ -652,7 +743,13 @@ export function ModeratorAbuseWorkspace() {
                                   : "Đã từ chối"
                                 : report.status === "APPROVED"
                                   ? "Đã xác nhận"
-                                  : "Đang chờ duyệt"}
+                                  : report.status === "IN_REVIEW"
+                                    ? "Đang kiểm duyệt"
+                                    : report.status === "MERGED"
+                                      ? "Đã gộp trùng"
+                                      : report.status === "WITHDRAWN"
+                                        ? "Đã rút lại"
+                                        : "Đang chờ duyệt"}
                             </span>
                           </td>
                         </tr>
@@ -661,6 +758,32 @@ export function ModeratorAbuseWorkspace() {
                   </tbody>
                 </table>
               </div>
+
+              {selected.relatedReports.length > REPORT_PAGE_SIZE && (
+                <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
+                  <span>
+                    Trang {reportPage}/{totalReportPages} ({selected.relatedReports.length} báo cáo)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={reportPage <= 1}
+                      onClick={() => setReportPage((p) => Math.max(1, p - 1))}
+                      className="rounded-md border border-border bg-background px-2.5 py-1 font-semibold text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Trước
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reportPage >= totalReportPages}
+                      onClick={() => setReportPage((p) => Math.min(totalReportPages, p + 1))}
+                      className="rounded-md border border-border bg-background px-2.5 py-1 font-semibold text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Sau
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* 4. GẮN CỜ & CHUYỂN QUẢN TRỊ VIÊN */}
@@ -739,6 +862,54 @@ export function ModeratorAbuseWorkspace() {
           </div>
         )}
       </main>
+      {/* Modal xem chi tiết hồ sơ lạm dụng trước đây */}
+      {viewingPrevEscalation && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-lg rounded-xl border border-border bg-card p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-sm font-bold text-primary">
+                  {viewingPrevEscalation.escalationCode}
+                </span>
+                <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[10px] font-semibold text-secondary-foreground">
+                  {viewingPrevEscalation.status}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingPrevEscalation(null)}
+                className="rounded-md border border-border px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                Đóng
+              </button>
+            </div>
+            <div className="space-y-2 text-xs">
+              <p>
+                <span className="font-semibold text-muted-foreground">Phân loại: </span>
+                <span className="font-mono text-foreground">{viewingPrevEscalation.flagType}</span>
+              </p>
+              <p>
+                <span className="font-semibold text-muted-foreground">Ngày chuyển: </span>
+                <span className="text-foreground">
+                  {new Date(viewingPrevEscalation.createdAt).toLocaleString("vi-VN")}
+                </span>
+              </p>
+              <div className="rounded-lg border border-border bg-muted/30 p-3">
+                <p className="text-[11px] font-semibold text-muted-foreground mb-1">
+                  Lý do chuyển xử lý
+                </p>
+                <p className="leading-relaxed text-foreground">
+                  {viewingPrevEscalation.reason || "Không có ghi chú."}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

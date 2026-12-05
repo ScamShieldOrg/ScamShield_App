@@ -26,6 +26,7 @@ import com.be.scamshield.dto.admin.AdminAbuseEscalationDetailResponse.AccountDet
 import com.be.scamshield.dto.admin.AdminAbuseEscalationDetailResponse.AuditEntry;
 import com.be.scamshield.dto.admin.AdminAbuseEscalationDetailResponse.Evidence;
 import com.be.scamshield.dto.admin.AdminAbuseEscalationDetailResponse.LatestModeration;
+import com.be.scamshield.dto.admin.AdminAbuseEscalationDetailResponse.PreviousEscalationItem;
 import com.be.scamshield.dto.admin.AdminAbuseEscalationDetailResponse.RelatedReport;
 import com.be.scamshield.dto.admin.AdminAbuseEscalationDetailResponse.ReportActivity;
 import com.be.scamshield.dto.admin.AdminAbuseEscalationFilterRequest;
@@ -238,6 +239,19 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
 
         ReportActivity activity = getReportActivity(user.getId(), flag.getCreatedAt());
         SanctionRecommendation recommendation = buildRecommendation(user.getId(), activity, latestActions);
+        List<PreviousEscalationItem> previousEscalations = abuseFlagRepository.findByUserIdOrderByCreatedAtDesc(user.getId())
+                .stream()
+                .filter(f -> !id.equals(f.getId()))
+                .map(f -> PreviousEscalationItem.builder()
+                        .id(f.getId())
+                        .escalationCode(String.format(Locale.ROOT, "ESC-%04d", f.getId()))
+                        .status(f.getStatus())
+                        .flagType(f.getFlagType())
+                        .reason(f.getReason())
+                        .createdAt(f.getCreatedAt())
+                        .resolvedAt(f.getResolvedAt())
+                        .build())
+                .toList();
 
         return AdminAbuseEscalationDetailResponse.builder()
                 .escalation(summary)
@@ -246,6 +260,7 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
                         .joinedAt(user.getCreatedAt()).build())
                 .activity(activity)
                 .recommendation(recommendation)
+                .previousEscalations(previousEscalations)
                 .reports(relatedReports)
                 .auditTrail(auditLogRepository.findByEntityTypeAndEntityIdOrderByCreatedAtDescIdDesc("ABUSE_FLAG", id)
                         .stream().map(this::mapAuditEntry).toList())
@@ -305,9 +320,9 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
         long reports7d = stats7d == null ? totals.getTotalReports() : stats7d.getTotalReports();
         long reviewed7d = stats7d == null ? 0L : stats7d.getReviewedReports();
         long rejected7d = stats7d == null ? totals.getRejectedReports() : stats7d.getRejectedReports();
-        BigDecimal reviewedRejectedPercentage = reviewed7d == 0 ? null
+        BigDecimal reviewedRejectedPercentage = reports7d == 0 ? null
                 : BigDecimal.valueOf(rejected7d).multiply(BigDecimal.valueOf(100))
-                        .divide(BigDecimal.valueOf(reviewed7d), 2, RoundingMode.HALF_UP);
+                        .divide(BigDecimal.valueOf(reports7d), 2, RoundingMode.HALF_UP);
 
         return ReportActivity.builder().windowStart(windowStart).windowEnd(windowEnd)
                 .totalReports(totals.getTotalReports()).rejectedReports(totals.getRejectedReports())

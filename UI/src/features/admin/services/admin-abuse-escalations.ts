@@ -93,11 +93,22 @@ export interface SanctionRecommendation {
   totalRejectedReports: number
 }
 
+export interface PreviousEscalationItem {
+  id: number
+  escalationCode: string
+  status: string
+  flagType: string
+  reason: string | null
+  createdAt: string
+  resolvedAt: string | null
+}
+
 export interface AdminAbuseEscalationDetail {
   escalation: AdminAbuseEscalationItem
   accountDetails: AccountDetails
   activity: ReportActivity
   recommendation?: SanctionRecommendation | null
+  previousEscalations?: PreviousEscalationItem[]
   reports: RelatedReportItem[]
   auditTrail: AuditEntryItem[]
 }
