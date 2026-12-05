@@ -121,6 +121,25 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
     }
 
+    @ExceptionHandler(org.springframework.security.authentication.DisabledException.class)
+    public ResponseEntity<BaseResponse<Object>> handleDisabledException(
+            org.springframework.security.authentication.DisabledException ex) {
+        String message = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : "Tài khoản của bạn đang bị tạm khóa hoặc bị cấm.";
+        BaseResponse<Object> response = new BaseResponse<>(false, message, null);
+        return new ResponseEntity<>(response, HttpStatus.FORBIDDEN);
+    }
+
+    @ExceptionHandler(org.springframework.security.authentication.InternalAuthenticationServiceException.class)
+    public ResponseEntity<BaseResponse<Object>> handleInternalAuthException(
+            org.springframework.security.authentication.InternalAuthenticationServiceException ex) {
+        if (ex.getCause() instanceof org.springframework.security.authentication.DisabledException disabledEx) {
+            return handleDisabledException(disabledEx);
+        }
+        return handleBadCredentialsException(ex);
+    }
+
     @ExceptionHandler({org.springframework.security.core.AuthenticationException.class, org.springframework.security.authentication.BadCredentialsException.class})
     public ResponseEntity<BaseResponse<Object>> handleBadCredentialsException(Exception ex) {
         BaseResponse<Object> response = new BaseResponse<>(false, "Invalid username/phone number or password", null);
