@@ -210,15 +210,14 @@ export function LoginForm() {
       }
       toast.success("Đăng nhập thành công")
     } catch (err: unknown) {
+      let msg = "Đã có lỗi xảy ra"
       if (axios.isAxiosError(err)) {
-        setServerError(
-          err.response?.data?.message || err.response?.data?.error || "Đã có lỗi xảy ra"
-        )
+        msg = err.response?.data?.message || err.response?.data?.error || msg
       } else if (err instanceof Error) {
-        setServerError(err.message)
-      } else {
-        setServerError("Đã có lỗi xảy ra")
+        msg = err.message
       }
+      setServerError(msg)
+      toast.error(msg)
     } finally {
       setIsLoading(false)
     }

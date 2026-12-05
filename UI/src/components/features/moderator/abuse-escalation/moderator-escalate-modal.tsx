@@ -32,19 +32,9 @@ const FLAG_TYPE_OPTIONS: {
     description: "Gửi lượng lớn báo cáo nhắm đến nhiều đối tượng trong thời gian ngắn",
   },
   {
-    value: "FALSE_REPORTING",
-    label: "Báo cáo sai sự thật (False Reporting)",
-    description: "Cố ý bịa đặt hoặc vu khống các tổ chức / cá nhân uy tín",
-  },
-  {
-    value: "SPAM",
-    label: "Spam báo cáo (Spam)",
-    description: "Gửi trùng lặp nội dung, hình ảnh hoặc báo cáo rác vô căn cứ",
-  },
-  {
-    value: "HARASSMENT",
-    label: "Quấy rối / Phá hoại (Harassment)",
-    description: "Hành vi cố ý làm nghẽn hàng đợi hoặc quấy rối đối tượng bị báo cáo",
+    value: "REPEATED_UNFOUNDED_REPORTING",
+    label: "Báo cáo sai sự thật / vô căn cứ lặp lại",
+    description: "Liên tục gửi báo cáo thiếu bằng chứng hoặc bị từ chối nhiều lần",
   },
   {
     value: "OTHER",

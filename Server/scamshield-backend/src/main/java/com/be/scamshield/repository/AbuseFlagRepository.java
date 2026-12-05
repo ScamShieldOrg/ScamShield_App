@@ -51,4 +51,6 @@ public interface AbuseFlagRepository extends JpaRepository<AbuseFlag, Long>, Jpa
     @EntityGraph(attributePaths = {"report", "createdBy"})
     Page<AbuseFlag> findByUserIdAndStatusIn(Long userId, Collection<String> statuses, Pageable pageable);
 
+    List<AbuseFlag> findByUserIdInOrderByCreatedAtDescIdDesc(Collection<Long> userIds);
+
 }
