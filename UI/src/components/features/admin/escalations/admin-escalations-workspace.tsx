@@ -54,6 +54,12 @@ export function AdminEscalationsWorkspace({
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
+  useEffect(() => {
+    if (initialSelectedId !== undefined) {
+      setSelectedId(initialSelectedId)
+    }
+  }, [initialSelectedId])
+
   // Load Queue from Backend API
   const loadQueue = useCallback(async () => {
     setIsLoadingQueue(true)
@@ -67,18 +73,17 @@ export function AdminEscalationsWorkspace({
       const items = response.data || []
       setQueueItems(items)
 
-      // Auto-select first item if current selection not in items
-      if (items.length > 0) {
-        setSelectedId((current) => {
-          if (current && items.some((i) => i.id === current)) {
-            return current
-          }
-          return items[0].id
-        })
-      } else {
-        setSelectedId(null)
-        setSelectedDetail(null)
-      }
+      // Preserve explicit initialSelectedId even if absent from the current queue page;
+      // otherwise keep current selection if still in items, or auto-select the first item.
+      setSelectedId((current) => {
+        if (
+          current &&
+          (current === initialSelectedId || items.some((i) => i.id === current))
+        ) {
+          return current
+        }
+        return items.length > 0 ? items[0].id : null
+      })
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Không thể tải danh sách hồ sơ lạm dụng."
@@ -86,7 +91,7 @@ export function AdminEscalationsWorkspace({
     } finally {
       setIsLoadingQueue(false)
     }
-  }, [filter, search])
+  }, [filter, search, initialSelectedId])
 
   // Load detail when selectedId changes
   useEffect(() => {
