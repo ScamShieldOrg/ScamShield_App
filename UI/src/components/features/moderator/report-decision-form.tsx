@@ -507,7 +507,7 @@ export function ReportDecisionForm({
                 htmlFor="moderation-reason-code"
                 className="flex items-center gap-1 text-xs font-semibold text-foreground"
               >
-                <span>Mã lý do kiểm duyệt</span>
+                <span>Lý do kiểm duyệt</span>
                 <span className="text-rose-600 dark:text-rose-400">*</span>
               </label>
               <select
@@ -528,7 +528,7 @@ export function ReportDecisionForm({
                 </option>
                 {reasonCodeOptions.map((item) => (
                   <option key={item.code} value={item.code}>
-                    {item.label} ({item.code})
+                    {item.label}
                   </option>
                 ))}
               </select>

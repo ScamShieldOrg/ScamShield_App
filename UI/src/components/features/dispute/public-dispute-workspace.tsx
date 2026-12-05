@@ -24,6 +24,11 @@ import { toast } from "react-toastify"
 import { cn } from "@/lib/utils"
 import { DisputeEvidenceSection } from "./dispute-evidence-section"
 import {
+  disputeUploadFiles,
+  type DisputeAttachment,
+} from "@/features/dispute/utils/dispute-evidence"
+import { normalizeEvidencePhone } from "@/features/report/utils/evidence-ocr"
+import {
   DisputeLegalRelationship,
   SubmitPublicDisputePayload,
   PublicDisputeSubmissionResponse,
@@ -155,10 +160,11 @@ export function PublicDisputeWorkspace() {
     useState<DisputeLegalRelationship>("OWNER")
   const [reason, setReason] = useState("")
   const [agreeTerms, setAgreeTerms] = useState(false)
-  const [attachments, setAttachments] = useState<
-    { file: File; description: string }[]
-  >([])
-  const files = attachments.map(({ file }) => file)
+  const [attachments, setAttachments] = useState<DisputeAttachment[]>([])
+  const [editingFile, setEditingFile] = useState<File | null>(null)
+  const protectedPhone =
+    indicatorType === "PHONE" ? normalizeEvidencePhone(indicatorValue) : ""
+  const uploadFiles = disputeUploadFiles(attachments, protectedPhone)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submittedResult, setSubmittedResult] =
     useState<PublicDisputeSubmissionResponse | null>(null)
@@ -178,6 +184,8 @@ export function PublicDisputeWorkspace() {
     const mappedType = prefill.inputType
       ? INPUT_TYPE_TO_INDICATOR[prefill.inputType.toUpperCase()]
       : undefined
+    // The handoff is browser-only. Apply it after hydration and consume it once.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (mappedType) setIndicatorType(mappedType)
     if (prefill.indicatorValue) setIndicatorValue(prefill.indicatorValue)
     clearDisputePrefill()
@@ -200,7 +208,7 @@ export function PublicDisputeWorkspace() {
 
     const validFiles: File[] = []
     for (const file of selected) {
-      if (files.length + validFiles.length >= MAX_FILES) {
+      if (attachments.length + validFiles.length >= MAX_FILES) {
         toast.warning(`Tối đa ${MAX_FILES} tệp bằng chứng cho mỗi hồ sơ.`)
         break
       }
@@ -229,7 +237,10 @@ export function PublicDisputeWorkspace() {
     setAttachments((prev) => prev.filter((_, i) => i !== index))
   }
 
-  const handleEvidenceDescriptionChange = (index: number, description: string) => {
+  const handleEvidenceDescriptionChange = (
+    index: number,
+    description: string
+  ) => {
     setAttachments((prev) =>
       prev.map((attachment, i) =>
         i === index ? { ...attachment, description } : attachment
@@ -237,14 +248,34 @@ export function PublicDisputeWorkspace() {
     )
   }
 
+  const handleRedactFile = (original: File, file: File) => {
+    setAttachments((prev) =>
+      prev.map((attachment) =>
+        attachment.file === original
+          ? { ...attachment, redaction: { file, protectedPhone } }
+          : attachment
+      )
+    )
+    setEditingFile(null)
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSubmitting) return
+    if (editingFile || !uploadFiles) {
+      toast.error(
+        "Vui lòng lưu bản đã che cho tất cả ảnh đính kèm trước khi gửi."
+      )
+      return
+    }
     if (!submitterName.trim()) {
       toast.error("Vui lòng nhập họ tên hoặc tên tổ chức.")
       return
     }
     if (!submitterContact.trim() || !submitterContact.includes("@")) {
-      toast.error("Vui lòng nhập địa chỉ email hợp lệ để nhận kết quả thẩm định.")
+      toast.error(
+        "Vui lòng nhập địa chỉ email hợp lệ để nhận kết quả thẩm định."
+      )
       return
     }
     if (!indicatorValue.trim()) {
@@ -255,12 +286,16 @@ export function PublicDisputeWorkspace() {
       toast.error("Lý do khiếu nại và giải trình cần tối thiểu 20 ký tự.")
       return
     }
-    if (files.length === 0) {
-      toast.error("Vui lòng đính kèm ít nhất 1 tài liệu chứng minh chính chủ (PDF, JPG, PNG).")
+    if (uploadFiles.length === 0) {
+      toast.error(
+        "Vui lòng đính kèm ít nhất 1 tài liệu chứng minh chính chủ (PDF, JPG, PNG)."
+      )
       return
     }
     if (!agreeTerms) {
-      toast.error("Vui lòng xác nhận cam kết chịu trách nhiệm pháp lý trước khi gửi.")
+      toast.error(
+        "Vui lòng xác nhận cam kết chịu trách nhiệm pháp lý trước khi gửi."
+      )
       return
     }
 
@@ -275,15 +310,16 @@ export function PublicDisputeWorkspace() {
           legalRelationship,
           reason: reason.trim(),
           agreeTerms: true,
-          evidenceDescriptions: attachments.map(({ description }) =>
-            description.trim()
+          evidenceDescriptions: attachments.map(
+            ({ description }) => description?.trim() ?? ""
           ),
         },
-        files
+        uploadFiles
       )
       setSubmittedResult(result)
       setTrackCode(result.disputeCode)
       setTrackToken(result.trackingToken)
+      setAttachments([])
       toast.success(
         `Đã gửi khiếu nại ${result.disputeCode}. Vui lòng lưu lại mã theo dõi!`
       )
@@ -343,6 +379,7 @@ export function PublicDisputeWorkspace() {
     setIndicatorValue("")
     setReason("")
     setAttachments([])
+    setEditingFile(null)
     setAgreeTerms(false)
   }
 
@@ -700,8 +737,12 @@ export function PublicDisputeWorkspace() {
               <DisputeEvidenceSection
                 indicatorType={indicatorType}
                 indicatorLabel={selectedIndicatorMeta.label}
-                files={files}
-                evidenceDescriptions={attachments.map(({ description }) => description)}
+                attachments={attachments}
+                protectedPhone={protectedPhone}
+                editingFile={editingFile}
+                onEditFile={setEditingFile}
+                onRedactFile={handleRedactFile}
+                busy={isSubmitting}
                 onEvidenceDescriptionChange={handleEvidenceDescriptionChange}
                 maxFiles={MAX_FILES}
                 onFileChange={handleFileChange}
@@ -728,7 +769,9 @@ export function PublicDisputeWorkspace() {
                 <div className="flex justify-end">
                   <button
                     type="submit"
-                    disabled={isSubmitting}
+                    disabled={
+                      isSubmitting || Boolean(editingFile) || !uploadFiles
+                    }
                     className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-6 py-3 text-sm font-semibold text-white transition-all hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
                   >
                     {isSubmitting ? (
