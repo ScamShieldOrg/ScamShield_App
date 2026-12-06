@@ -229,10 +229,10 @@ export function EvidenceThumbnail({
   src,
 }: {
   item: OwnReportEvidence
-  src?: string
+  src?: string | null
 }) {
   const [failed, setFailed] = useState(false)
-  const url = src ?? safeUrl(item.readUrl)
+  const url = src === undefined ? safeUrl(item.readUrl) : src
   const isImage = ["JPG", "JPEG", "PNG", "IMAGE/JPEG", "IMAGE/PNG"].includes(
     item.evidenceType.toUpperCase()
   )
@@ -264,7 +264,7 @@ export const MODERATION_ACTION_META: Record<
   { label: string; dot: string }
 > = {
   APPROVE: {
-    label: "Đã chấp nhận",
+    label: "Đã phê duyệt",
     dot: "bg-emerald-500 dark:bg-emerald-400",
   },
   REJECT: {

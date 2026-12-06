@@ -26,6 +26,7 @@ import {
   NotificationType,
 } from "@/features/notification/types/notification.types"
 import { useNotificationStore } from "@/features/notification/store/notification.store"
+import { formatReportPhoneInput } from "@/features/report/utils/report-phone"
 
 export default function UserNotificationsPage() {
   const router = useRouter()
@@ -348,7 +349,9 @@ export default function UserNotificationsPage() {
                       {target ? (
                         <>
                           Đối tượng bị báo cáo{" "}
-                          <strong className="text-foreground">{target}</strong>
+                          <strong className="text-foreground">
+                            {formatReportPhoneInput(target)}
+                          </strong>
                         </>
                       ) : (
                         notif.desc

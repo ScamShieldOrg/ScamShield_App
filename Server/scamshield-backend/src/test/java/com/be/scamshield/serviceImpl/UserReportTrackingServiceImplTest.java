@@ -106,6 +106,22 @@ class UserReportTrackingServiceImplTest {
     }
 
     @Test
+    void detailIncludesPublishedImageForApprovedReport() {
+        Report report = Report.builder().id(41L).status(ReportStatus.APPROVED)
+                .createdAt(fixedNow).updatedAt(fixedNow).build();
+        String key = "published-image.jpg";
+        when(reportRepository.findByIdAndReporterUserId(41L, 1L)).thenReturn(Optional.of(report));
+        when(reportEvidenceRepository.findByReportId(41L)).thenReturn(List.of(
+                ReportEvidence.builder().id(13L).publicImageObjectKey(key).build()));
+        when(evidenceStorage.createReportPublicationImageUrl(key)).thenReturn("https://example.com/published.jpg");
+
+        var detail = service.getReportDetail(1L, 41L);
+
+        assertThat(detail.getEvidences().getFirst().getPublishedReadUrl())
+                .isEqualTo("https://example.com/published.jpg");
+    }
+
+    @Test
     void withdrawalsDoNotLowerAccuracy() {
         when(reportRepository.countByReporterUserId(1L)).thenReturn(5L);
         when(reportRepository.countByReporterUserIdAndStatus(1L, ReportStatus.PENDING)).thenReturn(1L);

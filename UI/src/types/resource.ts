@@ -7,6 +7,12 @@ export interface BlackItem {
   severityLabel: string
   description: string
   warningCount: number
+  categoryName?: string | null
+  categoryDescription?: string | null
+  sourceReport?: {
+    description?: string | null
+    categoryName?: string | null
+  } | null
   hasPublicImage?: boolean
   confirmedAt: string
   updatedAt: string
@@ -81,4 +87,3 @@ export interface BlacklistApiResponse {
   message: string
   data: PaginatedBlacklistResponse
 }
-

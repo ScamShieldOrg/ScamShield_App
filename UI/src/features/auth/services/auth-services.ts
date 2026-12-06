@@ -212,7 +212,15 @@ export const authServices = {
         const { data } = await authorizeApi.get<{
             isSuccess?: boolean
             success?: boolean
-            data?: { id: number; fullName?: string; username: string; email?: string; role: UserRole }
+            data?: {
+                id: number
+                fullName?: string | null
+                username: string
+                email?: string
+                phoneNumber?: string | null
+                isPhoneVerified?: boolean | null
+                role: UserRole
+            }
         }>("/auth/me", { signal })
         if (!(data.isSuccess ?? data.success) || !data.data) {
             throw new Error("Không thể tải thông tin tài khoản")
@@ -591,6 +599,19 @@ export const authServices = {
                 }
             }
             throw new Error(error instanceof Error ? error.message : "Đăng nhập Google thất bại.")
+        }
+    },
+    checkGoogleRegistration: async function (idToken: string): Promise<void> {
+        const fallback = "Không thể kiểm tra tài khoản Google. Vui lòng thử lại."
+        try {
+            const response = await publicApi.post("/auth/register/google/check", {
+                idToken: idToken.trim(),
+            })
+            if (response.data?.isSuccess !== true) {
+                throw new Error(fallback)
+            }
+        } catch (error: unknown) {
+            throw new Error(extractErrorMessage(error, fallback))
         }
     },
     registerGoogle: async function (payload: RegisterGoogleRequest) {

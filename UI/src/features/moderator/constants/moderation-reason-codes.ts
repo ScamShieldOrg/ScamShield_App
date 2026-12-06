@@ -33,7 +33,7 @@ export const MODERATION_REASON_CODE_OPTIONS = [
   {
     code: "OTHER_APPROVE",
     group: "APPROVE",
-    label: "Căn cứ phê duyệt khác",
+    label: "Căn cứ chấp thuận khác",
   },
   // REJECT
   {

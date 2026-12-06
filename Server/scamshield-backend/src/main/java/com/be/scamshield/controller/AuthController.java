@@ -149,6 +149,14 @@ public class AuthController {
         return ResponseEntity.ok(new BaseResponse<>(true, "Registration successful", null));
     }
 
+    @PostMapping("/register/google/check")
+    @Operation(summary = "Kiểm tra email đã xác thực trước khi đăng ký qua Google")
+    public ResponseEntity<BaseResponse<Void>> checkGoogleRegistration(
+            @Valid @RequestBody LoginGoogleRequest request) {
+        authService.checkGoogleRegistration(request);
+        return ResponseEntity.ok(new BaseResponse<>(true, "Có thể đăng ký qua Google", null));
+    }
+
     @PostMapping("/register/google")
     @Operation(summary = "Đăng ký cá nhân qua Google",
             description = "Xác thực qua Google ID Token kết hợp xác thực số điện thoại (hỗ trợ verificationToken từ /verify-contacts hoặc phoneOtp trực tiếp). Đăng ký thành công trả về accessToken và lưu refreshToken vào cookie.")

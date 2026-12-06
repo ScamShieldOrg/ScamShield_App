@@ -133,6 +133,30 @@ public class AuthServiceImpl implements IAuthService {
     }
 
     @Override
+    public void checkGoogleRegistration(LoginGoogleRequest request) {
+        requireAvailableGoogleRegistrationEmail(googleTokenVerifier.verify(request.getIdToken()));
+    }
+
+    private String requireAvailableGoogleRegistrationEmail(GoogleIdToken.Payload payload) {
+        if (payload == null) {
+            throw new BadRequestException("Google ID Token không hợp lệ hoặc đã hết hạn");
+        }
+        String email = payload.getEmail();
+        if (!StringUtils.hasText(email)) {
+            throw new BadRequestException("Không thể lấy email từ Google ID Token");
+        }
+        if (!Boolean.TRUE.equals(payload.getEmailVerified())) {
+            throw new BadRequestException("Email từ tài khoản Google chưa được xác thực");
+        }
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+            throw new RegistrationConflictException(
+                    "Tài khoản '" + normalizedEmail + "' đã được đăng ký. Vui lòng đăng nhập.");
+        }
+        return normalizedEmail;
+    }
+
+    @Override
     @Transactional
     public AuthResponse registerGoogle(RegisterGoogleRequest request, HttpServletResponse response) {
         if (!request.isAgreeTerms()) {
@@ -147,24 +171,7 @@ public class AuthServiceImpl implements IAuthService {
         }
 
         GoogleIdToken.Payload payload = googleTokenVerifier.verify(request.getIdToken());
-        if (payload == null) {
-            throw new BadRequestException("Google ID Token không hợp lệ hoặc đã hết hạn");
-        }
-
-        // Trích xuất thông tin từ token Google
-        String email = payload.getEmail();
-        if (!StringUtils.hasText(email)) {
-            throw new BadRequestException("Không thể lấy email từ Google ID Token");
-        }
-        if (!Boolean.TRUE.equals(payload.getEmailVerified())) {
-            throw new BadRequestException("Email từ tài khoản Google chưa được xác thực");
-        }
-        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
-
-        // Kiểm tra email đã tồn tại trong hệ thống chưa
-        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
-            throw new RegistrationConflictException("Email đã được dùng cho một tài khoản. Vui lòng đăng nhập.");
-        }
+        String normalizedEmail = requireAvailableGoogleRegistrationEmail(payload);
 
         String name = (String) payload.get("name");
         if (!StringUtils.hasText(name)) {

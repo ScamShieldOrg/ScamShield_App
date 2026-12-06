@@ -1,11 +1,10 @@
 "use client"
 import { useEffect, useId, useRef, useState } from "react"
-import type { ReactNode } from "react"
 import Link from "next/link"
 import { ArrowSquareOut, CaretDown, CaretUp, Eye, FileText, PencilSimple } from "@phosphor-icons/react"
 import type { ModerationDecisionPayload, QueueEvidence } from "@/features/moderator/types/moderator.types"
 import { reportStatusClasses } from "@/features/report/utils/report-status"
-import { EvidenceViewerButton } from "@/components/features/report/evidence-viewer"
+import { EvidenceViewerButton, PublishedEvidenceBadge } from "@/components/features/report/evidence-viewer"
 import { safeEvidenceUrl } from "@/features/moderator/report-review"
 import {
   analysisStatusLabels,
@@ -174,6 +173,27 @@ function EvidenceComparison({ evidence }: { evidence: QueueEvidence }) {
 }
 const comparisonLinkClass =
   "inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 font-semibold transition-colors hover:border-primary/30 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+function PublishedEvidenceThumbnail({ evidence, reportId }: {
+  evidence: QueueEvidence
+  reportId: string | number | undefined
+}) {
+  const [url, setUrl] = useState<string>()
+  const evidenceId = evidence.rawId
+
+  useEffect(() => {
+    if (reportId == null || evidenceId == null) return
+    const controller = new AbortController()
+    void getPublishedEvidenceImage(reportId, evidenceId, controller.signal)
+      .then(value => {
+        if (!controller.signal.aborted) setUrl(safeEvidenceUrl(value))
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [evidenceId, reportId])
+
+  return <EvidenceThumbnail key={url} evidence={evidence} url={url} />
+}
+
 function EvidenceThumbnail({ evidence, url }: { evidence: QueueEvidence; url?: string }) {
   const [failed, setFailed] = useState(false)
   const image = [
@@ -207,75 +227,6 @@ function EvidenceThumbnail({ evidence, url }: { evidence: QueueEvidence; url?: s
   )
 }
 
-function PublishedEvidenceImage({
-  reportId,
-  evidenceId,
-  children,
-}: {
-  reportId: string | number
-  evidenceId: number
-  children: ReactNode
-}) {
-  const previewId = useId()
-  const [open, setOpen] = useState(false)
-  const [source, setSource] = useState<string>()
-  const [failed, setFailed] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    const controller = new AbortController()
-    void getPublishedEvidenceImage(reportId, evidenceId, controller.signal)
-      .then(url => {
-        if (!controller.signal.aborted) setSource(url)
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true)
-      })
-    return () => controller.abort()
-  }, [open, reportId, evidenceId])
-
-  function toggleImage() {
-    setSource(undefined)
-    setFailed(false)
-    setOpen(!open)
-  }
-
-  return (
-    <>
-      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
-        {children}
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={previewId}
-          onClick={toggleImage}
-          className="mb-1 ml-2 inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-800 transition-colors hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-expanded:bg-blue-100 sm:mr-2 sm:mb-0 sm:ml-0 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200 dark:hover:bg-blue-900/60 dark:aria-expanded:bg-blue-900/60"
-        >
-          <Eye size={16} aria-hidden="true" />
-          {open ? "Ẩn bản công khai" : "Xem bản công khai"}
-        </button>
-      </div>
-      <div id={previewId} hidden={!open} className="rounded-lg border border-border bg-card p-3 text-sm">
-        {open && failed && (
-          <p role="alert" className="text-destructive">Không thể mở ảnh công khai. Vui lòng đóng và mở lại.</p>
-        )}
-        {open && !failed && !source && (
-          <p role="status" className="text-muted-foreground">Đang tải ảnh công khai…</p>
-        )}
-        {open && !failed && source && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={source}
-            alt={`Bản đã công khai của minh chứng ${evidenceId}`}
-            className="mx-auto max-h-[70vh] max-w-full rounded-lg object-contain"
-            onError={() => setFailed(true)}
-          />
-        )}
-      </div>
-    </>
-  )
-}
-
 function formatEvidenceDate(value: string | null): string {
   if (!value) return "Chưa có thông tin"
   const date = new Date(value)
@@ -300,7 +251,6 @@ export function ReportEvidencePreview({
   const [preview, setPreview] = useState<{ evidenceId: number; source: string }>()
   const [imageError, setImageError] = useState<{ evidenceId: number; message: string }>()
   const [confirmedImages, setConfirmedImages] = useState<Record<number, { file: File; url: string; hasMasks: boolean }>>({})
-  const [visibleImageId, setVisibleImageId] = useState<number>()
   const confirmedUrls = useRef(new Map<number, string>())
 
   useEffect(() => {
@@ -343,7 +293,6 @@ export function ReportEvidencePreview({
     if (previousUrl) URL.revokeObjectURL(previousUrl)
     const nextImages = { ...confirmedImages, [id]: { file, url, hasMasks } }
     setConfirmedImages(nextImages)
-    setVisibleImageId(undefined)
     setEvidenceId(undefined)
     setPreview(undefined)
     onPublicationDraftChange?.(true, Object.entries(nextImages).map(([id, { file }]) => ({
@@ -405,68 +354,63 @@ export function ReportEvidencePreview({
             const url = safeEvidenceUrl(evidence.url)
             const confirmedImage = evidence.rawId == null ? undefined : confirmedImages[evidence.rawId]
             const editedUrl = confirmedImage?.hasMasks ? confirmedImage.url : undefined
-            const effectiveUrl = editedUrl ?? url
-            const content = (
+            const rawId = evidence.rawId
+            const canViewOriginal = reportId != null && rawId != null
+            const canCheckImage = onPublicationDraftChange && evidence.type === "image" && evidence.rawId != null
+            const getOriginalUrl = async () => {
+              if (reportId == null || evidence.rawId == null) return
+              const report = await getModeratorReportById(reportId)
+              const fresh = report.evidences?.find(item => item.rawId === evidence.rawId)
+              return safeEvidenceUrl(fresh?.url)
+            }
+            const fileContent = (
               <>
-                <EvidenceThumbnail key={effectiveUrl} evidence={evidence} url={effectiveUrl} />
-                <span className="min-w-0 space-y-1.5">
-                  <span className="inline-flex rounded-md border border-border bg-muted/40 px-2 py-0.5 font-sans text-xs font-medium text-foreground tabular-nums">
-                    Minh chứng {evidence.rawId ?? evidence.id}
+                {evidence.hasPublishedImage ? (
+                  <PublishedEvidenceThumbnail key={`${reportId}:${rawId}`} evidence={evidence} reportId={reportId ?? undefined} />
+                ) : (
+                  <EvidenceThumbnail key={url} evidence={evidence} url={url} />
+                )}
+                <span className="min-w-0 flex-1 space-y-1">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      Minh chứng {evidence.rawId ?? evidence.id}
+                    </span>
+                    {editedUrl && (
+                      <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                        Đã chỉnh sửa
+                      </span>
+                    )}
                   </span>
-                  <span className="block text-sm font-semibold">{evidence.name}</span>
+                  <span className="block text-sm font-semibold break-all">{evidence.name}</span>
+                  {!canViewOriginal && <span className="block text-xs text-muted-foreground">Tệp không khả dụng</span>}
                 </span>
               </>
             )
-            const cardClass =
-              "flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left text-xs break-all text-foreground"
-            const canCheckImage = onPublicationDraftChange && evidence.type === "image" && evidence.rawId != null
-            const showConfirmedImage = visibleImageId === evidence.rawId
-            const fileDetails = editedUrl || (reportId != null && evidence.rawId != null) ? (
+            const fileDetails = canViewOriginal ? (
               <EvidenceViewerButton
                 name={evidence.name}
-                getUrl={async () => {
-                  if (editedUrl) return editedUrl
-                  if (reportId == null || evidence.rawId == null) return
-                  const report = await getModeratorReportById(reportId)
-                  const fresh = report.evidences?.find(item => item.rawId === evidence.rawId)
-                  return safeEvidenceUrl(fresh?.url)
-                }}
-                aria-label={`Mở ${editedUrl ? "bản đã chỉnh" : "tệp gốc"}: ${evidence.name}`}
-                className={`${cardClass} cursor-pointer transition-all hover:border-primary/40 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none`}
+                getUrl={getOriginalUrl}
+                editedUrl={editedUrl}
+                getPublishedUrl={evidence.hasPublishedImage && reportId != null && rawId != null
+                  ? signal => getPublishedEvidenceImage(reportId, rawId, signal)
+                  : undefined}
+                aria-label={editedUrl || evidence.hasPublishedImage ? `So sánh minh chứng: ${evidence.name}` : `Xem minh chứng: ${evidence.name}`}
+                className="flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
               >
-                {content}
+                {fileContent}
+                {evidence.hasPublishedImage && <PublishedEvidenceBadge />}
+                <Eye size={18} aria-hidden="true" className="shrink-0 text-muted-foreground" />
               </EvidenceViewerButton>
             ) : (
-              <div className={cardClass}>
-                {content}
-                <span className="text-muted-foreground">
-                  Tệp không khả dụng
-                </span>
-              </div>
+              <div className="flex min-w-0 items-center gap-3 p-2">{fileContent}</div>
             )
             return (
               <div
                 key={evidence.id}
-                className="min-w-0 space-y-3 rounded-xl border border-border/70 p-3"
+                className="@container min-w-0 space-y-3 rounded-xl border border-border/70 p-3"
               >
-                <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-2">
-                  {evidence.hasPublishedImage && reportId != null && evidence.rawId != null ? (
-                    <PublishedEvidenceImage key={reportId} reportId={reportId} evidenceId={evidence.rawId}>
-                      {fileDetails}
-                    </PublishedEvidenceImage>
-                  ) : fileDetails}
-                  {canCheckImage && evidenceId !== evidence.rawId && !editedUrl && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      aria-label={`Kiểm tra minh chứng ${evidence.rawId}`}
-                      className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-blue-300 bg-blue-100 px-3 py-2 text-sm font-semibold text-blue-900 transition-colors hover:bg-blue-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-700 dark:bg-blue-900/45 dark:text-blue-200 dark:hover:bg-blue-900/65"
-                      onClick={() => chooseImage(evidence.rawId)}
-                    >
-                      <PencilSimple size={18} aria-hidden="true" />
-                      Kiểm tra minh chứng
-                    </button>
-                  )}
+                <div className="rounded-lg bg-muted/25 p-3">
+                  {fileDetails}
                 </div>
                 {canCheckImage && evidenceId === evidence.rawId && (
                   <fieldset disabled={busy} className="min-w-0 space-y-3">
@@ -493,39 +437,18 @@ export function ReportEvidencePreview({
                     )}
                   </fieldset>
                 )}
-                {canCheckImage && evidence.rawId != null && evidenceId !== evidence.rawId && editedUrl && (
-                  <fieldset disabled={busy || evidenceId != null}>
-                    <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3 text-sm">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <p role="status" className="font-semibold">
-                          Đã xác nhận bản chỉnh
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            aria-expanded={showConfirmedImage}
-                            className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-                            onClick={() => setVisibleImageId(showConfirmedImage ? undefined : evidence.rawId)}
-                          >
-                            <Eye size={16} aria-hidden="true" />
-                            {showConfirmedImage ? "Ẩn bản đã chỉnh" : "Xem bản đã chỉnh"}
-                          </button>
-                          <button
-                            type="button"
-                            className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring"
-                            onClick={() => chooseImage(evidence.rawId)}
-                          >
-                            <PencilSimple size={16} aria-hidden="true" />
-                            Rà soát tiếp
-                          </button>
-                        </div>
-                      </div>
-                      {showConfirmedImage && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={editedUrl} alt="Minh chứng đã chỉnh" className="mx-auto max-h-96 max-w-full rounded-lg object-contain" />
-                      )}
-                    </div>
-                  </fieldset>
+                {canCheckImage && evidenceId !== evidence.rawId && (
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/70 pt-3">
+                    <button
+                      type="button"
+                      disabled={busy || evidenceId != null}
+                      className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 @min-[26rem]:w-auto"
+                      onClick={() => chooseImage(evidence.rawId)}
+                    >
+                      <PencilSimple size={16} aria-hidden="true" />
+                      {editedUrl ? "Rà soát tiếp minh chứng" : "Rà soát lại minh chứng"}
+                    </button>
+                  </div>
                 )}
                 <EvidenceComparison evidence={evidence} />
               </div>
