@@ -111,7 +111,7 @@ export const CHECK_TAB_META: Record<CheckType, TabMeta> = {
     submitLabel: "Tra cứu số này",
     loadingLabel: "Đang tra cứu…",
     scopeNote:
-      "Đối chiếu trực tiếp trong danh sách cảnh báo và danh bạ tổng đài xác minh.",
+      "Đối chiếu trực tiếp trong danh sách cảnh báo và tài nguyên đã xác minh.",
     inputMode: "tel",
     isMultiline: false,
     formatExample:

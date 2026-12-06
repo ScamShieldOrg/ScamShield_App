@@ -237,7 +237,6 @@ export function UserHistoryDetail({
               inputType={normalizedInputType || "TEXT"}
               matchedIndicator={scanResponse.matched_indicator ?? null}
               decidedByStage={scanResponse.decided_by_stage}
-              mode="user"
               actionableSteps={scanResponse.actionable_steps}
               scanId={scanResponse.scan_id}
             />

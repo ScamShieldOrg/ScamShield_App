@@ -18,6 +18,7 @@ import {
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import type { CheckType } from "@/features/check/types/check.types"
+import { formatReportPhoneInput } from "@/features/report/utils/report-phone"
 import {
   CHECK_TAB_META,
   countMessageEntities,
@@ -187,7 +188,7 @@ export function ScamCheckInput({
     !quotaExhausted &&
     !(showInlineValidation && inlineFormatError)
 
-  const applyInputChange = (nextValue: string) => {
+  const applyInputChange = (nextValue: string, caret?: number) => {
     setClipboardError(null)
     if (nextValue.length > 0 && undoSnapshot) {
       setUndoSnapshot(null)
@@ -198,12 +199,28 @@ export function ScamCheckInput({
       targetTab = nextValue.trim() ? inferCheckTypeFromContent(nextValue) : "TEXT"
     }
 
+    const draft = targetTab === "PHONE" ? formatReportPhoneInput(nextValue) : nextValue
+    if (draft !== nextValue && caret != null) {
+      const digitsAfterCaret = nextValue.slice(caret).replace(/\D/g, "").length
+      let nextCaret = draft.length
+      for (let remaining = digitsAfterCaret; remaining > 0 && nextCaret > 0;) {
+        nextCaret--
+        if (/\d/.test(draft[nextCaret])) remaining--
+      }
+      window.requestAnimationFrame(() => {
+        const field = textareaRef.current
+        if (field && document.activeElement === field && field.value === draft) {
+          field.setSelectionRange(nextCaret, nextCaret)
+        }
+      })
+    }
+
     if (targetTab !== activeTab) {
-      onDraftChange(targetTab, nextValue)
+      onDraftChange(targetTab, draft)
       onDraftChange(activeTab, "")
       onTabChange(targetTab)
     } else {
-      onDraftChange(activeTab, nextValue)
+      onDraftChange(activeTab, draft)
     }
 
     if (showInlineValidation && !getInlineFormatError(nextValue, targetTab)) {
@@ -391,10 +408,10 @@ export function ScamCheckInput({
                 ref={textareaRef}
                 id={fieldId}
                 rows={compact ? 1 : 2}
-                value={content}
+                value={activeTab === "PHONE" ? formatReportPhoneInput(content) : content}
                 inputMode={tabMeta.inputMode}
                 spellCheck={!isMonoMode && activeTab !== "URL"}
-                onChange={(e) => applyInputChange(e.target.value)}
+                onChange={(e) => applyInputChange(e.target.value, e.target.selectionStart)}
                 onBlur={() => {
                   if (trimmedContent && inlineFormatError) {
                     setShowInlineValidation(true)
