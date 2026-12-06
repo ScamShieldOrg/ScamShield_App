@@ -83,6 +83,7 @@ public class ReportDetailTrackingResponse {
         private String ocrText;
         private boolean canRestoreOriginal;
         private String originalReadUrl;
+        private String publishedReadUrl;
 
         private LocalDateTime createdAt;
     }

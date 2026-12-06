@@ -103,6 +103,7 @@ export interface OwnReportEvidence {
   ocrText?: string | null
   canRestoreOriginal?: boolean
   originalReadUrl?: string
+  publishedReadUrl?: string | null
 }
 
 export interface OwnReportDetail {

@@ -47,7 +47,6 @@ function ReviewContext({
   const { indicatorContext: indicator, reporterContext: reporter } = item
 
   const indicatorFields = indicator && [
-    ["Khiếu nại về đối tượng", indicator.disputes],
     ["Ghi nhận lần đầu", contextDate(indicator.firstSeenAt)],
     ["Ghi nhận gần nhất", contextDate(indicator.lastSeenAt)],
   ]
@@ -410,7 +409,7 @@ export function ReportQueueDetailView({
           </h2>
           {pending && (
             <p className="mt-1 text-sm">
-              Báo cáo này không thể được phê duyệt.
+              Báo cáo này không thể được chấp thuận.
             </p>
           )}
           <ul className="mt-2 space-y-1 text-xs">
@@ -460,7 +459,7 @@ export function ReportQueueDetailView({
             <p className="max-w-[65ch] text-xs leading-relaxed text-amber-900/90 dark:text-amber-200/90">
               Để phòng ngừa rủi ro &quot;bão báo cáo&quot; (spam/phá hoại có chủ
               đích), hệ thống yêu cầu thẩm định kỹ các tài liệu vi phạm. Quyết
-              định phê duyệt kích hoạt lại Blacklist yêu cầu tài khoản Quản trị
+              định chấp thuận kích hoạt lại Blacklist yêu cầu tài khoản Quản trị
               viên (ADMIN) kèm căn cứ vi phạm mới.
             </p>
           </div>

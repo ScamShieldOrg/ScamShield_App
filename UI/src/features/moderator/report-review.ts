@@ -6,7 +6,7 @@ import type {
 export const reportStatusLabel: Record<QueueItemStatus, string> = {
   Pending: "Chờ duyệt",
   "In Review": "Đang duyệt",
-  Approved: "Đã phê duyệt",
+  Approved: "Đã chấp thuận",
   Rejected: "Đã từ chối",
   Merged: "Đã gộp trùng",
   Withdrawn: "Đã thu hồi",

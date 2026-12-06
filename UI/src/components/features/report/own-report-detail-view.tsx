@@ -27,7 +27,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { MotionConfig } from "motion/react"
 import { toast } from "react-toastify"
-import { EvidenceViewerButton } from "@/components/features/report/evidence-viewer"
+import { EvidenceViewerButton, PublishedEvidenceBadge } from "@/components/features/report/evidence-viewer"
 import {
   ArrowLeft,
   ArrowSquareOut,
@@ -752,27 +752,31 @@ export function OwnReportDetailView({
                   ) : (
                     <ul className="grid gap-2.5 @min-[590px]:grid-cols-2">
                       {report.evidences.map((item, index) => {
-                        const url = safeUrl(item.readUrl)
+                        const url = safeUrl(item.publishedReadUrl ?? item.readUrl)
                         const name = item.fileName || `Minh chứng ${index + 1}`
                         return (
                           <li key={item.id ?? index} className="min-w-0">
                               {item.id != null ? (
                                 <EvidenceViewerButton
                                   name={name}
-                                  getUrl={async () =>
-                                    safeUrl((await getFreshEvidence(item))?.readUrl)
-                                  }
-                                aria-label={`Xem minh chứng ${name}`}
+                                  getUrl={async () => safeUrl((await getFreshEvidence(item))?.readUrl)}
+                                  getPublishedUrl={item.publishedReadUrl
+                                    ? async () => safeUrl((await getFreshEvidence(item))?.publishedReadUrl)
+                                    : undefined}
+                                  aria-label={item.publishedReadUrl ? `So sánh minh chứng ${name}` : `Xem minh chứng ${name}`}
                                   className="group flex min-h-full w-full cursor-pointer items-center gap-3 rounded-xl border border-border bg-muted/20 p-2.5 text-left text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
                               >
-                                <EvidenceThumbnail key={url} item={item} />
+                                <EvidenceThumbnail key={url} item={item} src={url ?? null} />
                                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                                   {name}
                                   <span className="mt-1 block text-xs font-normal text-muted-foreground">
                                     {item.evidenceType} · Mở tệp
                                   </span>
                                 </span>
-                                <ArrowSquareOut size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+                                <span className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+                                  {item.publishedReadUrl && <PublishedEvidenceBadge />}
+                                  <ArrowSquareOut size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+                                </span>
                                 </EvidenceViewerButton>
                               ) : (
                                 <div className="rounded-xl border border-border bg-muted/20 p-3 text-sm">
@@ -805,7 +809,7 @@ export function OwnReportDetailView({
                         <p className="text-sm font-semibold">
                           {(
                             {
-                              APPROVE: "Đã chấp nhận",
+                              APPROVE: "Đã chấp thuận",
                               REJECT: "Từ chối",
                               IN_REVIEW: "Bắt đầu kiểm duyệt",
                             } as Record<string, string>
