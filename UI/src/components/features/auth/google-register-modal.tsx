@@ -443,7 +443,10 @@ function GoogleRegisterSession({
                 <span className="font-semibold text-foreground">
                   Chính sách bảo mật
                 </span>{" "}
-                của ScamShield.
+                của ScamShield.{" "}
+                <span aria-hidden="true" className="text-destructive">
+                  *
+                </span>
               </span>
             </label>
 
@@ -456,7 +459,7 @@ function GoogleRegisterSession({
                 className="mt-0.5 size-4 shrink-0 rounded accent-primary"
               />
               <span>
-                Nhận cảnh báo sớm về các chiêu trò lừa đảo mới qua Email/SMS.
+                Nhận cảnh báo sớm về các chiêu trò lừa đảo mới qua Email và SMS.
               </span>
             </label>
           </div>

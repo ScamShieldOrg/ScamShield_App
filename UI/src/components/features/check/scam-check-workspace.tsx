@@ -116,7 +116,6 @@ export function ScamCheckActiveStage({
                   inputType={result.input_type}
                   matchedIndicator={result.matched_indicator}
                   decidedByStage={result.decided_by_stage}
-                  mode={mode}
                   checkedContent={lastSubmittedContent}
                   actionableSteps={
                     result.actionable_steps || result.recommendations || []
@@ -189,6 +188,7 @@ export function ScamCheckComposerBlock({
       <ScamQuotaStrip mode={mode} quota={quota} error={quotaError} />
 
       <ScamCheckInput
+        mode={mode}
         activeTab={activeTab}
         onTabChange={onTabChange}
         drafts={drafts}

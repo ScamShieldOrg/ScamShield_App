@@ -180,7 +180,7 @@ export function ReportDecisionForm({
           {decision === "APPROVE" ? (
             <>
               <CheckCircle size={14} weight="fill" aria-hidden="true" />
-              Đang chọn: Phê duyệt
+              Đang chọn: Chấp thuận
             </>
           ) : decision === "REJECT" ? (
             <>
@@ -405,10 +405,10 @@ export function ReportDecisionForm({
                   )}
                 />
                 <span className="min-w-0">
-                  <span className="block text-sm font-bold">Phê duyệt</span>
+                  <span className="block text-sm font-bold">Chấp thuận</span>
                   <span className="block text-xs font-normal text-muted-foreground">
                     {approvalBlocked
-                      ? "Đang bị chặn phê duyệt"
+                      ? "Đang bị chặn chấp thuận"
                       : "Xác nhận báo cáo hợp lệ"}
                   </span>
                 </span>
@@ -523,7 +523,7 @@ export function ReportDecisionForm({
               >
                 <option value="">
                   {decision
-                    ? "— Chọn mã lý do chuẩn hóa bắt buộc —"
+                    ? "Chọn lý do kiểm duyệt"
                     : "Vui lòng chọn quyết định trước"}
                 </option>
                 {reasonCodeOptions.map((item) => (
@@ -546,7 +546,7 @@ export function ReportDecisionForm({
                       ? "Lý do từ chối bắt buộc"
                       : decision === "MERGE"
                         ? "Lý do gộp báo cáo bắt buộc"
-                        : "Lý do phê duyệt / kiểm duyệt bắt buộc"}
+                        : "Lý do chấp thuận / kiểm duyệt bắt buộc"}
                   </span>
                   <span className="text-rose-600 dark:text-rose-400">*</span>
                 </label>
@@ -598,7 +598,7 @@ export function ReportDecisionForm({
                     ? "Nhập lý do từ chối báo cáo (tối thiểu 20 ký tự)..."
                     : decision === "MERGE"
                       ? "Nêu rõ căn cứ gộp trùng lặp với báo cáo/chỉ số gốc (tối thiểu 20 ký tự)..."
-                      : "Nêu rõ căn cứ xác minh bằng chứng và lý do phê duyệt (tối thiểu 20 ký tự)..."
+                      : "Nêu rõ căn cứ xác minh bằng chứng và lý do chấp thuận (tối thiểu 20 ký tự)..."
                 }
                 className="w-full scroll-mt-24 rounded-lg border border-black/10 bg-background p-3 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
               />

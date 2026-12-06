@@ -46,7 +46,7 @@ export const USER_NAV_ITEMS: UserNavItem[] = [
     badgeVariant: "danger",
   },
   {
-    title: "Huy Hiệu & Đổi Thưởng",
+      title: "Hạng Uy Tín & Hạn Mức",
     href: "/user/reputation",
     iconName: "Trophy",
   },

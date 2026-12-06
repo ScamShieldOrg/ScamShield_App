@@ -18,7 +18,7 @@ const groups = [
   {
     key: "reports",
     title: "Báo cáo",
-    accepted: "Phê duyệt",
+    accepted: "Chấp thuận",
     total: "Đã xử lý",
     icon: FileText,
     href: "/moderator/reports",

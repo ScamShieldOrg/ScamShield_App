@@ -14,11 +14,13 @@ import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -30,6 +32,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class UserReportTrackingServiceImpl implements IUserReportTrackingService {
 
@@ -265,6 +268,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                         .canRestoreOriginal(ev.getOriginalImage() != null)
                         .originalReadUrl(ev.getOriginalImage() == null ? null
                                 : evidenceStorage.createReportEvidenceReadUrl(ev.getOriginalImage().fileUrl()))
+                        .publishedReadUrl(publishedEvidenceReadUrl(report.getStatus(), ev))
                         .fileName(ev.getFileName())
                         .fileHash(ev.getFileHash())
                         .ocrText(ev.getOcrText())
@@ -321,6 +325,20 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
     }
 
     // --- Private helper methods ---
+
+    private String publishedEvidenceReadUrl(ReportStatus status, ReportEvidence evidence) {
+        String key = evidence.getPublicImageObjectKey();
+        if (status != ReportStatus.APPROVED || key == null || key.isBlank()) {
+            return null;
+        }
+        try {
+            return evidenceStorage.createReportPublicationImageUrl(key);
+        } catch (IllegalArgumentException | ResponseStatusException ex) {
+            log.warn("Could not sign published image for evidence {}: {}",
+                    evidence.getId(), ex.getClass().getSimpleName());
+            return null;
+        }
+    }
 
     private Specification<Report> createFilterSpecification(
             Long userId,

@@ -26,6 +26,13 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(ScamCheckQuotaExceededException.class)
+    public ResponseEntity<BaseResponse<Map<String, Object>>> handleScamCheckQuota(ScamCheckQuotaExceededException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(new BaseResponse<>(false, ex.getReason(),
+                        Map.of("code", "QUOTA_EXCEEDED", "quota", ex.getQuota())));
+    }
+
     @ExceptionHandler(PartnerDomainConflictException.class)
     public ResponseEntity<BaseResponse<Map<String, String>>> handleDomainConflict(PartnerDomainConflictException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new BaseResponse<>(false, ex.getMessage(),
@@ -119,6 +126,25 @@ public class GlobalExceptionHandler {
     public ResponseEntity<BaseResponse<Object>> handleUnauthorizedException(UnauthorizedException ex) {
         BaseResponse<Object> response = new BaseResponse<>(false, ex.getMessage(), null);
         return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
+    }
+
+    @ExceptionHandler(org.springframework.security.authentication.DisabledException.class)
+    public ResponseEntity<BaseResponse<Object>> handleDisabledException(
+            org.springframework.security.authentication.DisabledException ex) {
+        String message = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : "Tài khoản của bạn đang bị tạm khóa hoặc bị cấm.";
+        BaseResponse<Object> response = new BaseResponse<>(false, message, null);
+        return new ResponseEntity<>(response, HttpStatus.FORBIDDEN);
+    }
+
+    @ExceptionHandler(org.springframework.security.authentication.InternalAuthenticationServiceException.class)
+    public ResponseEntity<BaseResponse<Object>> handleInternalAuthException(
+            org.springframework.security.authentication.InternalAuthenticationServiceException ex) {
+        if (ex.getCause() instanceof org.springframework.security.authentication.DisabledException disabledEx) {
+            return handleDisabledException(disabledEx);
+        }
+        return handleBadCredentialsException(ex);
     }
 
     @ExceptionHandler({org.springframework.security.core.AuthenticationException.class, org.springframework.security.authentication.BadCredentialsException.class})
