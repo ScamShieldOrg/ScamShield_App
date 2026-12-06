@@ -14,7 +14,7 @@ const tabs: [QueueFilterTab, string][] = [
   ["ALL", "Tất cả"],
   ["PENDING", "Chờ duyệt"],
   ["IN_REVIEW", "Đang duyệt"],
-  ["APPROVED", "Đã chấp thuận"],
+  ["APPROVED", "Đã phê duyệt"],
   ["REJECTED", "Đã từ chối"],
   ["MERGED", "Đã gộp"],
 ]

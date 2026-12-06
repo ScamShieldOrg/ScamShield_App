@@ -264,7 +264,7 @@ export const MODERATION_ACTION_META: Record<
   { label: string; dot: string }
 > = {
   APPROVE: {
-    label: "Đã chấp thuận",
+    label: "Đã phê duyệt",
     dot: "bg-emerald-500 dark:bg-emerald-400",
   },
   REJECT: {

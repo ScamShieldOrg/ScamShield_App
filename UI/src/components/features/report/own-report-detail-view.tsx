@@ -809,7 +809,7 @@ export function OwnReportDetailView({
                         <p className="text-sm font-semibold">
                           {(
                             {
-                              APPROVE: "Đã chấp thuận",
+                              APPROVE: "Đã phê duyệt",
                               REJECT: "Từ chối",
                               IN_REVIEW: "Bắt đầu kiểm duyệt",
                             } as Record<string, string>

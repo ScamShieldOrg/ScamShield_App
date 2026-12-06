@@ -29,6 +29,16 @@ export const resourceService = {
     )
     return response.data.data
   },
+  getBlacklistImages: async (
+    id: number,
+    signal?: AbortSignal
+  ): Promise<string[]> => {
+    const response = await publicApi.get<{ data: string[] }>(
+      `/resources/blacklist/${id}/images`,
+      { signal }
+    )
+    return response.data.data
+  },
   getWhiteList: async (
     params?: WhitelistResourceFilterRequest,
     signal?: AbortSignal

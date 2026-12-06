@@ -19,7 +19,7 @@ function RelatedReportStatus({ status }: { status: string }) {
   const labels: Record<string, string> = {
     PENDING: "Chờ duyệt",
     IN_REVIEW: "Đang duyệt",
-    APPROVED: "Đã chấp thuận",
+    APPROVED: "Đã phê duyệt",
     REJECTED: "Đã từ chối",
     WITHDRAWN: "Đã thu hồi",
   }
