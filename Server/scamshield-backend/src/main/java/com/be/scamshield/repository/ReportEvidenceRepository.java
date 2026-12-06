@@ -82,4 +82,10 @@ public interface ReportEvidenceRepository extends JpaRepository<ReportEvidence, 
     List<ReportEvidence> findByReportIdIn(Collection<Long> reportIds);
 
     List<ReportEvidence> findByReportIdInOrderByCreatedAtAscIdAsc(Collection<Long> reportIds);
+
+    boolean existsByReport_ReporterUser_IdAndReport_Indicator_IdInAndReport_StatusAndFileHashIn(
+            Long reporterId,
+            Collection<Long> indicatorIds,
+            com.be.scamshield.constant.ReportStatus status,
+            Collection<String> fileHashes);
 }

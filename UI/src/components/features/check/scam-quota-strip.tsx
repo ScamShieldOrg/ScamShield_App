@@ -6,13 +6,16 @@ import { ArrowClockwise, WarningCircle } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 
 export interface QuotaSnapshot {
+  rankName?: string | null
   remaining: number
   limit: number
   resetsAt?: string | null
 }
 
 function formatResetTime(value: string, includeDate: boolean): string {
-  const date = new Date(`${value}+07:00`)
+  const date = new Date(
+    /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}+07:00`
+  )
   if (Number.isNaN(date.getTime())) return "00:00 (GMT+7)"
   return new Intl.DateTimeFormat("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
@@ -23,6 +26,7 @@ function formatResetTime(value: string, includeDate: boolean): string {
 }
 
 interface ScamQuotaBadgeProps {
+  mode?: "guest" | "user"
   quota: QuotaSnapshot | null
   isLoading?: boolean
   isBusy?: boolean
@@ -35,12 +39,14 @@ interface ScamQuotaBadgeProps {
  * footer so it never competes with the main input surface.
  */
 export function ScamQuotaBadge({
+  mode = "guest",
   quota,
   isLoading = false,
   isBusy = false,
   error = null,
   onRefresh,
 }: ScamQuotaBadgeProps) {
+  const rankName = mode === "user" ? quota?.rankName : null
   const exhausted = quota != null && quota.remaining <= 0 && !error
   const lowQuota = quota != null && quota.remaining === 1 && !error
 
@@ -55,7 +61,7 @@ export function ScamQuotaBadge({
           : "bg-muted-foreground/50"
 
   const titleText = quota
-    ? `Còn ${quota.remaining}/${quota.limit} lượt hôm nay${
+    ? `${rankName ? `${rankName} · ` : ""}Còn ${quota.remaining}/${quota.limit} lượt hôm nay${
         quota.resetsAt
           ? ` · Đặt lại ${formatResetTime(quota.resetsAt, false)}`
           : ""
@@ -80,6 +86,9 @@ export function ScamQuotaBadge({
       <span className="whitespace-nowrap tabular-nums">
         {quota ? (
           <>
+            {rankName && (
+              <span className="hidden md:inline">{rankName} · </span>
+            )}
             <strong
               className={cn(
                 "font-semibold",

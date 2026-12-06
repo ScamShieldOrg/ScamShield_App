@@ -33,8 +33,11 @@ public class CustomUserDetailsService implements UserDetailsService {
         return activePrincipal(user);
     }
     private UserPrincipal activePrincipal(User user) {
-        if ("SUSPENDED".equalsIgnoreCase(user.getStatus()) || "BANNED".equalsIgnoreCase(user.getStatus())) {
-            throw new DisabledException("Tài khoản đã bị tạm khóa hoặc bị cấm");
+        if ("BANNED".equalsIgnoreCase(user.getStatus())) {
+            throw new DisabledException("Tài khoản của bạn đã bị cấm vĩnh viễn do vi phạm quy định. Vui lòng liên hệ quản trị viên.");
+        }
+        if ("SUSPENDED".equalsIgnoreCase(user.getStatus())) {
+            throw new DisabledException("Tài khoản của bạn đang bị tạm khóa do vi phạm quy định. Vui lòng liên hệ quản trị viên.");
         }
         return UserPrincipal.create(user);
     }

@@ -1,103 +1,110 @@
-import { Info, LockSimple, GitBranch } from "@phosphor-icons/react/dist/ssr"
-import { ClassifierSettings } from "./classifier-settings"
-import { CouncilRagSettings } from "./council-rag-settings"
-import { OfflineEvaluation } from "./offline-evaluation"
-import { ThresholdSection } from "./threshold-section"
+"use client"
 
-const SECTIONS = [
-  ["tier1", "ViSoBERT"],
-  ["routing", "Chuyển tầng"],
-  ["council", "Hội đồng AI"],
-  ["rag", "Bằng chứng RAG"],
-  ["evaluation", "Đánh giá"],
-  ["decision-flow", "Luồng quyết định"],
-] as const
+import { Flask, Info } from "@phosphor-icons/react"
+import {
+  ActiveConfiguration,
+  ConfigurationEditor,
+} from "./configuration-editor"
+import { ValidationPanel } from "./validation-panel"
+import { ApprovalPanel } from "./approval-panel"
+import { GovernanceHistory } from "./governance-history"
+import { useThresholdGovernance } from "./use-threshold-governance"
+import { Status } from "./governance-primitives"
+import { CouncilRagSettings } from "./council-rag-settings"
 
 export function AdminThresholdsDashboard() {
+  const state = useThresholdGovernance()
+  const step = !state.draft
+    ? 0
+    : state.draft.approval
+      ? 3
+      : state.matched && state.evaluation?.passed
+        ? 2
+        : 1
   return (
     <div className="mx-auto max-w-[1800px] space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="mb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+          <p className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
             Quản trị mô hình
           </p>
           <h1 className="font-heading text-xl font-bold tracking-tight sm:text-2xl">
             Mô hình AI & ngưỡng quyết định
           </h1>
-          <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
-            Xem cách hệ thống phân loại rủi ro, chuyển tầng phân tích và truy
-            xuất bằng chứng.
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+            Đánh giá thay đổi, phê duyệt cấu hình và truy vết từng phiên bản.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-          <LockSimple size={15} aria-hidden="true" /> Chỉ xem
-        </span>
+        <Status>
+          <Flask size={15} aria-hidden="true" />
+          Chế độ mô phỏng
+        </Status>
       </header>
-      <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-4 text-xs leading-5 text-muted-foreground">
-        <Info size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
-        <p>
-          <strong className="text-foreground">Bản tham chiếu từ kho mã.</strong>{" "}
-          Các giá trị dưới đây được chép từ cấu hình và báo cáo của AI Pipeline.
-          Chưa kết nối dịch vụ để xác nhận cấu hình hoặc trạng thái đang chạy.
-        </p>
-      </div>
-      <nav aria-label="Các phần cấu hình AI" className="flex flex-wrap gap-2">
-        {SECTIONS.map(([id, label]) => (
+      <nav
+        aria-label="Các phần quản trị cấu hình"
+        className="flex flex-wrap gap-2"
+      >
+        {[
+          ["active-config", "Cấu hình"],
+          ["validation", "Validation"],
+          ["approval", "Phê duyệt"],
+          ["versions", "Phiên bản"],
+          ["config-audit", "Audit log"],
+        ].map(([id, label]) => (
           <a
-            key={id}
             href={`#${id}`}
-            className="inline-flex min-h-9 items-center rounded-md border border-border bg-card px-3 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            key={id}
+            className="rounded-md border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
           >
             {label}
           </a>
         ))}
       </nav>
-      <ClassifierSettings />
-      <CouncilRagSettings />
-      <OfflineEvaluation />
-      <ThresholdSection
-        id="decision-flow"
-        title="Phạm vi áp dụng & luồng quyết định"
-        description="Ngưỡng AI áp dụng sau bước đối chiếu dữ liệu đã xác minh của ứng dụng."
-        source="Core: ScamCheckDecisionService.java · AI: pipeline/two_tier_router.py"
+      <ActiveConfiguration state={state} />
+      <ol
+        aria-label="Tiến trình thay đổi cấu hình"
+        className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-card p-3 sm:grid-cols-4"
       >
-        <ol className="grid gap-4 lg:grid-cols-3">
-          {[
-            [
-              "01",
-              "Đối chiếu danh sách đã xác minh",
-              "Blacklist khớp trả SCAM_RISK. Whitelist được xác minh có thể trả LOW_RISK cho chỉ số độc lập; không dùng một chỉ số tin cậy để kết luận cả tin nhắn an toàn.",
-            ],
-            [
-              "02",
-              "Chọn hướng phân tích",
-              "Tin nhắn chưa có kết luận chuyển sang ViSoBERT và có thể lên tầng 2. URL độc lập đối chiếu PhishTank và Google Safe Browsing; không khớp nguồn đe dọa trả UNKNOWN.",
-            ],
-            [
-              "03",
-              "Lưu và trả kết quả",
-              "Backend lưu verdict và thông tin AI trả về. Số điện thoại và tài khoản ngân hàng do backend xử lý; không có kết quả đối chiếu quyết định thì trả UNKNOWN.",
-            ],
-          ].map(([step, title, description]) => (
-            <li key={step} className="rounded-lg border border-border p-4">
-              <span className="font-mono text-[11px] font-semibold text-muted-foreground">
-                {step}
+        {["Tạo bản nháp", "Validation", "Phê duyệt & freeze", "Kích hoạt"].map(
+          (label, index) => (
+            <li
+              key={label}
+              aria-current={step === index ? "step" : undefined}
+              className={`flex items-center gap-2 rounded-md px-2 py-2 text-xs ${step === index ? "bg-primary font-semibold text-primary-foreground" : "text-muted-foreground"}`}
+            >
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-current font-mono">
+                {index + 1}
               </span>
-              <h3 className="mt-2 font-heading text-sm font-semibold">
-                {title}
-              </h3>
-              <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                {description}
-              </p>
+              {label}
             </li>
-          ))}
-        </ol>
-        <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-muted-foreground">
-          <GitBranch size={17} aria-hidden="true" className="mt-0.5 shrink-0" />{" "}
-          Độ tin cậy, điểm hội đồng, điểm rủi ro và độ tương đồng RAG có ý nghĩa
-          khác nhau. Không dùng chung một ngưỡng cho tất cả đầu vào.
+          )
+        )}
+      </ol>
+      <p
+        role="status"
+        aria-live="polite"
+        className="text-xs leading-5 text-foreground"
+      >
+        {state.notice || "Tạo bản nháp để bắt đầu một thay đổi có kiểm soát."}
+      </p>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-5">
+          <ConfigurationEditor state={state} />
+          <ValidationPanel state={state} />
+        </div>
+        <ApprovalPanel key={state.draft?.id ?? "empty"} state={state} />
+      </div>
+      <GovernanceHistory state={state} />
+      <details className="rounded-xl border border-border bg-card p-4 sm:p-5">
+        <summary className="cursor-pointer rounded-md text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring">
+          Tham khảo kiến trúc · Hội đồng AI & RAG
+        </summary>
+        <p className="my-4 text-xs leading-5 text-muted-foreground">
+          Thông tin tham khảo từ kho mã, không thuộc phạm vi thay đổi threshold
+          của bản mô phỏng.
         </p>
-      </ThresholdSection>
+        <CouncilRagSettings />
+      </details>
     </div>
   )
 }

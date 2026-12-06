@@ -2,9 +2,12 @@ package com.be.scamshield.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import jakarta.validation.constraints.Min;
+import org.hibernate.annotations.Check;
 
 @Entity
 @Table(name = "reputation_ranks")
+@Check(constraints = "min_points >= 0 AND (max_points IS NULL OR max_points >= min_points)")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -20,6 +23,7 @@ public class ReputationRank {
     private String name;
 
     @Column(name = "min_points", nullable = false)
+    @Min(0)
     private Integer minPoints;
 
     @Column(name = "max_points")

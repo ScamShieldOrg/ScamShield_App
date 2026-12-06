@@ -19,8 +19,35 @@ public class AdminAbuseEscalationDetailResponse {
     private AdminAbuseEscalationResponse escalation;
     private AccountDetails accountDetails;
     private ReportActivity activity;
+    private SanctionRecommendation recommendation;
+    private List<PreviousEscalationItem> previousEscalations;
     private List<RelatedReport> reports;
     private List<AuditEntry> auditTrail;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PreviousEscalationItem {
+        private Long id;
+        private String escalationCode;
+        private String status;
+        private String flagType;
+        private String reason;
+        private LocalDateTime createdAt;
+        private LocalDateTime resolvedAt;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class SanctionRecommendation {
+        private String recommendedDecision;
+        private String reason;
+        private long previousOpenFlags;
+        private long totalRejectedReports;
+    }
 
     @Data
     @Builder
@@ -48,6 +75,12 @@ public class AdminAbuseEscalationDetailResponse {
 
         @Schema(description = "Phần trăm REJECTED trên tổng report trong kỳ, gồm cả report chưa duyệt; null nếu tổng bằng 0")
         private BigDecimal rejectedPercentage;
+
+        @Schema(description = "Thống kê 7 ngày kết thúc tại createdAt trên các báo cáo đã duyệt (đồng bộ với Moderator)")
+        private long reports7d;
+        private long reviewedReports7d;
+        private long rejectedReports7d;
+        private BigDecimal reviewedRejectedPercentage;
     }
 
     @Data

@@ -482,7 +482,7 @@ export async function checkScamContent(
     if (axios.isAxiosError(err)) {
       if (err.code === "ECONNABORTED") {
         throw new Error(
-          "Yêu cầu phân tích bị quá thời gian chờ (Timeout). Vui lòng thử lại."
+          "Chưa nhận được kết quả do hết thời gian chờ. Bạn có thể xem lịch sử trước khi thử lại. Gửi lại là yêu cầu mới và có thể tính thêm lượt."
         )
       }
       const serverMessage = (
@@ -497,7 +497,7 @@ export async function checkScamContent(
 
     console.error("ScamCheck service connection failed:", err)
     throw new Error(
-      "Hệ thống tạm thời không thể kết nối đến máy chủ phân tích. Vui lòng kiểm tra lại kết nối mạng hoặc thử lại sau ít phút."
+      "Chưa nhận được kết quả từ máy chủ. Bạn có thể xem lịch sử trước khi thử lại. Gửi lại là yêu cầu mới và có thể tính thêm lượt."
     )
   }
 }

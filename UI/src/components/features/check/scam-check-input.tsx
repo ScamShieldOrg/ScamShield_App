@@ -37,6 +37,7 @@ import {
 } from "./scam-check-input-extras"
 
 export interface ScamCheckInputProps {
+  mode?: "guest" | "user"
   /** Effective check type (auto-detected by default, or manually pinned). */
   activeTab: CheckType
   onTabChange: (type: CheckType) => void
@@ -72,6 +73,7 @@ const TAB_ICONS: Record<CheckType, typeof ChatText> = {
 const UNDO_TIMEOUT_MS = 7000
 
 export function ScamCheckInput({
+  mode = "guest",
   activeTab,
   onTabChange,
   drafts,
@@ -656,6 +658,7 @@ export function ScamCheckInput({
             <div className="ml-auto flex items-center gap-2">
               {onRefreshQuota && (
                 <ScamQuotaBadge
+                  mode={mode}
                   quota={quota}
                   isLoading={quotaLoading}
                   isBusy={isLoading}

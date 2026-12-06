@@ -1,6 +1,6 @@
 package com.be.scamshield.dto.response;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 
 public record UserScamCheckQuotaResponse(
         Long userId,
@@ -9,5 +9,5 @@ public record UserScamCheckQuotaResponse(
         int limit,
         int used,
         int remaining,
-        LocalDateTime resetsAt
+        OffsetDateTime resetsAt
 ) { }

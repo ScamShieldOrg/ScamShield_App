@@ -198,6 +198,29 @@ public class ReportServiceImpl implements IReportService {
                         throw new BadRequestException("Bạn đã có báo cáo " + formatReportCode(existing.getId())
                                 + " đang được xem xét cho đối tượng này. Hãy theo dõi hồ sơ trong Báo cáo của tôi.");
                     });
+
+            List<String> uploadedFileHashes = collectFileHashes(files);
+            if (!uploadedFileHashes.isEmpty()
+                    && reportEvidenceRepository.existsByReport_ReporterUser_IdAndReport_Indicator_IdInAndReport_StatusAndFileHashIn(
+                            reporterUser.getId(), matchingIds, ReportStatus.REJECTED, uploadedFileHashes)) {
+                throw new BadRequestException(
+                        "Bạn đã gửi báo cáo cho đối tượng này với cùng tệp bằng chứng đã bị từ chối trước đó. Vui lòng cung cấp bằng chứng mới.");
+            }
+
+            String normalizedDescription = normalizeDescription(request.getDescription());
+            if (StringUtils.hasText(normalizedDescription)) {
+                boolean sameRejectedDescription = reportRepository
+                        .findByReporterUser_IdAndIndicator_IdInAndStatusOrderByIdDesc(
+                                reporterUser.getId(), matchingIds, ReportStatus.REJECTED)
+                        .stream()
+                        .map(Report::getDescription)
+                        .map(this::normalizeDescription)
+                        .anyMatch(normalizedDescription::equals);
+                if (sameRejectedDescription) {
+                    throw new BadRequestException(
+                            "Nội dung báo cáo giống hệt báo cáo đã bị từ chối trước đó. Vui lòng cập nhật thông tin mới hoặc bổ sung chi tiết cụ thể hơn.");
+                }
+            }
         }
 
         LocalDateTime submittedAt = LocalDateTime.now();
@@ -428,8 +451,13 @@ public class ReportServiceImpl implements IReportService {
         if (currentUser == null || currentUser.getId() == null) {
             throw new UnauthorizedException("Vui lòng đăng nhập để thực hiện chức năng này.");
         }
-        return userRepository.findById(currentUser.getId())
+        User user = userRepository.findById(currentUser.getId())
                 .orElseThrow(() -> new UnauthorizedException("Không tìm thấy thông tin tài khoản người dùng đăng nhập."));
+        if ("SUSPENDED".equalsIgnoreCase(user.getStatus()) || "BANNED".equalsIgnoreCase(user.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Tài khoản của bạn đang bị tạm khóa hoặc cấm, không thể gửi báo cáo.");
+        }
+        return user;
     }
 
     private ReportResponse mapToResponse(Report report, List<ReportEvidence> evidences, int rewardPoints) {
@@ -461,6 +489,34 @@ public class ReportServiceImpl implements IReportService {
                 .createdAt(report.getCreatedAt())
                 .build();
     }
+    private String normalizeDescription(String value) {
+        if (!StringUtils.hasText(value)) {
+            return "";
+        }
+        return value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+    }
+
+    private List<String> collectFileHashes(List<MultipartFile> files) {
+        if (files == null || files.isEmpty()) {
+            return List.of();
+        }
+        List<String> hashes = new ArrayList<>();
+        for (MultipartFile file : files) {
+            if (file == null || file.isEmpty()) {
+                continue;
+            }
+            try {
+                String hash = supabaseStorageService.calculateHash(file.getBytes());
+                if (StringUtils.hasText(hash) && !"HASH_ERROR".equals(hash)) {
+                    hashes.add(hash);
+                }
+            } catch (java.io.IOException e) {
+                throw new BadRequestException("Không thể đọc dữ liệu tệp bằng chứng");
+            }
+        }
+        return hashes;
+    }
+
     private String hashClientSignal(String value) {
         if (!StringUtils.hasText(value)) {
             return null;

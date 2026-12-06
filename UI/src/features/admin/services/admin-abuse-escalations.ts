@@ -34,6 +34,10 @@ export interface ReportActivity {
   rejectedReports: number
   distinctIndicators: number
   rejectedPercentage: number | null
+  reports7d?: number
+  reviewedReports7d?: number
+  rejectedReports7d?: number
+  reviewedRejectedPercentage?: number | null
 }
 
 export interface LatestModeration {
@@ -82,10 +86,29 @@ export interface AuditEntryItem {
   createdAt: string
 }
 
+export interface SanctionRecommendation {
+  recommendedDecision: AbuseEscalationDecision
+  reason: string
+  previousOpenFlags: number
+  totalRejectedReports: number
+}
+
+export interface PreviousEscalationItem {
+  id: number
+  escalationCode: string
+  status: string
+  flagType: string
+  reason: string | null
+  createdAt: string
+  resolvedAt: string | null
+}
+
 export interface AdminAbuseEscalationDetail {
   escalation: AdminAbuseEscalationItem
   accountDetails: AccountDetails
   activity: ReportActivity
+  recommendation?: SanctionRecommendation | null
+  previousEscalations?: PreviousEscalationItem[]
   reports: RelatedReportItem[]
   auditTrail: AuditEntryItem[]
 }

@@ -1,21 +1,39 @@
 import { useState, type FormEvent } from "react"
-import { CheckCircle, CircleNotch } from "@phosphor-icons/react"
+import {
+  CheckCircle,
+  CircleNotch,
+  XCircle,
+  Flag,
+  LockSimple,
+  ProhibitInset,
+  Gavel,
+  Info,
+} from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import {
   ABUSE_DECISION_OPTIONS,
   type AbuseEscalationDecision,
 } from "@/features/admin/services/admin-abuse-escalations"
 
+const DECISION_ICONS: Record<AbuseEscalationDecision, React.ReactNode> = {
+  DISMISS: <XCircle size={17} weight="duotone" className="text-muted-foreground" />,
+  FLAG: <Flag size={17} weight="duotone" className="text-amber-600 dark:text-amber-400" />,
+  SUSPEND: <LockSimple size={17} weight="duotone" className="text-orange-600 dark:text-orange-400" />,
+  BAN: <ProhibitInset size={17} weight="duotone" className="text-destructive" />,
+}
+
 export function EscalationDecisionPanel({
   caseId,
   status,
   userStatus,
+  recommendedDecision,
   isSubmitting,
   onSubmit,
 }: {
   caseId: number | null
   status: string | null
   userStatus?: string | null
+  recommendedDecision?: AbuseEscalationDecision | null
   isSubmitting?: boolean
   onSubmit: (decision: AbuseEscalationDecision, reason: string) => Promise<void> | void
 }) {
@@ -36,14 +54,18 @@ export function EscalationDecisionPanel({
 
   return (
     <section
-      className="min-w-0 self-start rounded-lg border border-border bg-card p-4 shadow-xs"
+      className="min-w-0 self-start rounded-xl border border-border bg-card p-4 shadow-2xs"
       aria-labelledby="decision-heading"
     >
-      <h2 id="decision-heading" className="font-heading text-base font-bold text-foreground">
-        Quyết định của Quản trị viên
+      <h2
+        id="decision-heading"
+        className="flex items-center gap-1.5 font-heading text-base font-bold text-foreground"
+      >
+        <Gavel size={18} weight="duotone" className="text-primary" />
+        <span>Quyết định xử lý</span>
       </h2>
-      <p className="mt-1 text-xs leading-5 text-muted-foreground">
-        Chọn một hướng xử lý. Trạng thái tài khoản chỉ đổi khi tạm khóa hoặc cấm.
+      <p className="mt-1 text-xs text-muted-foreground">
+        Chọn hướng xử lý phù hợp cho tài khoản.
       </p>
 
       {submitted && (
@@ -77,7 +99,7 @@ export function EscalationDecisionPanel({
                 <label
                   key={option.value}
                   className={cn(
-                    "flex min-h-14 cursor-pointer gap-3 rounded-lg border p-3 transition-colors",
+                    "flex min-h-13 cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-colors",
                     isChecked
                       ? "border-primary bg-primary/5 dark:bg-primary/10 shadow-xs"
                       : "border-border hover:bg-muted/40",
@@ -94,12 +116,18 @@ export function EscalationDecisionPanel({
                     onChange={() => setDecision(option.value)}
                     className="mt-0.5 size-4 accent-primary text-primary focus:ring-primary"
                   />
+                  <span className="mt-0.5 shrink-0">{DECISION_ICONS[option.value]}</span>
                   <span>
-                    <span className="block font-heading text-xs font-bold text-foreground">
-                      {option.label}
+                    <span className="flex flex-wrap items-center gap-1.5 font-heading text-xs font-bold text-foreground">
+                      <span>{option.label}</span>
+                      {recommendedDecision === option.value && (
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[9px] font-bold text-primary uppercase">
+                          Đề xuất
+                        </span>
+                      )}
                       {optionDisabled && (
-                        <span className="ml-2 text-[10px] font-normal text-destructive">
-                          (Không áp dụng cho tài khoản đã cấm)
+                        <span className="text-[10px] font-normal text-destructive">
+                          (Đã cấm)
                         </span>
                       )}
                     </span>
@@ -132,26 +160,16 @@ export function EscalationDecisionPanel({
               minLength={20}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="Ghi rõ nội dung đã xác minh và căn cứ cho quyết định. Tối thiểu 20 ký tự."
-              rows={4}
-              className="mt-2 w-full resize-y rounded-md border border-input bg-background p-3 text-xs leading-5 placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              placeholder="Nhập lý do xử lý (tối thiểu 20 ký tự)..."
+              rows={3}
+              className="mt-2 w-full resize-y rounded-lg border border-input bg-background p-3 text-xs leading-5 placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             />
-            <p className="mt-1.5 text-[10px] text-muted-foreground">
-              Bắt buộc với mọi quyết định · Lưu vào nhật ký kiểm toán
-            </p>
           </div>
 
-          <div className="mt-4 rounded-md border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-900/60 dark:bg-amber-950/20">
-            <p className="text-[10px] font-bold tracking-wider text-amber-800 dark:text-amber-300 uppercase">
-              GẮN CỜ KHÔNG ĐỒNG NGHĨA VỚI KHÓA TÀI KHOẢN
-            </p>
-            <p className="mt-1 text-[11px] leading-4 text-amber-900/90 dark:text-amber-200/90">
-              Gắn cờ chỉ ghi nhận dấu hiệu để theo dõi. Tạm khóa hoặc cấm sẽ hạn chế quyền truy cập.
-            </p>
-            <p className="mt-2 border-t border-amber-200/60 pt-1.5 text-[10px] text-muted-foreground">
-              Nhật ký lưu quyết định, Quản trị viên, lý do và thời điểm.
-            </p>
-          </div>
+          <p className="mt-3 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <Info size={14} className="shrink-0 text-primary" />
+            <span>Mọi quyết định đều được lưu vào nhật ký kiểm toán.</span>
+          </p>
 
           <button
             type="submit"
