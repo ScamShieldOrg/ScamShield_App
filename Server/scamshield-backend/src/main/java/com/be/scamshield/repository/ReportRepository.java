@@ -193,7 +193,19 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
                 )
                 OR EXISTS (
                     SELECT 1 FROM abuse_flags af
-                    WHERE af.user_id = u.id AND af.status IN ('PENDING', 'OPEN')
+                    WHERE af.user_id = u.id
+                      AND (
+                          af.status = 'PENDING'
+                          OR (
+                              af.status = 'OPEN'
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM abuse_flags af_d
+                                  WHERE af_d.user_id = u.id
+                                    AND af_d.status = 'DISMISSED'
+                                    AND COALESCE(af_d.resolved_at, af_d.created_at) >= af.created_at
+                              )
+                          )
+                      )
                 )
             ORDER BY max(r.created_at) DESC, u.id DESC
             """, nativeQuery = true)

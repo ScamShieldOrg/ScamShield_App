@@ -118,12 +118,19 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
                     .findFirst()
                     .orElse(null);
 
-            LocalDateTime latestDismissedAt = (pendingFlag != null || openFlag != null) ? null : userFlags.stream()
+            LocalDateTime maxDismissedAt = pendingFlag != null ? null : userFlags.stream()
                     .filter(f -> AbuseFlagStatus.DISMISSED.name().equals(f.getStatus()))
                     .map(f -> f.getResolvedAt() != null ? f.getResolvedAt() : f.getCreatedAt())
                     .filter(Objects::nonNull)
                     .max(LocalDateTime::compareTo)
                     .orElse(null);
+
+            boolean openFlagSupersededByDismissal = openFlag != null && maxDismissedAt != null
+                    && (openFlag.getCreatedAt() == null || !maxDismissedAt.isBefore(openFlag.getCreatedAt()));
+
+            LocalDateTime latestDismissedAt = (pendingFlag != null || (openFlag != null && !openFlagSupersededByDismissal))
+                    ? null
+                    : maxDismissedAt;
 
             List<Report> userReports = reportsByUser.getOrDefault(userId, List.of()).stream()
                     .filter(r -> latestDismissedAt == null || (r.getCreatedAt() != null && r.getCreatedAt().isAfter(latestDismissedAt)))
@@ -139,18 +146,16 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
                 long postDismiss7d = userReports.stream()
                         .filter(r -> r.getCreatedAt() != null && !r.getCreatedAt().isBefore(since7d))
                         .count();
-                long postDismissRejected = userReports.stream()
-                        .filter(r -> r.getStatus() == ReportStatus.REJECTED)
+                long postDismissRejected7d = userReports.stream()
+                        .filter(r -> r.getCreatedAt() != null && !r.getCreatedAt().isBefore(since7d)
+                                && r.getStatus() == ReportStatus.REJECTED)
                         .count();
-                long postDismissReviewed = userReports.stream()
-                        .filter(r -> r.getStatus() == ReportStatus.APPROVED || r.getStatus() == ReportStatus.REJECTED)
-                        .count();
-                double postDismissRejectedRate = postDismissReviewed > 0
-                        ? (postDismissRejected * 100.0d) / postDismissReviewed
+                double postDismissRejectedRate = postDismiss7d > 0
+                        ? (postDismissRejected7d * 100.0d) / postDismiss7d
                         : 0.0d;
                 boolean stillSuspicious = postDismiss24h >= SUSPECT_24H_REPORT_THRESHOLD
                         || postDismiss7d >= SUSPECT_7D_REPORT_THRESHOLD
-                        || (postDismissRejected >= SUSPECT_REJECTED_COUNT_THRESHOLD
+                        || (postDismissRejected7d >= SUSPECT_REJECTED_COUNT_THRESHOLD
                                 && postDismissRejectedRate >= SUSPECT_REJECTED_RATE_THRESHOLD);
                 if (!stillSuspicious) {
                     continue;
