@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { AnimatePresence, MotionConfig, motion } from "motion/react"
 import {
   ClockCounterClockwise,
@@ -21,7 +21,10 @@ import {
 
 const RIGHT_SIDEBAR_STORAGE_KEY = "scamshield.check-recent-sidebar-collapsed"
 
-export function UserScamCheck({ showRecentChecks = true }: { showRecentChecks?: boolean }) {
+export function UserScamCheck({ showRecentChecks = true, idleFooter }: {
+  showRecentChecks?: boolean
+  idleFooter?: ReactNode
+}) {
   const {
     inputType,
     result,
@@ -261,6 +264,7 @@ export function UserScamCheck({ showRecentChecks = true }: { showRecentChecks?: 
           />
         )}
       </div>
+      {!hasActiveView && idleFooter}
     </MotionConfig>
   )
 }

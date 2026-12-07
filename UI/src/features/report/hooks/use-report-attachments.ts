@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { validateReportFiles } from "@/features/report/utils/report-upload"
+import { getReportFileMimeType, validateReportFiles } from "@/features/report/utils/report-upload"
 
 export interface ReportAttachment {
   id: string
@@ -9,6 +9,12 @@ export interface ReportAttachment {
   originalFile: File
   previewUrl: string
   reviewed: boolean
+}
+
+function createPreviewUrl(file: File) {
+  return URL.createObjectURL(
+    file.type ? file : file.slice(0, file.size, getReportFileMimeType(file.name))
+  )
 }
 
 export function useReportAttachments() {
@@ -40,7 +46,7 @@ export function useReportAttachments() {
 
     const added = files.map(file => {
       const id = crypto.randomUUID()
-      const previewUrl = URL.createObjectURL(file)
+      const previewUrl = createPreviewUrl(file)
       urls.current.set(id, previewUrl)
       return { id, file, originalFile: file, previewUrl, reviewed: file.name.toLowerCase().endsWith(".pdf") }
     })
@@ -59,7 +65,7 @@ export function useReportAttachments() {
   function markReviewed(id: string, file: File) {
     const previousUrl = urls.current.get(id)
     if (!previousUrl) return
-    const previewUrl = URL.createObjectURL(file)
+    const previewUrl = createPreviewUrl(file)
     urls.current.set(id, previewUrl)
     URL.revokeObjectURL(previousUrl)
     setAttachments(previous => previous.map(item => item.id === id ? { ...item, file, previewUrl, reviewed: true } : item))

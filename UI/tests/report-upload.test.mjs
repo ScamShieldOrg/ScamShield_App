@@ -57,6 +57,21 @@ test("OCR masks cover the number and email without covering surrounding words", 
   ])
 })
 
+test("OCR keeps the phone leading zero when it is read as O", () => {
+  const suggestions = findEvidenceSuggestions([
+    [
+      { text: "O", bbox: { x0: 10, y0: 8, x1: 17, y1: 20 } },
+      { text: "912345678", bbox: { x0: 18, y0: 8, x1: 70, y1: 20 } },
+    ],
+    [{ text: "912345678", bbox: { x0: 10, y0: 30, x1: 65, y1: 42 } }],
+  ], 100, 70)
+
+  assert.deepEqual(suggestions, [
+    { text: "0 912345678", mask: { x: 7, y: 5, width: 66, height: 18 } },
+    { text: "912345678", mask: { x: 7, y: 27, width: 61, height: 18 } },
+  ])
+})
+
 test("OCR does not flag short numbers without context", () => {
   assert.deepEqual(findEvidenceSuggestions([
     [{ text: "1234", bbox: { x0: 0, y0: 0, x1: 20, y1: 10 } }],

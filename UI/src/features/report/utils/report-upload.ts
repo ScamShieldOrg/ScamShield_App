@@ -10,6 +10,10 @@ const MIME_TYPES: Record<string, string> = {
   pdf: "application/pdf",
 }
 
+export function getReportFileMimeType(name: string): string | undefined {
+  return MIME_TYPES[name.split(".").pop()?.toLowerCase() || ""]
+}
+
 export function validateReportFiles(files: readonly File[]): string | null {
   if (files.length === 0) {
     return "Vui lòng đính kèm ít nhất một tệp minh chứng."
@@ -18,8 +22,7 @@ export function validateReportFiles(files: readonly File[]): string | null {
     return `Mỗi báo cáo được đính kèm tối đa ${MAX_REPORT_FILES} tệp.`
   }
   for (const file of files) {
-    const extension = file.name.split(".").pop()?.toLowerCase() || ""
-    const expectedType = MIME_TYPES[extension]
+    const expectedType = getReportFileMimeType(file.name)
     if (!expectedType || (file.type && file.type !== expectedType)) {
       return `Tệp “${file.name}” không được hỗ trợ. Vui lòng chọn ảnh PNG, JPG hoặc tài liệu PDF.`
     }
