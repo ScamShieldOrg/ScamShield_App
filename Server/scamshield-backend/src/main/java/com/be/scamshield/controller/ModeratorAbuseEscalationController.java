@@ -63,4 +63,18 @@ public class ModeratorAbuseEscalationController {
                 moderatorAbuseEscalationService.getEscalations(userId, filter);
         return ResponseEntity.ok(new BaseResponse<>(true, "Lấy lịch sử hồ sơ lạm dụng thành công", result));
     }
+
+    @PostMapping("/dismiss")
+    @Operation(summary = "Bỏ qua nghi vấn lạm dụng cho tài khoản",
+            description = "Đánh dấu DISMISSED ở thời điểm hiện tại để ẩn tài khoản khỏi hàng đợi nghi ngờ cho đến khi có báo cáo mới vượt ngưỡng.")
+    public ResponseEntity<BaseResponse<ModeratorAbuseEscalationResponse>> dismissSuspect(
+            @Parameter(description = "ID tài khoản bị xem xét") @PathVariable Long userId,
+            @RequestBody(required = false) DismissSuspectRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        ModeratorAbuseEscalationResponse result = moderatorAbuseEscalationService.dismissSuspect(
+                userId, request == null ? null : request.reason(), currentUser);
+        return ResponseEntity.ok(new BaseResponse<>(true, "Đã bỏ qua nghi vấn lạm dụng cho tài khoản", result));
+    }
+
+    public record DismissSuspectRequest(String reason) {}
 }

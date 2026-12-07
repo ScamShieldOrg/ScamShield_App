@@ -447,7 +447,23 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
                 .createdByName(creator == null ? null : creator.getFullName())
                 .flagType(flag.getFlagType()).severity(flag.getSeverity())
                 .reason(flag.getReason()).evidence(flag.getEvidence())
-                .status(AbuseFlagStatus.valueOf(flag.getStatus())).reportIds(List.copyOf(reportIds))
+                .status(AbuseFlagStatus.valueOf(flag.getStatus()))
+                .adminDecision(resolveAdminDecision(flag))
+                .reportIds(List.copyOf(reportIds))
                 .createdAt(flag.getCreatedAt()).build();
+    }
+
+    private String resolveAdminDecision(AbuseFlag flag) {
+        if (AbuseFlagStatus.PENDING.name().equals(flag.getStatus()) || auditLogRepository == null) {
+            return null;
+        }
+        String prefix = "DECIDE_ABUSE_ESCALATION_";
+        return auditLogRepository.findByEntityTypeAndEntityIdOrderByCreatedAtDescIdDesc("ABUSE_FLAG", flag.getId())
+                .stream()
+                .map(AuditLog::getAction)
+                .filter(action -> action != null && action.startsWith(prefix))
+                .map(action -> action.substring(prefix.length()))
+                .findFirst()
+                .orElse(null);
     }
 }

@@ -270,6 +270,31 @@ export function ModeratorAbuseWorkspace() {
     }
   }
 
+  async function handleDismissSuspect() {
+    if (!selected || selected.escalated || isQueueError) return
+    setIsSubmitting(true)
+    setFeedback(null)
+    try {
+      await moderatorAbuseService.dismissSuspect(
+        selected.userId,
+        reason.trim() || undefined
+      )
+      const successMsg = `Đã bỏ qua nghi vấn lạm dụng cho tài khoản ${selected.fullName}.`
+      toast.success(successMsg)
+      setFeedback({ type: "success", message: successMsg })
+      setReason("")
+      setSuspects((current) =>
+        current.filter((item) => item.userId !== selected.userId)
+      )
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Không thể bỏ qua nghi vấn lạm dụng."
+      setFeedback({ type: "error", message: msg })
+      toast.error(msg)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   return (
     <div
       data-report-workspace
@@ -836,27 +861,39 @@ export function ModeratorAbuseWorkspace() {
                   />
                 </div>
 
-                <button
-                  type="button"
-                  disabled={
-                    isSubmitting ||
-                    isQueueError ||
-                    reason.trim().length < 20 ||
-                    selected.escalated ||
-                    selectedReportIds.length === 0
-                  }
-                  onClick={handleEscalate}
-                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground shadow-sm transition-all hover:opacity-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {isSubmitting && <CircleNotch size={16} className="animate-spin" />}
-                  {isQueueError
-                    ? "Mất kết nối máy chủ · Vui lòng thử lại kết nối"
-                    : selected.escalated
-                      ? `Hồ sơ đã chuyển (${selected.latestEscalationCode || "PENDING"})`
-                      : isSubmitting
-                        ? "Đang chuyển hồ sơ..."
-                        : "Gắn cờ & chuyển Quản trị viên"}
-                </button>
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <button
+                    type="button"
+                    disabled={
+                      isSubmitting ||
+                      isQueueError ||
+                      reason.trim().length < 20 ||
+                      selected.escalated ||
+                      selectedReportIds.length === 0
+                    }
+                    onClick={handleEscalate}
+                    className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-xs font-bold text-primary-foreground shadow-sm transition-all hover:opacity-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isSubmitting && <CircleNotch size={16} className="animate-spin" />}
+                    {isQueueError
+                      ? "Mất kết nối máy chủ · Vui lòng thử lại kết nối"
+                      : selected.escalated
+                        ? `Hồ sơ đã chuyển (${selected.latestEscalationCode || "PENDING"})`
+                        : isSubmitting
+                          ? "Đang xử lý..."
+                          : "Gắn cờ & chuyển Quản trị viên"}
+                  </button>
+                  {!selected.escalated && (
+                    <button
+                      type="button"
+                      disabled={isSubmitting || isQueueError}
+                      onClick={handleDismissSuspect}
+                      className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Bỏ qua (Không phải lạm dụng)
+                    </button>
+                  )}
+                </div>
               </div>
             </section>
           </div>

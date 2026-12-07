@@ -129,6 +129,34 @@ public class ModeratorAbuseSuspectServiceImpl implements IModeratorAbuseSuspectS
                     .filter(r -> latestDismissedAt == null || (r.getCreatedAt() != null && r.getCreatedAt().isAfter(latestDismissedAt)))
                     .toList();
 
+            if (latestDismissedAt != null) {
+                if (userReports.isEmpty()) {
+                    continue;
+                }
+                long postDismiss24h = userReports.stream()
+                        .filter(r -> r.getCreatedAt() != null && !r.getCreatedAt().isBefore(since24h))
+                        .count();
+                long postDismiss7d = userReports.stream()
+                        .filter(r -> r.getCreatedAt() != null && !r.getCreatedAt().isBefore(since7d))
+                        .count();
+                long postDismissRejected = userReports.stream()
+                        .filter(r -> r.getStatus() == ReportStatus.REJECTED)
+                        .count();
+                long postDismissReviewed = userReports.stream()
+                        .filter(r -> r.getStatus() == ReportStatus.APPROVED || r.getStatus() == ReportStatus.REJECTED)
+                        .count();
+                double postDismissRejectedRate = postDismissReviewed > 0
+                        ? (postDismissRejected * 100.0d) / postDismissReviewed
+                        : 0.0d;
+                boolean stillSuspicious = postDismiss24h >= SUSPECT_24H_REPORT_THRESHOLD
+                        || postDismiss7d >= SUSPECT_7D_REPORT_THRESHOLD
+                        || (postDismissRejected >= SUSPECT_REJECTED_COUNT_THRESHOLD
+                                && postDismissRejectedRate >= SUSPECT_REJECTED_RATE_THRESHOLD);
+                if (!stillSuspicious) {
+                    continue;
+                }
+            }
+
             boolean hasNewReportsAfterOpenFlag = openFlag != null
                     && !"BANNED".equalsIgnoreCase(agg.getUserStatus())
                     && userReports.stream().anyMatch(r ->
