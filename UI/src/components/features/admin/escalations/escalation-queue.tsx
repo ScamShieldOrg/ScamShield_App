@@ -61,13 +61,22 @@ function getDecisionTag(
     case "FLAG":
     case "WARNING":
     case "SPAM_ABUSE":
+    case "BULK_REPORTING":
+    case "REPEATED_UNFOUNDED_REPORTING":
+    case "OTHER":
       return {
         label: "GẮN CỜ",
         unselected: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
         selected: "bg-amber-200/90 text-amber-950 dark:bg-amber-900 dark:text-amber-100",
       }
     default:
-      return null
+      return item.status === "OPEN"
+        ? {
+            label: "GẮN CỜ",
+            unselected: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+            selected: "bg-amber-200/90 text-amber-950 dark:bg-amber-900 dark:text-amber-100",
+          }
+        : null
   }
 }
 

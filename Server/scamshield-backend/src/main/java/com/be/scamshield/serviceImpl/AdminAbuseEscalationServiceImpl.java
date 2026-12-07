@@ -454,16 +454,27 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
     }
 
     private String resolveAdminDecision(AbuseFlag flag) {
-        if (AbuseFlagStatus.PENDING.name().equals(flag.getStatus()) || auditLogRepository == null) {
+        if (AbuseFlagStatus.PENDING.name().equals(flag.getStatus())) {
             return null;
         }
         String prefix = "DECIDE_ABUSE_ESCALATION_";
-        return auditLogRepository.findByEntityTypeAndEntityIdOrderByCreatedAtDescIdDesc("ABUSE_FLAG", flag.getId())
-                .stream()
-                .map(AuditLog::getAction)
-                .filter(action -> action != null && action.startsWith(prefix))
-                .map(action -> action.substring(prefix.length()))
-                .findFirst()
-                .orElse(null);
+        if (auditLogRepository != null) {
+            List<AuditLog> logs = auditLogRepository
+                    .findByEntityTypeAndEntityIdOrderByCreatedAtDescIdDesc("ABUSE_FLAG", flag.getId());
+            for (AuditLog log : logs) {
+                String action = log.getAction();
+                if (action != null && action.startsWith(prefix)) {
+                    return action.substring(prefix.length());
+                }
+                if ("REVIEW_ABUSE_ESCALATION".equals(action)) {
+                    return AbuseFlagStatus.DISMISSED.name().equals(log.getNewValue())
+                            ? AbuseEscalationDecision.DISMISS.name()
+                            : AbuseEscalationDecision.FLAG.name();
+                }
+            }
+        }
+        return AbuseFlagStatus.DISMISSED.name().equals(flag.getStatus())
+                ? AbuseEscalationDecision.DISMISS.name()
+                : AbuseEscalationDecision.FLAG.name();
     }
 }
