@@ -33,7 +33,6 @@ import { ReportFileUpload } from "./report-file-upload"
 import { useReportAttachments } from "@/features/report/hooks/use-report-attachments"
 import {
   ScamCategoryItem,
-  ReportThreatType,
   CreateReportPayload,
 } from "@/features/report/types/report.types"
 import { getScamCheckResult } from "@/features/check/services/check.service"
@@ -48,6 +47,7 @@ import {
   reportControlClass,
   reportInputClass,
   reportSectionClass,
+  threatTypeFromInputType,
   truncateText,
 } from "./report-form-helpers"
 import {
@@ -98,8 +98,9 @@ function ReportFormContent({
   const checkIdParam = searchParams.get("checkId")?.trim() ?? ""
 
   const [prefillDraft] = useState(() => peekReportPrefill())
-  const [selectedThreatType, setSelectedThreatType] =
-    useState<ReportThreatType | null>(null)
+  const [selectedThreatType, setSelectedThreatType] = useState(
+    () => threatTypeFromInputType(prefillDraft?.inputType)
+  )
   const [targetIdentifier, setTargetIdentifier] = useState(
     () => prefillDraft?.targetIdentifier?.trim() ?? ""
   )
@@ -221,8 +222,9 @@ function ReportFormContent({
         const result = await getScamCheckResult(checkId)
         if (cancelled) return
         const matchedValue = result.matchedIndicator?.value?.trim()
-        if (!targetEditedRef.current && matchedValue) {
-          setTargetIdentifier(matchedValue)
+        if (!targetEditedRef.current) {
+          setSelectedThreatType(threatTypeFromInputType(result.inputType))
+          if (matchedValue) setTargetIdentifier(matchedValue)
         }
         const summary =
           result.aiDetails?.verdict.summary?.trim() ||
