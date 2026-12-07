@@ -1,10 +1,10 @@
-export type ReportDecisionAction = "APPROVE" | "REJECT" | "MERGE"
+export type ReportDecisionAction = "APPROVE" | "REJECT"
 export type DisputeVerdictAction = "RETRACT" | "UPHOLD"
 export type ModerationActionGroup = ReportDecisionAction | DisputeVerdictAction
 
 export interface ModerationReasonCodeOption {
   code: ModerationReasonCode
-  group: ModerationActionGroup
+  group: ModerationActionGroup | "MERGE" // Historical labels only.
   label: string
 }
 
@@ -66,7 +66,7 @@ export const MODERATION_REASON_CODE_OPTIONS = [
     group: "REJECT",
     label: "Lý do từ chối khác",
   },
-  // MERGE
+  // Legacy merge reasons retained only for displaying historical audit records.
   {
     code: "DUPLICATE_ACTIVE_INDICATOR",
     group: "MERGE",

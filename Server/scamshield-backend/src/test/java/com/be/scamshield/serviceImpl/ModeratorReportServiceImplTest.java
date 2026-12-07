@@ -26,6 +26,7 @@ import com.be.scamshield.security.UserPrincipal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -285,8 +286,9 @@ class ModeratorReportServiceImplTest {
         assertThat(response.getData()).hasSize(1);
     }
 
-    @Test
-    void makeDecision_WhenApprove_ApprovesOnlySelectedReport() {
+    @ParameterizedTest
+    @EnumSource(value = ModerationReasonCode.class, names = {"VERIFIED_SCAM_EVIDENCE", "OTHER_APPROVE"})
+    void makeDecision_WhenApprove_ApprovesOnlySelectedReport(ModerationReasonCode reasonCode) {
         User secondUser = User.builder()
                 .id(20L)
                 .email("victim2@example.com")
@@ -316,7 +318,7 @@ class ModeratorReportServiceImplTest {
         when(reputationRankRepository.findRankByPoints(100)).thenReturn(Optional.of(promotedRank));
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
-                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
+                .reasonCode(reasonCode)
                 .reason("Xác minh bằng chứng đối chiếu với sao kê ngân hàng thành công đầy đủ")
                 .categoryId(1L)
                 .build();
@@ -335,6 +337,9 @@ class ModeratorReportServiceImplTest {
         verify(auditLogRepository, times(1)).append(any(AuditLog.class));
         verify(notificationRepository, times(1)).save(any(Notification.class));
         verify(reputationTransactionRepository, times(1)).save(any(ReputationTransaction.class));
+        verify(moderationActionRepository).save(argThat(action -> reasonCode.name().equals(action.getReasonCode())
+                && request.getReason().equals(action.getReason())));
+        verifyNoInteractions(confirmedIndicatorService);
         assertThat(testUser.getReputationPoints()).isEqualTo(100); // 50 + 50
         assertThat(testUser.getReputationRank()).isSameAs(promotedRank);
         assertThat(secondUser.getReputationPoints()).isEqualTo(10); // 10 + 50
@@ -362,8 +367,9 @@ class ModeratorReportServiceImplTest {
         assertThat(testReport.getStatus()).isEqualTo(ReportStatus.APPROVED);
     }
 
-    @Test
-    void makeDecision_WhenReject_RejectsOnlySelectedReport() {
+    @ParameterizedTest
+    @EnumSource(value = ModerationReasonCode.class, names = {"INSUFFICIENT_EVIDENCE", "OTHER_REJECT"})
+    void makeDecision_WhenReject_RejectsOnlySelectedReport(ModerationReasonCode reasonCode) {
         User secondUser = User.builder()
                 .id(20L)
                 .email("victim2@example.com")
@@ -388,7 +394,7 @@ class ModeratorReportServiceImplTest {
 
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.REJECT)
-                .reasonCode(ModerationReasonCode.INSUFFICIENT_EVIDENCE)
+                .reasonCode(reasonCode)
                 .reason("Bằng chứng cung cấp không đủ rõ ràng và thông tin số điện thoại chưa chính xác")
                 .build();
 
@@ -840,41 +846,4 @@ class ModeratorReportServiceImplTest {
                 .hasMessageContaining("Mã lý do");
     }
 
-    @Test
-    void makeDecision_MergeWithTargetReport_Success() {
-        Report canonicalReport = Report.builder()
-                .id(1820L)
-                .indicator(testIndicator)
-                .status(ReportStatus.APPROVED)
-                .build();
-
-        when(reportRepository.findById(1891L)).thenReturn(Optional.of(testReport));
-        when(reportRepository.findById(1820L)).thenReturn(Optional.of(canonicalReport));
-        when(userRepository.findById(99L)).thenReturn(Optional.of(moderatorUser));
-        when(userRepository.findByIdForUpdate(testUser.getId())).thenReturn(Optional.of(testUser));
-        when(reportEvidenceRepository.findByReportId(1891L)).thenReturn(List.of(testEvidence));
-
-        ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
-                .decision(ModeratorDecisionRequest.DecisionType.MERGE)
-                .reasonCode(ModerationReasonCode.DUPLICATE_ACTIVE_INDICATOR)
-                .reason("Báo cáo trùng số điện thoại và thủ đoạn với báo cáo gốc đã được phê duyệt")
-                .targetReportId(1820L)
-                .build();
-
-        ModeratorReportResponse response = service.makeDecision(1891L, moderatorPrincipal, request);
-
-        assertThat(response.getStatus()).isEqualTo("Merged");
-        assertThat(response.getMergedIntoReportId()).isEqualTo(1820L);
-        assertThat(testReport.getStatus()).isEqualTo(ReportStatus.MERGED);
-        assertThat(testReport.getMergedIntoReport()).isEqualTo(canonicalReport);
-        verify(moderationActionRepository).save(argThat(a -> "MERGE".equals(a.getAction())
-                && ModerationReasonCode.DUPLICATE_ACTIVE_INDICATOR.name().equals(a.getReasonCode())
-                && request.getReason().equals(a.getReason())));
-        verify(auditLogRepository).append(argThat(a -> "MODERATION_MERGE".equals(a.getAction())
-                && ModerationReasonCode.DUPLICATE_ACTIVE_INDICATOR.name().equals(a.getReasonCode())
-                && "MERGED -> #1820".equals(a.getNewValue())));
-        verify(notificationRepository).save(argThat(n -> n.getTitle().contains("gộp trùng lặp")));
-        verify(confirmedIndicatorRepository, never()).save(any());
-        verify(reputationTransactionRepository, never()).save(any());
-    }
 }

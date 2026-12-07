@@ -16,11 +16,6 @@ public enum ModerationReasonCode {
     OUT_OF_SCOPE(ActionGroup.REJECT, "Nội dung ngoài phạm vi xử lý của hệ thống"),
     OTHER_REJECT(ActionGroup.REJECT, "Lý do từ chối khác"),
 
-    // Report duplicate merge reasons
-    DUPLICATE_ACTIVE_INDICATOR(ActionGroup.MERGE, "Trùng chỉ số đã được xác nhận trong danh sách cảnh báo"),
-    DUPLICATE_PENDING_REPORT(ActionGroup.MERGE, "Trùng báo cáo đang chờ hoặc đang được kiểm duyệt"),
-    SAME_INCIDENT_CONSOLIDATION(ActionGroup.MERGE, "Gộp cùng vụ việc / bằng chứng trùng lặp"),
-
     // Dispute retract reasons (remove confirmed indicator from active blacklist)
     OWNERSHIP_VERIFIED_FALSE_POSITIVE(ActionGroup.RETRACT, "Xác minh chính chủ hợp pháp — gắn nhãn nhầm"),
     EVIDENCE_NO_LONGER_VALID(ActionGroup.RETRACT, "Bằng chứng gốc không còn đủ vững"),
@@ -35,7 +30,6 @@ public enum ModerationReasonCode {
     public enum ActionGroup {
         APPROVE,
         REJECT,
-        MERGE,
         RETRACT,
         UPHOLD
     }

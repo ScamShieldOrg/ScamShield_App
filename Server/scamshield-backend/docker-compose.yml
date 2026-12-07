@@ -1,24 +1,24 @@
 services:
-#  scamshield-api:
-#    build:
-#      context: .
-#      dockerfile: Dockerfile
-#    image: scamshield-backend:local
-#    ports:
-#      - "8080:8080"
-#    env_file:
-#      - .env
-#    environment:
-#      SPRING_DATASOURCE_URL: jdbc:postgresql://scamshield-db:5432/scamshield-db
-#      SPRING_DATA_REDIS_HOST: scamshield-redis
-#      SPRING_DATA_REDIS_PORT: "6379"
-#    depends_on:
-#      scamshield-db:
-#        condition: service_healthy
-#      scamshield-redis:
-#        condition: service_healthy
-#    networks:
-#      - scamshield-net
+  scamshield-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: scamshield-backend:local
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://scamshield-db:5432/scamshield-db
+      SPRING_DATA_REDIS_HOST: scamshield-redis
+      SPRING_DATA_REDIS_PORT: "6379"
+    depends_on:
+      scamshield-db:
+        condition: service_healthy
+      scamshield-redis:
+        condition: service_healthy
+    networks:
+      - scamshield-net
 
   scamshield-redis:
     image: redis:7-alpine
