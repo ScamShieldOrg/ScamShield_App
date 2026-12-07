@@ -104,7 +104,7 @@ export function GuestHeader() {
           theme={antiScamTheme}
           edge="bottom"
         />
-        <div className="relative z-10 mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <div className="relative z-10 mx-auto flex h-16 max-w-[90rem] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           {/* Left: Brand & Desktop Navigation */}
           <div className="flex min-w-0 items-center gap-4">
             <Link
@@ -126,12 +126,12 @@ export function GuestHeader() {
 
             <div
               aria-hidden="true"
-              className="hidden h-5 w-px shrink-0 bg-border lg:block"
+              className="hidden h-5 w-px shrink-0 bg-border min-[1320px]:block"
             />
 
             <nav
               aria-label="Điều hướng chính"
-              className="hidden items-center gap-1 lg:flex"
+              className="hidden items-center min-[1320px]:flex"
             >
               {GUEST_NAV_ITEMS.map((item) => {
                 const isActive = isNavItemActive(item.href)
@@ -141,7 +141,7 @@ export function GuestHeader() {
                     href={item.href}
                     aria-current={isActive ? "page" : undefined}
                     className={cn(
-                      "inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-sm font-semibold transition-colors duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring xl:px-3.5",
+                      "inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-sm font-semibold transition-colors duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                       isActive
                         ? antiScamTheme.guestNavActive
                         : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -218,7 +218,7 @@ export function GuestHeader() {
               aria-label={
                 mobileMenuOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"
               }
-              className="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-card text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:hidden dark:border-white/10"
+              className="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-card text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring min-[1320px]:hidden dark:border-white/10"
             >
               {mobileMenuOpen ? (
                 <X aria-hidden="true" size={18} weight="bold" />
@@ -238,7 +238,7 @@ export function GuestHeader() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="border-t border-black/10 bg-card px-4 py-3 shadow-md lg:hidden dark:border-white/10"
+              className="border-t border-black/10 bg-card px-4 py-3 shadow-md min-[1320px]:hidden dark:border-white/10"
             >
               <div className="flex flex-col gap-1">
                 {GUEST_NAV_ITEMS.map((item) => {

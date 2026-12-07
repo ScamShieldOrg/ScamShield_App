@@ -365,7 +365,9 @@ export function ReportEvidencePreview({
             }
             const fileContent = (
               <>
-                {evidence.hasPublishedImage ? (
+                {editedUrl ? (
+                  <EvidenceThumbnail key={editedUrl} evidence={evidence} url={editedUrl} />
+                ) : evidence.hasPublishedImage ? (
                   <PublishedEvidenceThumbnail key={`${reportId}:${rawId}`} evidence={evidence} reportId={reportId ?? undefined} />
                 ) : (
                   <EvidenceThumbnail key={url} evidence={evidence} url={url} />

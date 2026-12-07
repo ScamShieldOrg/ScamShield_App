@@ -397,8 +397,8 @@ export function ReportDecisionForm({
                 >
                   <span>
                     {decision === "REJECT"
-                      ? "Lý do từ chối bắt buộc"
-                      : "Lý do chấp thuận / kiểm duyệt bắt buộc"}
+                      ? "Lý do từ chối"
+                      : "Lý do chấp thuận"}
                   </span>
                   <span className="text-rose-600 dark:text-rose-400">*</span>
                 </label>

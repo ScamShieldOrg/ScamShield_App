@@ -44,9 +44,9 @@ export function clearReportPrefill() {
   }
 }
 
-export function threatTypeFromInputType(value: string | null | undefined) {
-  if (!value) return null
-  return INPUT_TYPE_TO_THREAT_TYPE[value] ?? null
+export function threatTypeFromInputType(value: string | null | undefined): ReportThreatType | null {
+  if (!value || !Object.prototype.hasOwnProperty.call(INPUT_TYPE_TO_THREAT_TYPE, value)) return null
+  return INPUT_TYPE_TO_THREAT_TYPE[value]
 }
 
 export function parseCheckId(value: string | number | null | undefined) {

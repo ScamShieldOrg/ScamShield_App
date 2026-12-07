@@ -2,12 +2,22 @@ export type EvidenceMask = { x: number; y: number; width: number; height: number
 type Word = { text: string; bbox: { x0: number; y0: number; x1: number; y1: number } }
 export type EvidenceSuggestion = { mask: EvidenceMask; text: string }
 
+const longNumberPattern = /(?<!\d)\+?\d(?:[ .()-]?\d){8,18}(?!\d)/g
+
 const patterns = [
   { regex: /[\w.%+-]+@[\w.-]+\.[a-z]{2,}/gi },
   { regex: /\b(?:OTP|PIN)[ \t]*[:=-]?[ \t]*(?:\n[ \t]*)?(\d{4,8})\b/gi, valueOffset: "end" },
   { regex: /\b(\d{4,8})[ \t]*(?:\n[ \t]*)?(?:là\s+|is\s+)?(?:mã\s+)?(?:OTP|PIN)\b/gi, valueOffset: "start" },
-  { regex: /(?<!\d)\+?\d(?:[ .()-]?\d){8,18}(?!\d)/g },
+  { regex: longNumberPattern },
 ]
+
+// Preserve offsets for masking when OCR reads a phone's leading zero as O.
+function correctPhoneLeadingZero(text: string): string {
+  return text.replace(
+    /(?<![\p{L}\d@.+-])[Oo](?=[ .()-]?[1-9](?:[ .()-]?\d){8}(?![ .()-]?\d|[\p{L}@]))/gu,
+    "0"
+  )
+}
 
 export function findEvidenceSuggestions(lines: Word[][], width: number, height: number): EvidenceSuggestion[] {
   const suggestions = new Map<string, EvidenceSuggestion>()
@@ -19,8 +29,10 @@ export function findEvidenceSuggestions(lines: Word[][], width: number, height: 
       text += word.text + " "
       return { start, end: text.length - 1, bbox: word.bbox }
     })
+    const phoneCorrectedText = correctPhoneLeadingZero(text)
     for (const { regex, valueOffset } of patterns) {
-      for (const match of text.matchAll(regex)) {
+      const matchText = regex === longNumberPattern ? phoneCorrectedText : text
+      for (const match of matchText.matchAll(regex)) {
         const matchEnd = match.index + match[0].length
         if (text.slice(0, match.index).includes("\n")) continue
         const start = valueOffset === "end" ? matchEnd - match[1].length : match.index
@@ -34,7 +46,7 @@ export function findEvidenceSuggestions(lines: Word[][], width: number, height: 
         if (right > x && bottom > y) {
           const key = [x, y, right, bottom].join(",")
           if (!suggestions.has(key)) {
-            suggestions.set(key, { text: text.slice(start, end), mask: { x, y, width: right - x, height: bottom - y } })
+            suggestions.set(key, { text: matchText.slice(start, end), mask: { x, y, width: right - x, height: bottom - y } })
           }
         }
       }
