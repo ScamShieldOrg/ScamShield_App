@@ -16,6 +16,7 @@ export interface AdminAbuseEscalationItem {
   reason: string
   evidence: string | null
   status: "PENDING" | "DISMISSED" | "OPEN"
+  adminDecision?: string | null
   reportIds: number[]
   createdAt: string
 }

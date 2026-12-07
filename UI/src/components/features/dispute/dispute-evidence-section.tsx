@@ -9,12 +9,21 @@ import {
   ShieldCheck,
 } from "@phosphor-icons/react"
 import type { DisputeIndicatorType } from "@/features/dispute/types/dispute.types"
+import {
+  disputeEvidenceFile,
+  type DisputeAttachment,
+} from "@/features/dispute/utils/dispute-evidence"
+import { EvidenceImageEditor } from "@/components/features/report/evidence-image-editor"
 
 interface DisputeEvidenceSectionProps {
   indicatorType: DisputeIndicatorType
   indicatorLabel: string
-  files: File[]
-  evidenceDescriptions?: string[]
+  attachments: DisputeAttachment[]
+  protectedPhone: string
+  editingFile: File | null
+  onEditFile: (file: File | null) => void
+  onRedactFile: (original: File, redacted: File) => void
+  busy: boolean
   onEvidenceDescriptionChange?: (index: number, description: string) => void
   maxFiles: number
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void
@@ -25,8 +34,12 @@ interface DisputeEvidenceSectionProps {
 export function DisputeEvidenceSection({
   indicatorType,
   indicatorLabel,
-  files,
-  evidenceDescriptions,
+  attachments,
+  protectedPhone,
+  editingFile,
+  onEditFile,
+  onRedactFile,
+  busy,
   onEvidenceDescriptionChange,
   maxFiles,
   onFileChange,
@@ -34,6 +47,10 @@ export function DisputeEvidenceSection({
   formatFileSize,
 }: DisputeEvidenceSectionProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const editingAttachment = attachments.find(({ file }) => file === editingFile)
+  const savedRedaction =
+    editingAttachment?.redaction &&
+    disputeEvidenceFile(editingAttachment, protectedPhone)
 
   return (
     <div className="space-y-4">
@@ -49,7 +66,7 @@ export function DisputeEvidenceSection({
         <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
           Đã chọn:{" "}
           <strong className="text-slate-900 dark:text-white">
-            {files.length}
+            {attachments.length}
           </strong>
           /{maxFiles} tệp
         </span>
@@ -168,6 +185,7 @@ export function DisputeEvidenceSection({
       <input
         ref={fileInputRef}
         type="file"
+        disabled={busy || Boolean(editingFile)}
         multiple
         accept=".pdf,.jpg,.jpeg,.png"
         onChange={(e) => {
@@ -178,8 +196,9 @@ export function DisputeEvidenceSection({
       />
       <button
         type="button"
+        disabled={busy || Boolean(editingFile)}
         onClick={() => fileInputRef.current?.click()}
-        className="w-full cursor-pointer rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/50 p-6 text-center transition-colors hover:border-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-blue-400"
+        className="w-full rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/50 p-6 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring enabled:cursor-pointer enabled:hover:border-blue-500 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/40 dark:enabled:hover:border-blue-400"
       >
         <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
           <UploadSimple weight="bold" className="text-2xl" />
@@ -194,14 +213,16 @@ export function DisputeEvidenceSection({
       </button>
 
       {/* Selected files list */}
-      {files.length > 0 && (
+      {attachments.length > 0 && (
         <div className="space-y-2 pt-1">
           <div className="text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
             Danh sách tài liệu đã đính kèm:
           </div>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {files.map((file, idx) => {
+            {attachments.map((attachment, idx) => {
+              const { file } = attachment
               const isPdf = file.type === "application/pdf"
+              const uploadFile = disputeEvidenceFile(attachment, protectedPhone)
               return (
                 <div
                   key={`${file.name}-${idx}`}
@@ -227,26 +248,47 @@ export function DisputeEvidenceSection({
                           {file.name}
                         </div>
                         <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                          {formatFileSize(file.size)}
+                          {formatFileSize((uploadFile ?? file).size)}
                         </div>
                       </div>
                     </div>
                     <button
                       type="button"
+                      disabled={busy || Boolean(editingFile)}
                       onClick={() => onRemoveFile(idx)}
-                      className="rounded-md p-1.5 text-slate-400 transition-colors hover:text-red-500"
+                      className="rounded-md p-1.5 text-slate-400 transition-colors enabled:hover:text-red-500 disabled:opacity-50"
                       title="Xóa tệp này"
                     >
                       <Trash weight="bold" />
                     </button>
                   </div>
+                  {!isPdf && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        disabled={busy || Boolean(editingFile)}
+                        onClick={() => onEditFile(file)}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-input bg-background px-2.5 font-semibold enabled:cursor-pointer enabled:hover:bg-muted disabled:opacity-50"
+                      >
+                        <ShieldCheck size={16} aria-hidden="true" />
+                        {uploadFile
+                          ? "Chỉnh lại vùng che"
+                          : "Che thông tin nhạy cảm"}
+                      </button>
+                      <span className="text-muted-foreground" role="status">
+                        {uploadFile
+                          ? "Đã lưu ảnh che"
+                          : "Cần lưu bản đã che trước khi gửi"}
+                      </span>
+                    </div>
+                  )}
                   {onEvidenceDescriptionChange && (
                     <label className="block space-y-1 text-xs text-muted-foreground">
                       <span>Mô tả bằng chứng (không bắt buộc)</span>
                       <input
                         type="text"
                         maxLength={255}
-                        value={evidenceDescriptions?.[idx] ?? ""}
+                        value={attachment.description ?? ""}
                         onChange={(event) =>
                           onEvidenceDescriptionChange(idx, event.target.value)
                         }
@@ -260,6 +302,20 @@ export function DisputeEvidenceSection({
             })}
           </div>
         </div>
+      )}
+      {editingFile && (
+        <EvidenceImageEditor
+          key={protectedPhone}
+          sourceFile={savedRedaction ?? editingFile}
+          originalFile={savedRedaction ? editingFile : undefined}
+          fileName={editingFile.name}
+          disputeEvidence={{ protectedPhone }}
+          saveLabel="Lưu ảnh đã che"
+          onSave={(file, { hasMasks }) => {
+            if (hasMasks) onRedactFile(editingFile, file)
+          }}
+          onCancel={() => onEditFile(null)}
+        />
       )}
     </div>
   )

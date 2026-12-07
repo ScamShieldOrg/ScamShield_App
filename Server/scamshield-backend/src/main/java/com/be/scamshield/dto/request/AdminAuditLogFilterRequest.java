@@ -1,5 +1,6 @@
 package com.be.scamshield.dto.request;
 
+import com.be.scamshield.constant.AuditLogActionGroup;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -21,6 +22,8 @@ public class AdminAuditLogFilterRequest {
 
     @Size(max = 255, message = "Hành động tối đa 255 ký tự")
     private String action;
+
+    private AuditLogActionGroup actionGroup;
 
     @Size(max = 64, message = "Mã lý do tối đa 64 ký tự")
     private String reasonCode;

@@ -10,8 +10,10 @@ import {
   List,
   Moon,
   ShieldCheck,
+  SignIn,
   Sun,
   User as UserIcon,
+  UserPlus,
   X,
 } from "@phosphor-icons/react"
 import { GUEST_NAV_ITEMS } from "@/config/navigation/guest-nav"
@@ -26,9 +28,7 @@ import {
 } from "@/components/shared/chrome-ambient-surface"
 import { cn } from "@/lib/utils"
 
-function getDashboardHref(
-  role: UserRole | string | null | undefined
-): string {
+function getDashboardHref(role: UserRole | string | null | undefined): string {
   switch (role) {
     case "ADMINISTRATOR":
       return "/admin"
@@ -81,12 +81,15 @@ export function GuestHeader() {
   const isLoggedIn = mounted && Boolean(token || user)
   const isDark = mounted && resolvedTheme === "dark"
   const dashboardHref = getDashboardHref(currentRole)
+  const colorModeLabel = isDark
+    ? "Chuyển sang giao diện sáng"
+    : "Chuyển sang giao diện tối"
 
   const isNavItemActive = (href: string) =>
     href === "/guest"
       ? pathname === "/" ||
-        pathname === "/guest" ||
-        pathname.startsWith("/guest/check")
+      pathname === "/guest" ||
+      pathname.startsWith("/guest/check")
       : pathname.startsWith(href)
 
   return (
@@ -104,11 +107,12 @@ export function GuestHeader() {
           theme={antiScamTheme}
           edge="bottom"
         />
-        <div className="relative z-10 mx-auto flex h-16 max-w-[90rem] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <div className="relative z-10 mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
           {/* Left: Brand & Desktop Navigation */}
-          <div className="flex min-w-0 items-center gap-4">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <Link
               href="/guest"
+              aria-label="ScamShield VN"
               className="group inline-flex min-h-10 shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <div
@@ -119,19 +123,19 @@ export function GuestHeader() {
               >
                 <ShieldCheck aria-hidden="true" size={20} weight="fill" />
               </div>
-              <span className="whitespace-nowrap font-heading text-base font-bold tracking-[-0.02em] text-foreground sm:text-lg">
+              <span className="hidden font-heading text-base font-bold tracking-[-0.02em] whitespace-nowrap text-foreground min-[360px]:inline sm:text-lg">
                 ScamShield VN
               </span>
             </Link>
 
             <div
               aria-hidden="true"
-              className="hidden h-5 w-px shrink-0 bg-border min-[1320px]:block"
+              className="hidden h-5 w-px shrink-0 bg-border xl:block"
             />
 
             <nav
               aria-label="Điều hướng chính"
-              className="hidden items-center min-[1320px]:flex"
+              className="hidden min-w-0 [scrollbar-width:none] items-center gap-1 overflow-x-auto py-1 xl:flex"
             >
               {GUEST_NAV_ITEMS.map((item) => {
                 const isActive = isNavItemActive(item.href)
@@ -141,7 +145,7 @@ export function GuestHeader() {
                     href={item.href}
                     aria-current={isActive ? "page" : undefined}
                     className={cn(
-                      "inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-sm font-semibold transition-colors duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      "inline-flex h-9 shrink-0 items-center rounded-full px-2.5 text-sm font-semibold whitespace-nowrap transition-colors duration-120 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                       isActive
                         ? antiScamTheme.guestNavActive
                         : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -155,12 +159,12 @@ export function GuestHeader() {
           </div>
 
           {/* Right: Auth Actions, Theme Toggle & Mobile Drawer Trigger */}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {isLoggedIn ? (
               <Link
                 href={dashboardHref}
                 className={cn(
-                  "inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-xs font-semibold shadow-xs transition-[opacity,transform] duration-120 hover:opacity-90 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  "inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-xs font-semibold whitespace-nowrap shadow-xs transition-[opacity,transform] duration-120 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97]",
                   antiScamTheme.guestNavActive
                 )}
                 aria-label="Đi đến bảng điều khiển cá nhân"
@@ -172,33 +176,55 @@ export function GuestHeader() {
               <>
                 <Link
                   href="/login"
-                  className="hidden h-10 shrink-0 items-center whitespace-nowrap rounded-full px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:inline-flex"
+                  className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-3.5"
                 >
-                  Đăng nhập
+                  <SignIn
+                    aria-hidden="true"
+                    size={17}
+                    weight="bold"
+                    className="min-[480px]:hidden"
+                  />
+                  <span className="sr-only min-[480px]:not-sr-only">
+                    Đăng nhập
+                  </span>
                 </Link>
 
                 <Link
                   href="/register"
                   className={cn(
-                    "inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold shadow-xs transition-[opacity,transform] duration-120 hover:opacity-90 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:text-sm",
+                    "inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap shadow-xs transition-[opacity,transform] duration-120 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97] sm:px-4 sm:text-sm",
                     antiScamTheme.guestNavActive
                   )}
                 >
-                  <span>Tạo tài khoản</span>
-                  <ArrowUpRight aria-hidden="true" size={14} weight="bold" />
+                  <UserPlus
+                    aria-hidden="true"
+                    size={17}
+                    weight="bold"
+                    className="min-[480px]:hidden"
+                  />
+                  <span className="sr-only min-[480px]:not-sr-only">
+                    Tạo tài khoản
+                  </span>
+                  <ArrowUpRight
+                    aria-hidden="true"
+                    size={14}
+                    weight="bold"
+                    className="hidden min-[480px]:inline"
+                  />
                 </Link>
               </>
             )}
 
-            <ScamThemePicker variant="header-compact" />
+            <ScamThemePicker
+              variant="header-compact"
+              className="hidden sm:block"
+            />
 
             <button
               type="button"
               onClick={() => setTheme(isDark ? "light" : "dark")}
-              className="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-card text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
-              aria-label={
-                isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"
-              }
+              className="hidden min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-card text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:inline-flex dark:border-white/10"
+              aria-label={colorModeLabel}
             >
               {mounted ? (
                 isDark ? (
@@ -218,7 +244,7 @@ export function GuestHeader() {
               aria-label={
                 mobileMenuOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"
               }
-              className="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-card text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring min-[1320px]:hidden dark:border-white/10"
+              className="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-full border border-black/10 bg-card text-foreground shadow-2xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring xl:hidden dark:border-white/10"
             >
               {mobileMenuOpen ? (
                 <X aria-hidden="true" size={18} weight="bold" />
@@ -238,7 +264,7 @@ export function GuestHeader() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="border-t border-black/10 bg-card px-4 py-3 shadow-md min-[1320px]:hidden dark:border-white/10"
+              className="border-t border-black/10 bg-card px-4 py-3 shadow-md xl:hidden dark:border-white/10"
             >
               <div className="flex flex-col gap-1">
                 {GUEST_NAV_ITEMS.map((item) => {
@@ -260,15 +286,21 @@ export function GuestHeader() {
                     </Link>
                   )
                 })}
-                {!isLoggedIn && (
-                  <Link
-                    href="/login"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="mt-1 inline-flex min-h-10 items-center rounded-lg border border-black/10 bg-background px-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted dark:border-white/10"
-                  >
-                    Đăng nhập
-                  </Link>
-                )}
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2 sm:hidden">
+                <button
+                  type="button"
+                  onClick={() => setTheme(isDark ? "light" : "dark")}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-foreground hover:bg-muted"
+                >
+                  {isDark ? (
+                    <Sun aria-hidden="true" size={16} />
+                  ) : (
+                    <Moon aria-hidden="true" size={16} />
+                  )}
+                  {colorModeLabel}
+                </button>
+                <ScamThemePicker variant="header-compact" />
               </div>
             </motion.nav>
           )}

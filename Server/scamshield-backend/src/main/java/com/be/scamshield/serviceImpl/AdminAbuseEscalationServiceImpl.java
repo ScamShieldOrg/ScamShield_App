@@ -447,7 +447,34 @@ public class AdminAbuseEscalationServiceImpl implements IAdminAbuseEscalationSer
                 .createdByName(creator == null ? null : creator.getFullName())
                 .flagType(flag.getFlagType()).severity(flag.getSeverity())
                 .reason(flag.getReason()).evidence(flag.getEvidence())
-                .status(AbuseFlagStatus.valueOf(flag.getStatus())).reportIds(List.copyOf(reportIds))
+                .status(AbuseFlagStatus.valueOf(flag.getStatus()))
+                .adminDecision(resolveAdminDecision(flag))
+                .reportIds(List.copyOf(reportIds))
                 .createdAt(flag.getCreatedAt()).build();
+    }
+
+    private String resolveAdminDecision(AbuseFlag flag) {
+        if (AbuseFlagStatus.PENDING.name().equals(flag.getStatus())) {
+            return null;
+        }
+        String prefix = "DECIDE_ABUSE_ESCALATION_";
+        if (auditLogRepository != null) {
+            List<AuditLog> logs = auditLogRepository
+                    .findByEntityTypeAndEntityIdOrderByCreatedAtDescIdDesc("ABUSE_FLAG", flag.getId());
+            for (AuditLog log : logs) {
+                String action = log.getAction();
+                if (action != null && action.startsWith(prefix)) {
+                    return action.substring(prefix.length());
+                }
+                if ("REVIEW_ABUSE_ESCALATION".equals(action)) {
+                    return AbuseFlagStatus.DISMISSED.name().equals(log.getNewValue())
+                            ? AbuseEscalationDecision.DISMISS.name()
+                            : AbuseEscalationDecision.FLAG.name();
+                }
+            }
+        }
+        return AbuseFlagStatus.DISMISSED.name().equals(flag.getStatus())
+                ? AbuseEscalationDecision.DISMISS.name()
+                : AbuseEscalationDecision.FLAG.name();
     }
 }

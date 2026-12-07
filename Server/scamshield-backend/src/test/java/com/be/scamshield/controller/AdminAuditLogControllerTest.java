@@ -1,6 +1,7 @@
 package com.be.scamshield.controller;
 
 import com.be.scamshield.config.SecurityConfig;
+import com.be.scamshield.constant.AuditLogActionGroup;
 import com.be.scamshield.dto.PaginatedResponse;
 import com.be.scamshield.dto.admin.AdminAuditLogResponse;
 import com.be.scamshield.dto.request.AdminAuditLogFilterRequest;
@@ -46,16 +47,18 @@ class AdminAuditLogControllerTest {
     void adminReceivesPaginatedDataAndAllQueryParametersAreBound() throws Exception {
         var item = new AdminAuditLogResponse(7L, 2L, "Kiểm duyệt viên", "DISPUTE_RETRACT",
                 "DISPUTE", 41L, "PENDING", "APPROVED", "OWNERSHIP_VERIFIED", "Bằng chứng xác thực",
-                OffsetDateTime.parse("2026-12-02T09:00:00+07:00"));
+                OffsetDateTime.parse("2026-12-02T09:00:00+07:00"), AuditLogActionGroup.APPROVED);
         when(service.list(any())).thenReturn(new PaginatedResponse<>(List.of(item), 1, 11, 2, 10, false, true));
 
         mvc.perform(get(PATH).with(user("admin").roles("ADMINISTRATOR"))
                         .param("entityType", "DISPUTE").param("entityId", "41")
                         .param("action", "DISPUTE_RETRACT").param("reasonCode", "OWNERSHIP_VERIFIED")
+                        .param("actionGroup", "APPROVED")
                         .param("keyword", "xác thực").param("page", "1").param("size", "10"))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.data.currentPage").value(1))
                 .andExpect(jsonPath("$.data.data[0].reasonCode").value("OWNERSHIP_VERIFIED"))
+                .andExpect(jsonPath("$.data.data[0].actionGroup").value("APPROVED"))
                 .andExpect(jsonPath("$.data.data[0].ipHash").doesNotExist());
 
         var filter = ArgumentCaptor.forClass(AdminAuditLogFilterRequest.class);
@@ -64,6 +67,7 @@ class AdminAuditLogControllerTest {
         assertThat(value.getEntityType()).isEqualTo("DISPUTE");
         assertThat(value.getEntityId()).isEqualTo(41L);
         assertThat(value.getAction()).isEqualTo("DISPUTE_RETRACT");
+        assertThat(value.getActionGroup()).isEqualTo(AuditLogActionGroup.APPROVED);
         assertThat(value.getReasonCode()).isEqualTo("OWNERSHIP_VERIFIED");
         assertThat(value.getKeyword()).isEqualTo("xác thực");
         assertThat(value.getPage()).isEqualTo(1);

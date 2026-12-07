@@ -111,7 +111,7 @@ export function DisputeVerdictForm({
             htmlFor="dispute-verdict-reason-code"
             className="block text-xs font-bold text-slate-700 dark:text-slate-300"
           >
-            MÃ LÝ DO PHÁN QUYẾT BẮT BUỘC *
+            LÝ DO PHÁN QUYẾT BẮT BUỘC *
           </label>
           <select
             id="dispute-verdict-reason-code"
@@ -125,12 +125,12 @@ export function DisputeVerdictForm({
           >
             <option value="">
               {verdict
-                ? "— Chọn mã lý do chuẩn hóa bắt buộc —"
+                ? "— Chọn lý do phán quyết —"
                 : "Vui lòng chọn phán quyết trước"}
             </option>
             {reasonCodeOptions.map((item) => (
               <option key={item.code} value={item.code}>
-                {item.label} ({item.code})
+                {item.label}
               </option>
             ))}
           </select>

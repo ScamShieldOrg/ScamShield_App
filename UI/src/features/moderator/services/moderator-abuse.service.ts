@@ -163,4 +163,25 @@ export const moderatorAbuseService = {
       throw error
     }
   },
+
+  async dismissSuspect(
+    userId: number,
+    reason?: string
+  ): Promise<ModeratorAbuseEscalationItem> {
+    try {
+      const response = await authorizeApi.post<ApiResponse<ModeratorAbuseEscalationItem>>(
+        `/moderator/users/${userId}/abuse-escalations/dismiss`,
+        reason ? { reason } : {}
+      )
+      if (!response.data.isSuccess || !response.data.data) {
+        throw new Error(response.data.message || "Không thể bỏ qua nghi vấn lạm dụng.")
+      }
+      return response.data.data
+    } catch (error) {
+      if (axios.isAxiosError<ApiResponse<unknown>>(error)) {
+        throw new Error(error.response?.data?.message || "Không thể kết nối máy chủ.")
+      }
+      throw error
+    }
+  },
 }

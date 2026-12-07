@@ -136,6 +136,6 @@ export function getModerationReasonCodeLabel(
   if (!code) return null
   return (
     MODERATION_REASON_CODE_OPTIONS.find((item) => item.code === code)?.label ??
-    code
+    null
   )
 }

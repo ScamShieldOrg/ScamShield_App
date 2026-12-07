@@ -93,6 +93,102 @@ class ModeratorAbuseSuspectServiceImplTest {
         assertThat(escalated.getFirst().getLatestEscalationCode()).isEqualTo("ESC-0007");
     }
 
+    @Test
+    void getSuspectsAppliesNewerDismissalCutoffWhenOlderOpenFlagExists() {
+        ModeratorAbuseSuspectServiceImpl service = new ModeratorAbuseSuspectServiceImpl(
+                reportRepository, abuseFlagRepository, moderationActionRepository, whitelistEntryRepository, clock
+        );
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        AbuseSuspectAggregate repeatUser = mockAggregate(30L, "Lê Văn C", "c@test.com", 1L, 1L, 0L, 0L, 1L);
+        when(reportRepository.findAbuseSuspectAggregates(any(), any(), eq(3L), eq(5L), eq(2L), eq(50.0d)))
+                .thenReturn(List.of(repeatUser));
+
+        User u3 = User.builder().id(30L).fullName("Lê Văn C").build();
+        AbuseFlag olderOpenFlag = AbuseFlag.builder()
+                .id(5L)
+                .user(u3)
+                .status(AbuseFlagStatus.OPEN.name())
+                .flagType(AbuseFlagType.BULK_REPORTING.name())
+                .createdAt(now.minusDays(10))
+                .build();
+        AbuseFlag newerDismissedFlag = AbuseFlag.builder()
+                .id(8L)
+                .user(u3)
+                .status(AbuseFlagStatus.DISMISSED.name())
+                .flagType(AbuseFlagType.OTHER.name())
+                .createdAt(now.minusDays(2))
+                .resolvedAt(now.minusDays(2))
+                .build();
+        when(abuseFlagRepository.findByUserIdInOrderByCreatedAtDescIdDesc(List.of(30L)))
+                .thenReturn(List.of(newerDismissedFlag, olderOpenFlag));
+
+        Indicator ind = Indicator.builder().id(99L).type(IndicatorType.PHONE).displayValue("0912345678").build();
+        Report singleNewReport = Report.builder()
+                .id(201L)
+                .reporterUser(u3)
+                .indicator(ind)
+                .status(ReportStatus.PENDING)
+                .createdAt(now.minusDays(1))
+                .build();
+        when(reportRepository.findByReporterUserIdInOrderByCreatedAtDescIdDesc(List.of(30L)))
+                .thenReturn(List.of(singleNewReport));
+        when(moderationActionRepository.findByReportIdInOrderByCreatedAtDescIdDesc(List.of(201L)))
+                .thenReturn(List.of());
+        when(whitelistEntryRepository.findVerifiedForCheck(any(), any(), any())).thenReturn(List.of());
+
+        assertThat(service.getSuspects("PENDING", null)).isEmpty();
+    }
+
+    @Test
+    void getSuspectsUsesSevenDayWindowAndAllReportsDenominatorAfterDismissal() {
+        ModeratorAbuseSuspectServiceImpl service = new ModeratorAbuseSuspectServiceImpl(
+                reportRepository, abuseFlagRepository, moderationActionRepository, whitelistEntryRepository, clock
+        );
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        AbuseSuspectAggregate eligibleUser = mockAggregate(40L, "Phạm Thị D", "d@test.com", 0L, 3L, 2L, 2L, 3L);
+        when(reportRepository.findAbuseSuspectAggregates(any(), any(), eq(3L), eq(5L), eq(2L), eq(50.0d)))
+                .thenReturn(List.of(eligibleUser));
+
+        User u4 = User.builder().id(40L).fullName("Phạm Thị D").build();
+        AbuseFlag dismissed20DaysAgo = AbuseFlag.builder()
+                .id(9L)
+                .user(u4)
+                .status(AbuseFlagStatus.DISMISSED.name())
+                .flagType(AbuseFlagType.OTHER.name())
+                .createdAt(now.minusDays(20))
+                .resolvedAt(now.minusDays(20))
+                .build();
+        when(abuseFlagRepository.findByUserIdInOrderByCreatedAtDescIdDesc(List.of(40L)))
+                .thenReturn(List.of(dismissed20DaysAgo));
+
+        Indicator ind = Indicator.builder().id(99L).type(IndicatorType.PHONE).displayValue("0912345678").build();
+        java.util.ArrayList<Report> reports = new java.util.ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            reports.add(Report.builder()
+                    .id(300L + i)
+                    .reporterUser(u4)
+                    .indicator(ind)
+                    .status(ReportStatus.APPROVED)
+                    .createdAt(now.minusDays(10))
+                    .build());
+        }
+        reports.add(Report.builder().id(311L).reporterUser(u4).indicator(ind).status(ReportStatus.REJECTED).createdAt(now.minusDays(3)).build());
+        reports.add(Report.builder().id(312L).reporterUser(u4).indicator(ind).status(ReportStatus.REJECTED).createdAt(now.minusDays(2)).build());
+        reports.add(Report.builder().id(313L).reporterUser(u4).indicator(ind).status(ReportStatus.PENDING).createdAt(now.minusDays(2)).build());
+
+        when(reportRepository.findByReporterUserIdInOrderByCreatedAtDescIdDesc(List.of(40L)))
+                .thenReturn(reports);
+        when(moderationActionRepository.findByReportIdInOrderByCreatedAtDescIdDesc(any()))
+                .thenReturn(List.of());
+        when(whitelistEntryRepository.findVerifiedForCheck(any(), any(), any())).thenReturn(List.of());
+
+        List<ModeratorAbuseSuspectResponse> pending = service.getSuspects("PENDING", null);
+        assertThat(pending).hasSize(1);
+        assertThat(pending.getFirst().getUserId()).isEqualTo(40L);
+    }
+
     private AbuseSuspectAggregate mockAggregate(
             Long userId, String fullName, String email,
             long reports24h, long total, long reviewed, long rejected, long distinctTargets) {
