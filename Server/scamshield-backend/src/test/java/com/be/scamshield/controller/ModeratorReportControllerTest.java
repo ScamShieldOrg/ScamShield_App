@@ -45,6 +45,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -346,32 +347,55 @@ class ModeratorReportControllerTest {
     }
 
     @Test
-    void submitDecision_WhenMerge_ReturnsSuccess() throws Exception {
-        ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
-                .decision(ModeratorDecisionRequest.DecisionType.MERGE)
-                .reasonCode(ModerationReasonCode.DUPLICATE_ACTIVE_INDICATOR)
-                .reason("Báo cáo trùng số điện thoại và nội dung với hồ sơ gốc đã được xác nhận trước đó")
-                .targetReportId(1820L)
-                .build();
-
-        ModeratorReportResponse mergedResponse = ModeratorReportResponse.builder()
-                .id("CS-2024-1891")
-                .rawId(1891L)
-                .mergedIntoReportId(1820L)
-                .status("Merged")
-                .build();
-
-        when(moderatorReportService.makeDecision(eq(1891L), any(), any(ModeratorDecisionRequest.class)))
-                .thenReturn(mergedResponse);
-
+    void submitDecision_WhenMergeRequested_ReturnsBadRequestWithoutCallingService() throws Exception {
+        String request = """
+                {"decision":"MERGE","reasonCode":"OTHER_APPROVE",
+                 "reason":"Báo cáo trùng nội dung với hồ sơ gốc đã được xác nhận", "targetReportId":1820}
+                """;
         mvc.perform(put(BASE_URL + "/1891")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request))
+                        .contentType(MediaType.APPLICATION_JSON).content(request)
                         .with(authentication(moderatorAuth)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.isSuccess").value(true))
-                .andExpect(jsonPath("$.data.status").value("Merged"))
-                .andExpect(jsonPath("$.data.mergedIntoReportId").value(1820));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.isSuccess").value(false));
+        verifyNoInteractions(moderatorReportService);
+    }
+
+    @Test
+    void submitDecisionWithImage_WhenMergeRequested_ReturnsBadRequestWithoutCallingService() throws Exception {
+        var request = new MockMultipartFile("request", "request.json", MediaType.APPLICATION_JSON_VALUE,
+                """
+                {"decision":"MERGE","reasonCode":"OTHER_APPROVE",
+                 "reason":"Báo cáo trùng nội dung với hồ sơ gốc đã được xác nhận"}
+                """.getBytes(StandardCharsets.UTF_8));
+        var image = new MockMultipartFile("publicImage", "proof.png", "image/png", new byte[]{1, 2, 3});
+        mvc.perform(multipart(HttpMethod.PUT, BASE_URL + "/1891").file(request).file(image)
+                        .param("publicEvidenceId", "1").param("publicImageConfirmed", "true")
+                        .with(authentication(moderatorAuth)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.isSuccess").value(false));
+        verifyNoInteractions(moderatorReportService);
+    }
+
+    @Test
+    void submitDecision_WithHiddenDropdownDefaults_AcceptsAllDecisions() throws Exception {
+        for (var decision : ModeratorDecisionRequest.DecisionType.values()) {
+            var code = switch (decision) {
+                case APPROVE -> ModerationReasonCode.OTHER_APPROVE;
+                case REJECT -> ModerationReasonCode.OTHER_REJECT;
+            };
+            var request = ModeratorDecisionRequest.builder()
+                    .decision(decision).reasonCode(code)
+                    .reason("Đã đối chiếu minh chứng và ghi nhận căn cứ xử lý")
+                    .build();
+            when(moderatorReportService.makeDecision(eq(1891L), any(), any(ModeratorDecisionRequest.class)))
+                    .thenReturn(mockReportResponse);
+            mvc.perform(put(BASE_URL + "/1891")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(request))
+                            .with(authentication(moderatorAuth)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.isSuccess").value(true));
+        }
     }
 
     @Test

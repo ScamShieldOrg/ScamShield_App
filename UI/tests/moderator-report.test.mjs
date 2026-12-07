@@ -69,7 +69,7 @@ test("decision sends the selected report, reason code and trimmed justification"
     assert.equal(url, "/moderator/reports/41")
     assert.deepEqual(body, {
       decision: "APPROVE", reasonCode: "VERIFIED_SCAM_EVIDENCE", reason,
-      categoryId: 2, targetReportId: undefined, impersonatedPartnerId: undefined,
+      categoryId: 2, impersonatedPartnerId: undefined,
       publicReason: undefined, publicEvidenceSummary: undefined,
     })
     assert.equal(Object.hasOwn(body, "selectedTaxonomies"), false)
@@ -126,15 +126,15 @@ test("review detail enables only assigned owner while reviewing", () => {
 
 
 
-test("decision form only marks actual draft changes as dirty", () => {
+test("decision form tracks draft changes and submits without brand linking or reason dropdown", async () => {
   const React = require("react")
   const state = []
   let cursor = 0
   const changes = []
+  const submissions = []
   const { ReportDecisionForm } = load("src/components/features/moderator/report-decision-form.tsx", {}, {
     "@phosphor-icons/react": icons,
     "@/features/moderator/constants/moderation-reason-codes": reasonCodes,
-    "./incident-publication-fields": { IncidentPublicationFields: () => null },
     "@/lib/utils": { cn },
     "@/features/report/services/report.service": { getReportCategories: async () => [] },
     react: { ...React, useEffect: () => {}, useRef: initial => ({ current: initial }), useState: initial => {
@@ -143,7 +143,7 @@ test("decision form only marks actual draft changes as dirty", () => {
       return [state[index], value => { state[index] = value }]
     } },
   })
-  const render = () => { cursor = 0; return ReportDecisionForm({ reportId: 41, selectedTaxonomies: [], onSubmit: async () => {}, onDirtyChange: dirty => changes.push(dirty) }) }
+  const render = () => { cursor = 0; return ReportDecisionForm({ reportId: 41, selectedTaxonomies: [], onSubmit: async payload => submissions.push(payload), onDirtyChange: dirty => changes.push(dirty) }) }
   const find = (node, predicate) => {
     if (!node || typeof node !== "object") return undefined
     if (predicate(node)) return node
@@ -164,6 +164,25 @@ test("decision form only marks actual draft changes as dirty", () => {
   assert.equal(changes.at(-1), true)
   textarea().props.onChange({ target: { value: "" } })
   assert.equal(changes.at(-1), true)
+  assert.equal(find(render(), node => node.type === "button" && find(node, child => child.props.children === "Gộp trùng")), undefined)
+  assert.equal(find(render(), node => node.props.id === "moderation-merge-target"), undefined)
+  for (const [label, action, code] of [["Chấp thuận", "APPROVE", "OTHER_APPROVE"], ["Từ chối", "REJECT", "OTHER_REJECT"]]) {
+    const button = find(render(), node => node.type === "button" && find(node, child => child.props.children === label))
+    button.props.onClick()
+    assert.equal(find(render(), node => node.props.id === "moderation-reason-code"), undefined)
+    assert.equal(find(render(), node => typeof node.type === "function" && node.type.name === "IncidentPublicationFields"), undefined)
+    assert.equal(find(render(), node => node.props.type === "submit").props.disabled, true)
+    const reason = "Đã đối chiếu minh chứng và ghi nhận căn cứ xử lý"
+    textarea().props.onChange({ target: { value: `  ${reason}  ` } })
+    assert.equal(find(render(), node => node.props.type === "submit").props.disabled, false)
+    await find(render(), node => node.type === "form").props.onSubmit({ preventDefault() {} })
+    assert.equal(submissions.at(-1).decision, action)
+    assert.equal(submissions.at(-1).reasonCode, code)
+    assert.equal(submissions.at(-1).reason, reason)
+    assert.equal(Object.hasOwn(submissions.at(-1), "impersonatedPartnerId"), false)
+    assert.equal(Object.hasOwn(submissions.at(-1), "targetReportId"), false)
+    textarea().props.onChange({ target: { value: "" } })
+  }
 })
 
 test("opening a pending report persists IN_REVIEW without a session token", async () => {

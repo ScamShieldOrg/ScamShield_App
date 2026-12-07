@@ -170,7 +170,6 @@ export async function submitModerationDecision(
       decision: payload.decision,
       reasonCode: payload.reasonCode,
       reason: payload.reason.trim(),
-      targetReportId: payload.targetReportId,
       categoryId: payload.categoryId,
       impersonatedPartnerId: payload.impersonatedPartnerId,
       publicReason: payload.publicReason,

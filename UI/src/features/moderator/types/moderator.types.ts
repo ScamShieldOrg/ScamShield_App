@@ -126,10 +126,9 @@ export interface ModerationDecisionPayload {
   publicEvidenceSummary?: string
   reportId: string | number
   rawId?: number
-  decision: "APPROVE" | "REJECT" | "MERGE"
+  decision: "APPROVE" | "REJECT"
   reasonCode: ModerationReasonCode
   reason: string
-  targetReportId?: number
   categoryId?: number
   selectedTaxonomies?: string[]
   publicImages?: { evidenceId: number; file: File }[]

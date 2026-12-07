@@ -22,26 +22,21 @@ public class ModeratorDecisionRequest {
 
     public enum DecisionType {
         APPROVE,
-        REJECT,
-        MERGE
+        REJECT
     }
 
     @NotNull(message = "Quyết định kiểm duyệt không được để trống")
-    @Schema(description = "Quyết định kiểm duyệt (APPROVE: Phê duyệt, REJECT: Từ chối, MERGE: Gộp báo cáo trùng)", example = "APPROVE")
+    @Schema(description = "Quyết định kiểm duyệt (APPROVE: Phê duyệt, REJECT: Từ chối)", example = "APPROVE")
     private DecisionType decision;
 
     @NotNull(message = "Mã lý do kiểm duyệt không được để trống")
-    @Schema(description = "Mã lý do chuẩn hóa bắt buộc tương ứng với quyết định APPROVE / REJECT / MERGE", example = "VERIFIED_SCAM_EVIDENCE")
+    @Schema(description = "Mã lý do chuẩn hóa bắt buộc tương ứng với quyết định APPROVE / REJECT", example = "VERIFIED_SCAM_EVIDENCE")
     private ModerationReasonCode reasonCode;
 
     @NotBlank(message = "Lý do kiểm duyệt không được để trống")
     @Size(max = 2000, message = "Lý do tối đa 2000 ký tự")
-    @Schema(description = "Lý do chi tiết bắt buộc cho mọi quyết định APPROVE / REJECT / MERGE (20–2000 ký tự)", example = "Đã đối chiếu chứng từ giao dịch ngân hàng khớp số tài khoản lừa đảo")
+    @Schema(description = "Lý do chi tiết bắt buộc cho mọi quyết định APPROVE / REJECT (20–2000 ký tự)", example = "Đã đối chiếu chứng từ giao dịch ngân hàng khớp số tài khoản lừa đảo")
     private String reason;
-
-    @Positive(message = "ID báo cáo gốc phải lớn hơn 0")
-    @Schema(description = "ID báo cáo gốc để gộp khi chọn MERGE (nếu để trống hệ thống tự tìm theo chỉ số trùng)", example = "1820")
-    private Long targetReportId;
 
     @Size(max = 255, message = "Lý do công khai tối đa 255 ký tự")
     private String publicReason;
@@ -74,7 +69,6 @@ public class ModeratorDecisionRequest {
         ModerationReasonCode.ActionGroup expectedGroup = switch (decision) {
             case APPROVE -> ModerationReasonCode.ActionGroup.APPROVE;
             case REJECT -> ModerationReasonCode.ActionGroup.REJECT;
-            case MERGE -> ModerationReasonCode.ActionGroup.MERGE;
         };
         return reasonCode.supports(expectedGroup);
     }
