@@ -1,10 +1,13 @@
 "use client"
 
-import { getReportTargetTypeWarning } from "@/features/report/utils/report-target"
+import {
+  detectReportThreatType,
+  getReportTargetTypeWarning,
+  reportTargetLabels,
+} from "@/features/report/utils/report-target"
 import {
   formatReportPhoneInput,
   isCompleteReportPhone,
-  limitReportPhoneInput,
 } from "@/features/report/utils/report-phone"
 
 import { Combobox } from "@base-ui/react/combobox"
@@ -21,6 +24,7 @@ import {
   Bank,
   CaretDown,
   Check,
+  Scan,
   Shield,
   MapPin,
 } from "@phosphor-icons/react"
@@ -44,7 +48,6 @@ import {
   reportControlClass,
   reportInputClass,
   reportSectionClass,
-  threatTypeFromInputType,
   truncateText,
 } from "./report-form-helpers"
 import {
@@ -95,13 +98,15 @@ function ReportFormContent({
   const checkIdParam = searchParams.get("checkId")?.trim() ?? ""
 
   const [prefillDraft] = useState(() => peekReportPrefill())
-  const [threatType, setThreatType] = useState<ReportThreatType | null>(() =>
-    threatTypeFromInputType(prefillDraft?.inputType)
-  )
+  const [selectedThreatType, setSelectedThreatType] =
+    useState<ReportThreatType | null>(null)
   const [targetIdentifier, setTargetIdentifier] = useState(
     () => prefillDraft?.targetIdentifier?.trim() ?? ""
   )
   const [targetTouched, setTargetTouched] = useState(false)
+  const targetEditedRef = useRef(false)
+  const detectedThreatType = selectedThreatType ? null : detectReportThreatType(targetIdentifier)
+  const threatType = selectedThreatType ?? detectedThreatType
 
   const [regions, setRegions] = useState<DashboardRegionOption[]>([])
   const [regionName, setRegionName] = useState("")
@@ -215,10 +220,10 @@ function ReportFormContent({
       try {
         const result = await getScamCheckResult(checkId)
         if (cancelled) return
-        const resultThreatType = threatTypeFromInputType(result.inputType)
-        if (resultThreatType) setThreatType(resultThreatType)
         const matchedValue = result.matchedIndicator?.value?.trim()
-        if (matchedValue) setTargetIdentifier(matchedValue)
+        if (!targetEditedRef.current && matchedValue) {
+          setTargetIdentifier(matchedValue)
+        }
         const summary =
           result.aiDetails?.verdict.summary?.trim() ||
           result.explanation?.trim()
@@ -277,10 +282,10 @@ function ReportFormContent({
             : "Vui lòng xác nhận thông tin cung cấp là trung thực.",
         { toastId: "report-required-fields" }
       )
-      const firstMissing = !threatType
-        ? threatGroupRef.current?.querySelector<HTMLButtonElement>("button")
-        : !targetIdentifier.trim()
-          ? targetRef.current
+      const firstMissing = !targetIdentifier.trim()
+        ? targetRef.current
+        : !threatType
+          ? threatGroupRef.current?.querySelector<HTMLButtonElement>("button")
           : !regionCode
             ? regionRef.current
             : !category.trim()
@@ -313,7 +318,7 @@ function ReportFormContent({
         threatType,
         targetIdentifier:
           threatType === "PHONE"
-            ? targetIdentifier.replace(/\s/g, "")
+            ? targetIdentifier.replace(/[\s.()-]/g, "")
             : targetIdentifier.trim(),
         category,
         description: description.trim(),
@@ -326,7 +331,7 @@ function ReportFormContent({
       })
 
       if (!activeRef.current) return
-      setThreatType(null)
+      setSelectedThreatType(null)
       setTargetIdentifier("")
       setTargetTouched(false)
       setCategory("")
@@ -361,19 +366,6 @@ function ReportFormContent({
       <fieldset disabled={isBusy} className="min-w-0 space-y-4">
         <section id="report-target" tabIndex={-1} aria-labelledby="report-target-heading" ref={threatGroupRef} className={themedSectionClass}>
           <ReportSectionHeading number={1} id="report-target-heading">Đối tượng báo cáo</ReportSectionHeading>
-          <ReportThreatTypeSelector
-            selectedType={threatType}
-            onSelect={setThreatType}
-            invalid={threatTypeMissing}
-          />
-          {threatTypeMissing && (
-            <p
-              id="report-threat-type-error"
-              className="text-xs font-medium text-rose-700 dark:text-rose-300"
-            >
-              Vui lòng chọn loại đối tượng báo cáo.
-            </p>
-          )}
           <div className="space-y-1.5 font-sans">
             <div className="flex items-center justify-between">
               <label
@@ -398,9 +390,8 @@ function ReportFormContent({
                 ref={targetRef}
                 id="report-target-identifier"
                 type="text"
-                inputMode={threatType === "PHONE" ? "tel" : undefined}
+                inputMode={selectedThreatType === "PHONE" ? "tel" : undefined}
                 required
-                disabled={!threatType}
                 aria-invalid={targetMissing || Boolean(showTypeWarning)}
                 aria-describedby={
                   targetMissing
@@ -409,29 +400,52 @@ function ReportFormContent({
                       ? "report-target-type-warning"
                       : undefined
                 }
-                value={
-                  threatType === "PHONE" || threatType === null
-                    ? formatReportPhoneInput(targetIdentifier)
-                    : targetIdentifier
-                }
+                value={targetIdentifier}
                 onChange={(e) => {
-                  const value = e.target.value
-                  setTargetIdentifier((previous) =>
-                    threatType === "PHONE" ? limitReportPhoneInput(value, previous) : value
-                  )
+                  targetEditedRef.current = true
+                  setTargetIdentifier(e.target.value)
                 }}
-                onBlur={() => setTargetTouched(true)}
+                onBlur={() => {
+                  setTargetTouched(true)
+                  if (threatType === "PHONE") {
+                    setTargetIdentifier(formatReportPhoneInput(targetIdentifier))
+                  }
+                }}
                 placeholder={
                   !threatType
-                    ? "Chọn loại đối tượng báo cáo trước"
+                    ? "Nhập số điện thoại, website hoặc tài khoản ngân hàng"
                     : threatType === "PHONE"
                       ? "VD: 0912 345 678 hoặc +84 912 345 678"
                       : threatType === "WEBSITE"
                         ? "Nhập URL website giả mạo..."
                         : "Nhập số tài khoản ngân hàng thụ hưởng..."
                 }
-                className={`${reportInputClass} disabled:cursor-not-allowed disabled:opacity-70`}
+                className={`${reportInputClass} pr-36 disabled:cursor-not-allowed disabled:opacity-70`}
               />
+              <div className="absolute inset-y-0 right-2 flex items-center">
+                {selectedThreatType ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      targetEditedRef.current = true
+                      setSelectedThreatType(null)
+                      targetRef.current?.focus()
+                    }}
+                    className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs font-semibold whitespace-nowrap text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <Scan aria-hidden="true" size={14} />
+                    Tự nhận diện
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-sky-100 px-2 py-1.5 text-xs font-semibold whitespace-nowrap text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+                    <Scan aria-hidden="true" size={14} />
+                    Tự nhận diện
+                  </span>
+                )}
+              </div>
+              <span role="status" className="sr-only">
+                {detectedThreatType && `Đã nhận diện ${reportTargetLabels[detectedThreatType]}.`}
+              </span>
             </div>
             {showTypeWarning && (
               <p
@@ -451,6 +465,22 @@ function ReportFormContent({
               </p>
             )}
           </div>
+          <ReportThreatTypeSelector
+            selectedType={threatType}
+            onSelect={(type) => {
+              targetEditedRef.current = true
+              setSelectedThreatType(type)
+            }}
+            invalid={threatTypeMissing}
+          />
+          {threatTypeMissing && (
+            <p
+              id="report-threat-type-error"
+              className="text-xs font-medium text-rose-700 dark:text-rose-300"
+            >
+              Vui lòng chọn loại đối tượng báo cáo.
+            </p>
+          )}
         </section>
 
         <section id="report-evidence" tabIndex={-1} aria-labelledby="report-evidence-heading" className={themedSectionClass}>

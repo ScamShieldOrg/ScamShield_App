@@ -229,7 +229,7 @@ export function ScamActionBar({
         <div className="flex flex-wrap items-center gap-2">
           {mode === "user" ? (
             <>
-              {riskLevel !== "DANGEROUS" && (reportIsPrimary ? (
+              {(!isBlacklistResult || riskLevel !== "DANGEROUS") && (reportIsPrimary ? (
                 <Link
                   href={`/user/reports/new?scanId=${encodeURIComponent(scanId)}`}
                   onClick={handleReportClick}
