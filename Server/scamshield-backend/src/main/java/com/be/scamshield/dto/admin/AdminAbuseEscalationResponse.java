@@ -35,6 +35,9 @@ public class AdminAbuseEscalationResponse {
     private String evidence;
     private AbuseFlagStatus status;
 
+    @Schema(description = "Quyết định xử lý gần nhất của quản trị viên (FLAG, SUSPEND, BAN, DISMISS), null nếu chưa xử lý")
+    private String adminDecision;
+
     @Schema(description = "Các ID báo cáo liên quan, bao gồm liên kết report_id của hồ sơ cũ")
     private List<Long> reportIds;
     private LocalDateTime createdAt;

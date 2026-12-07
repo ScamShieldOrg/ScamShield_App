@@ -7,13 +7,7 @@ export default function UserLayout({
   children: React.ReactNode
 }>) {
   return (
-    <RoleGuard
-      allowedRoles={[
-        "REGISTERED_USER",
-        "ADMINISTRATOR",
-        "BUSINESS_PARTNER",
-      ]}
-    >
+    <RoleGuard allowedRoles={["REGISTERED_USER"]}>
       <UserDashboardShell>{children}</UserDashboardShell>
     </RoleGuard>
   )

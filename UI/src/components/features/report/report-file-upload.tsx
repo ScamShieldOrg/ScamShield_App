@@ -5,6 +5,7 @@ import { CloudArrowUp, FilePdf, Shield, ShieldCheck, X } from "@phosphor-icons/r
 import { cn } from "@/lib/utils"
 import type { ReportAttachment } from "@/features/report/hooks/use-report-attachments"
 import { EvidenceImageEditor } from "./evidence-image-editor"
+import { EvidenceViewerButton } from "./evidence-viewer"
 import {
   formatReportFileSize,
   MAX_REPORT_FILES,
@@ -163,42 +164,41 @@ export function ReportFileUpload({
                 )}
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <a
-                    href={previewUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-primary"
-                    aria-label={`Xem tệp ${file.name} trong thẻ mới`}
+                  <EvidenceViewerButton
+                    name={file.name}
+                    getUrl={async () => previewUrl}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-primary"
+                    aria-label={`Xem tệp ${file.name}`}
                   >
                     {file.name.toLowerCase().endsWith(".pdf") ? (
-                      <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400">
+                      <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400">
                         <FilePdf size={26} />
-                      </div>
+                      </span>
                     ) : (
-                      <div
+                      <span
                         role="img"
                         aria-label={`Ảnh xem trước ${file.name}`}
                         className="size-12 shrink-0 rounded-lg bg-muted bg-contain bg-center bg-no-repeat"
                         style={{ backgroundImage: `url("${previewUrl}")` }}
                       />
                     )}
-                    <div className="min-w-0">
-                      <p
-                        className="truncate text-xs font-semibold text-foreground"
+                    <span className="min-w-0">
+                      <span
+                        className="block truncate text-xs font-semibold text-foreground"
                         title={file.name}
                       >
                         {file.name}
-                      </p>
+                      </span>
                       {editing?.id === id && (
                         <span className="inline-block rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800 dark:bg-sky-900/60 dark:text-sky-200">
                           Đang chỉnh sửa
                         </span>
                       )}
-                      <p className="text-[11px] text-muted-foreground">
+                      <span className="block text-[11px] text-muted-foreground">
                         {formatReportFileSize(file.size)} · Xem tệp
-                      </p>
-                    </div>
-                  </a>
+                      </span>
+                    </span>
+                  </EvidenceViewerButton>
                   <button
                     type="button"
                     disabled={disabled}
