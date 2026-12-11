@@ -44,7 +44,9 @@ public class AudioRecordingProperties {
         private String accessKeyId = "";
         private String secretAccessKey = "";
         private String endpointOverride = "";
-        private String bucketName = "call-recordings";
+        private String bucketName = "evidences";
+        /** Dedicated folder prefix inside the shared Supabase Storage bucket. */
+        private String folderPrefix = "audio-recordings";
         private long playbackUrlExpirationSeconds = 900L;
         private boolean localFallbackEnabled = false;
         private String localFallbackDir = "";

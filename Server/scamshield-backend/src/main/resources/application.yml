@@ -140,11 +140,12 @@ app:
     ffprobe-executable: ${AUDIO_FFPROBE_EXECUTABLE:ffprobe}
     ffprobe-timeout-seconds: ${AUDIO_FFPROBE_TIMEOUT_SECONDS:15}
     storage:
-      region: ${AUDIO_STORAGE_REGION:${SUPABASE_STORAGE_REGION:${AWS_REGION:ap-south-1}}}
-      access-key-id: ${AUDIO_STORAGE_ACCESS_KEY:${SUPABASE_STORAGE_ACCESS_KEY:${AWS_ACCESS_KEY_ID:}}}
-      secret-access-key: ${AUDIO_STORAGE_SECRET_KEY:${SUPABASE_STORAGE_SECRET_KEY:${AWS_SECRET_ACCESS_KEY:}}}
-      endpoint-override: ${AUDIO_STORAGE_ENDPOINT:${SUPABASE_STORAGE_ENDPOINT:${AWS_S3_ENDPOINT_OVERRIDE:}}}
-      bucket-name: ${AUDIO_STORAGE_BUCKET_NAME:call-recordings}
+      region: ${app.supabase.storage.region}
+      access-key-id: ${app.supabase.storage.access-key-id}
+      secret-access-key: ${app.supabase.storage.secret-access-key}
+      endpoint-override: ${app.supabase.storage.endpoint-override}
+      bucket-name: ${app.supabase.storage.bucket-name}
+      folder-prefix: ${AUDIO_STORAGE_FOLDER_PREFIX:audio-recordings}
       playback-url-expiration-seconds: ${AUDIO_PLAYBACK_URL_EXPIRATION_SECONDS:900}
       local-fallback-enabled: ${AUDIO_STORAGE_LOCAL_FALLBACK_ENABLED:false}
       local-fallback-dir: ${AUDIO_STORAGE_LOCAL_FALLBACK_DIR:}

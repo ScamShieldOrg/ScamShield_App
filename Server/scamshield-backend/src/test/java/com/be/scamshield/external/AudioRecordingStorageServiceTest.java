@@ -49,13 +49,13 @@ class AudioRecordingStorageServiceTest {
 
         when(factory.createClient("ap-south-1", "ak", "sk", "https://s3.example")).thenReturn(s3);
         when(factory.createPresigner("ap-south-1", "ak", "sk", "https://s3.example", true)).thenReturn(presigner);
-        when(presigned.url()).thenReturn(URI.create("http://s3.example/call-recordings/audio/7/id.m4a?sig=1").toURL());
+        when(presigned.url()).thenReturn(URI.create("http://s3.example/evidences/audio-recordings/7/id.m4a?sig=1").toURL());
         when(presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(presigned);
 
         var service = new AudioRecordingStorageService(factory, props, repo);
         UUID id = UUID.randomUUID();
         String key = service.buildSystemStorageKey(7L, id, "m4a");
-        assertThat(key).isEqualTo("audio/7/" + id + ".m4a");
+        assertThat(key).isEqualTo("audio-recordings/7/" + id + ".m4a");
 
         Path tmp = Files.createTempFile("test-audio-", ".m4a");
         try {
@@ -83,31 +83,33 @@ class AudioRecordingStorageServiceTest {
         UUID missingObjectId = UUID.randomUUID();
         AudioRecording recoverable = AudioRecording.builder()
                 .id(recoverableId).userId(1L).clientRecordingId("c1")
-                .storageKey("audio/1/" + recoverableId + ".m4a")
+                .storageKey("audio-recordings/1/" + recoverableId + ".m4a")
                 .transcript("A: Xin chào").status(AudioRecordingStatus.UPLOADING)
                 .updatedAt(Instant.now().minus(30, ChronoUnit.MINUTES))
                 .build();
         AudioRecording missingObj = AudioRecording.builder()
                 .id(missingObjectId).userId(1L).clientRecordingId("c2")
-                .storageKey("audio/1/" + missingObjectId + ".m4a")
+                .storageKey("audio-recordings/1/" + missingObjectId + ".m4a")
                 .transcript("A: Alo").status(AudioRecordingStatus.UPLOADING)
                 .updatedAt(Instant.now().minus(30, ChronoUnit.MINUTES))
                 .build();
 
         when(repo.findByStatusAndUpdatedAtBefore(eq(AudioRecordingStatus.UPLOADING), any(Instant.class)))
                 .thenReturn(List.of(recoverable, missingObj));
-        when(s3.headObject(HeadObjectRequest.builder().bucket("call-recordings").key(recoverable.getStorageKey()).build()))
+        when(s3.headObject(HeadObjectRequest.builder().bucket("evidences").key(recoverable.getStorageKey()).build()))
                 .thenReturn(HeadObjectResponse.builder().build());
-        when(s3.headObject(HeadObjectRequest.builder().bucket("call-recordings").key(missingObj.getStorageKey()).build()))
+        when(s3.headObject(HeadObjectRequest.builder().bucket("evidences").key(missingObj.getStorageKey()).build()))
                 .thenThrow(NoSuchKeyException.builder().message("missing").build());
 
-        String orphanKey = "audio/99/orphan.m4a";
+        String orphanKey = "audio-recordings/99/orphan.m4a";
         String trackedKey = recoverable.getStorageKey();
+        String nonAudioSharedBucketKey = "evidences/users/1/evidence.png";
         when(s3.listObjectsV2(any(ListObjectsV2Request.class))).thenReturn(
                 ListObjectsV2Response.builder()
                         .contents(List.of(
                                 S3Object.builder().key(orphanKey).lastModified(Instant.now().minus(1, ChronoUnit.HOURS)).build(),
-                                S3Object.builder().key(trackedKey).lastModified(Instant.now().minus(1, ChronoUnit.HOURS)).build()
+                                S3Object.builder().key(trackedKey).lastModified(Instant.now().minus(1, ChronoUnit.HOURS)).build(),
+                                S3Object.builder().key(nonAudioSharedBucketKey).lastModified(Instant.now().minus(2, ChronoUnit.HOURS)).build()
                         ))
                         .isTruncated(false)
                         .build()
@@ -123,6 +125,7 @@ class AudioRecordingStorageServiceTest {
         verify(repo, times(2)).save(any(AudioRecording.class));
         verify(repo, never()).delete(any(AudioRecording.class));
         verify(s3, times(1)).deleteObject(any(Consumer.class));
+        verify(repo, never()).existsByStorageKey(nonAudioSharedBucketKey);
     }
 
     private AudioRecordingProperties configuredProps() {
@@ -131,7 +134,8 @@ class AudioRecordingStorageServiceTest {
         props.getStorage().setAccessKeyId("ak");
         props.getStorage().setSecretAccessKey("sk");
         props.getStorage().setEndpointOverride("https://s3.example");
-        props.getStorage().setBucketName("call-recordings");
+        props.getStorage().setBucketName("evidences");
+        props.getStorage().setFolderPrefix("audio-recordings");
         return props;
     }
 }

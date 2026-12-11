@@ -51,11 +51,23 @@ public class AudioRecordingStorageService {
         this.repository = repository;
     }
 
+    public String normalizedFolderPrefix() {
+        String raw = properties.getStorage().getFolderPrefix();
+        String trimmed = raw == null ? "" : raw.trim().replaceAll("^/+|/+$", "");
+        if (!StringUtils.hasText(trimmed)) {
+            return "audio-recordings";
+        }
+        if (trimmed.contains("..") || !trimmed.matches("[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*")) {
+            throw new IllegalStateException("Thư mục lưu trữ âm thanh (folder-prefix) không hợp lệ");
+        }
+        return trimmed;
+    }
+
     public String buildSystemStorageKey(Long userId, UUID recordingId, String canonicalExtension) {
         String safeExt = StringUtils.hasText(canonicalExtension)
                 ? canonicalExtension.replaceAll("[^a-zA-Z0-9]", "").toLowerCase()
                 : "m4a";
-        return "audio/" + userId + "/" + recordingId + "." + safeExt;
+        return normalizedFolderPrefix() + "/" + userId + "/" + recordingId + "." + safeExt;
     }
 
     public void uploadFile(String storageKey, Path filePath, String mimeType, String sha256Checksum) {
@@ -195,17 +207,20 @@ public class AudioRecordingStorageService {
     private void cleanupOrphanedS3Objects(Instant cutoff) {
         if (!isS3Configured()) return;
         var s3Cfg = properties.getStorage();
+        String folderPrefix = normalizedFolderPrefix() + "/";
         try (var client = clients.createClient(
                 s3Cfg.getRegion(), s3Cfg.getAccessKeyId(), s3Cfg.getSecretAccessKey(), s3Cfg.getEndpointOverride())) {
             String continuation = null;
             do {
                 var page = client.listObjectsV2(ListObjectsV2Request.builder()
                         .bucket(s3Cfg.getBucketName())
-                        .prefix("audio/")
+                        .prefix(folderPrefix)
                         .continuationToken(continuation)
                         .build());
                 for (var object : page.contents()) {
-                    if (object.lastModified() != null
+                    if (object.key() != null
+                            && object.key().startsWith(folderPrefix)
+                            && object.lastModified() != null
                             && object.lastModified().isBefore(cutoff)
                             && !repository.existsByStorageKey(object.key())) {
                         client.deleteObject(builder -> builder.bucket(s3Cfg.getBucketName()).key(object.key()));
@@ -249,8 +264,9 @@ public class AudioRecordingStorageService {
     }
 
     private void requireValidAudioKey(String key) {
-        if (!StringUtils.hasText(key) || !key.startsWith("audio/") || key.contains("..")
-                || !key.matches("audio/[0-9]+/[A-Za-z0-9._-]+")) {
+        String folderPrefix = normalizedFolderPrefix() + "/";
+        if (!StringUtils.hasText(key) || !key.startsWith(folderPrefix) || key.contains("..")
+                || !key.substring(folderPrefix.length()).matches("[0-9]+/[A-Za-z0-9._-]+")) {
             throw new IllegalArgumentException("Object key bản ghi âm không hợp lệ");
         }
     }

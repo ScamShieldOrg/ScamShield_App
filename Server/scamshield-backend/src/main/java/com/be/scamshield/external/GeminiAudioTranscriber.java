@@ -3,6 +3,7 @@ package com.be.scamshield.external;
 import com.be.scamshield.config.AudioRecordingProperties;
 import com.be.scamshield.exception.AudioTranscriptionException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import tools.jackson.databind.JsonNode;
@@ -52,6 +53,7 @@ public class GeminiAudioTranscriber {
     private final ObjectMapper json;
     private final HttpClient http;
 
+    @Autowired
     public GeminiAudioTranscriber(AudioRecordingProperties properties, ObjectMapper json) {
         this(properties, json, HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
