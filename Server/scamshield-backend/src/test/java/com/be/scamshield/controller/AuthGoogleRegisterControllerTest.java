@@ -2,6 +2,7 @@ package com.be.scamshield.controller;
 
 import com.be.scamshield.config.SecurityConfig;
 import com.be.scamshield.dto.AuthResponse;
+import com.be.scamshield.dto.request.LoginGoogleRequest;
 import com.be.scamshield.dto.request.RegisterGoogleRequest;
 import com.be.scamshield.exception.RegistrationConflictException;
 import com.be.scamshield.security.CustomAccessDeniedHandler;
@@ -22,6 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -56,6 +58,19 @@ class AuthGoogleRegisterControllerTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Test
+    void checkGoogleRegistration_ExistingEmail_ReturnsConflict() throws Exception {
+        String message = "Tài khoản 'existing@example.com' đã được đăng ký. Vui lòng đăng nhập.";
+        doThrow(new RegistrationConflictException(message))
+                .when(authService).checkGoogleRegistration(any(LoginGoogleRequest.class));
+
+        mockMvc.perform(post(REGISTER_GOOGLE_URL + "/check")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idToken\":\"valid_google_id_token\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(message));
+    }
 
     @Test
     void registerGoogle_Success_WithVerificationToken() throws Exception {

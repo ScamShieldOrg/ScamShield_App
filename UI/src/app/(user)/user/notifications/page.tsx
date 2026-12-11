@@ -26,6 +26,7 @@ import {
   NotificationType,
 } from "@/features/notification/types/notification.types"
 import { useNotificationStore } from "@/features/notification/store/notification.store"
+import { formatReportPhoneInput } from "@/features/report/utils/report-phone"
 
 export default function UserNotificationsPage() {
   const router = useRouter()
@@ -312,9 +313,8 @@ export default function UserNotificationsPage() {
                     }
                   }}
                   className={cn(
-                    "group flex w-full cursor-pointer flex-col justify-between gap-4 p-5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:flex-row sm:items-center",
-                    theme.tableRowHover,
-                    notif.unread && theme.tableRowSelected
+                    "group flex w-full cursor-pointer flex-col justify-between gap-4 bg-white p-5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none sm:flex-row sm:items-center dark:bg-card",
+                    theme.tableRowHover
                   )}
                 >
                   <div className="min-w-0">
@@ -349,7 +349,9 @@ export default function UserNotificationsPage() {
                       {target ? (
                         <>
                           Đối tượng bị báo cáo{" "}
-                          <strong className="text-foreground">{target}</strong>
+                          <strong className="text-foreground">
+                            {formatReportPhoneInput(target)}
+                          </strong>
                         </>
                       ) : (
                         notif.desc

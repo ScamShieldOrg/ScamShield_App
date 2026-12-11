@@ -73,6 +73,17 @@ class PartnerIncidentControllerTest {
         verifyNoInteractions(confirmed);
     }
 
+    @Test void administratorCanReadConfirmedIndicatorsButCannotRequestPartnerSuggestions() throws Exception {
+        mvc.perform(get("/api/moderator/confirmed-indicators/5").with(user(principal("ADMINISTRATOR"))))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+        verify(confirmed).detail(5L);
+
+        mvc.perform(post("/api/moderator/confirmed-indicators/partner-suggestions")
+                .with(user(principal("ADMINISTRATOR"))).contentType("application/json").content("{\"reportId\":1}"))
+                .andExpect(status().isForbidden());
+        verify(confirmed, never()).suggestPartners(any());
+    }
+
     @Test void suggestionsRequireExactlyOneSource() throws Exception {
         mvc.perform(post("/api/moderator/confirmed-indicators/partner-suggestions")
                 .with(user(principal("MODERATOR"))).contentType("application/json").content("{}"))

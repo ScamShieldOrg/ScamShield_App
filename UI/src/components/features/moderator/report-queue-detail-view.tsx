@@ -47,7 +47,6 @@ function ReviewContext({
   const { indicatorContext: indicator, reporterContext: reporter } = item
 
   const indicatorFields = indicator && [
-    ["Khiếu nại về đối tượng", indicator.disputes],
     ["Ghi nhận lần đầu", contextDate(indicator.firstSeenAt)],
     ["Ghi nhận gần nhất", contextDate(indicator.lastSeenAt)],
   ]
@@ -378,19 +377,21 @@ export function ReportQueueDetailView({
           )}
         </div>
       </header>
-      <ReviewContext
-        item={item}
-        onOpenEscalate={() => setIsEscalateOpen(true)}
-      />
       {pending &&
         !canReview &&
         !(item.status === "Pending" && item.canReview === true) && (
-          <p className="rounded-lg border border-sky-500/20 bg-sky-500/10 px-4 py-3 text-sm text-sky-900 dark:border-sky-400/20 dark:bg-sky-500/15 dark:text-sky-200">
+          <p role="status" className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-100">
+            <ShieldWarning size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
             {item.status === "In Review"
               ? "Báo cáo này đang được xử lý bởi kiểm duyệt viên khác (chế độ chỉ xem)."
               : "Báo cáo này chỉ được xem. Bạn chưa có phiên duyệt hoặc không có quyền duyệt."}
           </p>
         )}
+
+      <ReviewContext
+        item={item}
+        onOpenEscalate={() => setIsEscalateOpen(true)}
+      />
 
       {item.whitelisted && (
         <section
@@ -408,7 +409,7 @@ export function ReportQueueDetailView({
           </h2>
           {pending && (
             <p className="mt-1 text-sm">
-              Báo cáo này không thể được phê duyệt.
+              Báo cáo này không thể được chấp thuận.
             </p>
           )}
           <ul className="mt-2 space-y-1 text-xs">
@@ -458,7 +459,7 @@ export function ReportQueueDetailView({
             <p className="max-w-[65ch] text-xs leading-relaxed text-amber-900/90 dark:text-amber-200/90">
               Để phòng ngừa rủi ro &quot;bão báo cáo&quot; (spam/phá hoại có chủ
               đích), hệ thống yêu cầu thẩm định kỹ các tài liệu vi phạm. Quyết
-              định phê duyệt kích hoạt lại Blacklist yêu cầu tài khoản Quản trị
+              định chấp thuận kích hoạt lại Blacklist yêu cầu tài khoản Quản trị
               viên (ADMIN) kèm căn cứ vi phạm mới.
             </p>
           </div>

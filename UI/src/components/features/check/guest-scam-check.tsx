@@ -19,6 +19,8 @@ import {
   ScamCheckComposerBlock,
 } from "./scam-check-workspace"
 import { useGuestScamCheck } from "@/features/check/hooks/use-guest-scam-check"
+import { useAuthSession } from "@/providers/auth-provider"
+import { UserScamCheck } from "./user-scam-check"
 import { mapBackendDtoToScanResponse } from "@/features/check/services/check.service"
 import { isGuestQuickDemo } from "@/features/check/utils/guest-quick-demo"
 import type {
@@ -45,7 +47,18 @@ const EMPTY_DRAFTS: Record<CheckType, string> = {
   BANK_ACCOUNT: "",
 }
 
-export function GuestScamCheck({ idleFooter }: GuestScamCheckProps) {
+export function GuestScamCheck(props: GuestScamCheckProps) {
+  const { isInitialized, token, role } = useAuthSession()
+  if (!isInitialized) {
+    return <p role="status" className="py-12 text-center text-muted-foreground">Đang tải phiên tra cứu…</p>
+  }
+  if (token && role === "REGISTERED_USER") {
+    return <UserScamCheck showRecentChecks={false} idleFooter={props.idleFooter} />
+  }
+  return <AnonymousScamCheck {...props} />
+}
+
+function AnonymousScamCheck({ idleFooter }: GuestScamCheckProps) {
   const [activeTab, setActiveTab] = useState<CheckType>("TEXT")
   const [drafts, setDrafts] = useState<Partial<Record<CheckType, string>>>({})
   const [focusSignal, setFocusSignal] = useState(0)

@@ -22,6 +22,7 @@ import com.be.scamshield.entity.WhitelistEntry;
 import com.be.scamshield.repository.CheckRequestRepository;
 import com.be.scamshield.security.UserPrincipal;
 import com.be.scamshield.service.IGuestSessionService;
+import com.be.scamshield.serviceImpl.BlacklistLookupCacheService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,7 @@ class ScamCheckControllerTest extends PostgresIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private CheckRequestRepository checks;
     @Autowired private IGuestSessionService sessions;
+    @Autowired private BlacklistLookupCacheService blacklistCache;
     @MockitoBean private ScamCheckAiClient scamCheckAiClient;
     private User owner;
     private String guest;
@@ -170,6 +172,8 @@ class ScamCheckControllerTest extends PostgresIntegrationTest {
         long id = data(submit("PHONE", "0912443882", guest, null).andExpect(status().isOk())).path("checkId").asLong();
         confirmation.setRetractedAt(NOW);
         em.flush();
+        // Direct fixture writes bypass the moderation service's cache invalidation.
+        blacklistCache.evict(indicator.getId());
         submit("PHONE", "0912443882", guest, null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.verdict").value("UNKNOWN"));
         mvc.perform(get("/api/scam-checks/{id}", id).header("X-Guest-Session", guest))

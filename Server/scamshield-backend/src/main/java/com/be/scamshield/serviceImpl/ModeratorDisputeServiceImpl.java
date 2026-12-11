@@ -1,6 +1,8 @@
 package com.be.scamshield.serviceImpl;
 
 import com.be.scamshield.constant.ConfirmedIndicatorStatus;
+import com.be.scamshield.constant.ModerationReasonCode;
+import com.be.scamshield.constant.NotificationType;
 import com.be.scamshield.constant.PartnerVerificationStatus;
 import com.be.scamshield.constant.RoleEnum;
 
@@ -16,6 +18,7 @@ import com.be.scamshield.entity.*;
 import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.exception.ResourceNotFoundException;
 import com.be.scamshield.repository.*;
+import com.be.scamshield.service.IDisputeEmailService;
 import com.be.scamshield.service.IModeratorDisputeService;
 import com.be.scamshield.exception.DisputeConflictException;
 import jakarta.persistence.criteria.Predicate;
@@ -26,6 +29,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.net.URLEncoder;
@@ -54,6 +59,9 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
     private final AuditLogRepository auditLogRepository;
     private final SupabaseStorageService storageService;
     private final PartnerProfileRepository partnerProfileRepository;
+    private final NotificationRepository notificationRepository;
+    private final IDisputeEmailService disputeEmailService;
+    private final BlacklistLookupCacheService blacklistLookupCacheService;
 
     @Override
     @Transactional(readOnly = true)
@@ -192,6 +200,18 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
             throw new BadRequestException("Phán quyết không hợp lệ: " + request.getVerdict() + ". Giá trị cho phép: RETRACT (Thu hồi chỉ số) UPHOLD (Duy trì quyết định).");
         }
 
+        ModerationReasonCode reasonCode = request.getReasonCode();
+        ModerationReasonCode.ActionGroup expectedGroup = isRetract
+                ? ModerationReasonCode.ActionGroup.RETRACT
+                : ModerationReasonCode.ActionGroup.UPHOLD;
+        if (reasonCode == null || !reasonCode.supports(expectedGroup)) {
+            throw new BadRequestException("Mã lý do phán quyết bắt buộc và phải khớp với loại phán quyết " + expectedGroup.name());
+        }
+        String normalizedReason = request.getReason() != null ? request.getReason().strip() : "";
+        if (normalizedReason.length() < 20 || normalizedReason.length() > 2000) {
+            throw new BadRequestException("Lý do phán quyết bắt buộc từ 20 đến 2000 ký tự");
+        }
+
         User moderator = null;
         if (StringUtils.hasText(currentModeratorUsername)) {
             moderator = userRepository.findByEmailOrPhoneNumber(currentModeratorUsername)
@@ -200,20 +220,24 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
 
         LocalDateTime now = LocalDateTime.now(VIETNAM_ZONE);
         String previousStatus = dispute.getStatus() != null ? dispute.getStatus().name() : "PENDING";
+        ConfirmedIndicator retractedIndicator = null;
 
         if (isRetract) {
             // Retract scam indicator from blacklist
             dispute.setStatus(DisputeStatus.APPROVED);
+            dispute.setProgressMessage("Khiếu nại đã được chấp thuận; chỉ số đã được gỡ bỏ khỏi danh sách cảnh báo công khai.");
             if (dispute.getConfirmedIndicator() != null) {
                 ConfirmedIndicator confirmed = confirmedIndicatorRepository.findLockedById(dispute.getConfirmedIndicator().getId())
                         .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chỉ báo"));
                 if (confirmed.getStatus() == ConfirmedIndicatorStatus.ACTIVE) {
                     confirmed.setStatus(ConfirmedIndicatorStatus.RETRACTED);
                     confirmed.setRetractedAt(now);
-                    confirmed.setRetractionReason(request.getReason());
+                    confirmed.setRetractionReason(normalizedReason);
                     confirmedIndicatorRepository.save(confirmed);
+                    retractedIndicator = confirmed;
+                    evictBlacklistCache(retractedIndicator);
                     log.info("Moderator {} retracted confirmed indicator ID {} via dispute {}",
-                            currentModeratorUsername, confirmed.getId(), disputeId);
+                            currentModeratorUsername, retractedIndicator.getId(), disputeId);
                 } else if (confirmed.getStatus() != ConfirmedIndicatorStatus.RETRACTED) {
                     throw new DisputeConflictException("Trạng thái chỉ báo không hợp lệ");
                 }
@@ -221,29 +245,136 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
         } else {
             // Uphold original verdict (reject dispute)
             dispute.setStatus(DisputeStatus.REJECTED);
+            dispute.setProgressMessage("Khiếu nại đã hoàn tất thẩm định và không được chấp thuận; cảnh báo gốc được giữ nguyên.");
             log.info("Moderator {} upheld original report verdict, rejecting dispute ID {}",
                     currentModeratorUsername, disputeId);
         }
 
         dispute.setResolutionAction(isRetract ? "RETRACT" : "UPHOLD");
+        dispute.setResolutionReasonCode(reasonCode.name());
         dispute.setResolvedByUser(moderator);
         dispute.setResolvedAt(now);
-        dispute.setResolutionReason(request.getReason());
+        dispute.setResolutionReason(normalizedReason);
         dispute.setUpdatedAt(now);
         Dispute savedDispute = disputeRepository.save(dispute);
 
-        // Record Audit Log for governance
+        // Record immutable Audit Log for Dispute governance
         recordAuditLog(
                 moderator,
-                "DISPUTE_VERDICT",
+                "DISPUTE",
+                isRetract ? "DISPUTE_RETRACT" : "DISPUTE_UPHOLD",
                 savedDispute.getId(),
                 previousStatus,
                 savedDispute.getStatus().name(),
-                (isRetract ? "RETRACT (Thu hồi chỉ số): " : "UPHOLD (Duy trì quyết định): ") + request.getReason()
+                reasonCode.name(),
+                (isRetract ? "RETRACT (Thu hồi chỉ số): " : "UPHOLD (Duy trì quyết định): ") + normalizedReason
         );
+
+        // Record dedicated Audit Log for ConfirmedIndicator retraction
+        if (retractedIndicator != null) {
+            recordAuditLog(
+                    moderator,
+                    "CONFIRMED_INDICATOR",
+                    "MODERATION_RETRACT",
+                    retractedIndicator.getId(),
+                    ConfirmedIndicatorStatus.ACTIVE.name(),
+                    ConfirmedIndicatorStatus.RETRACTED.name(),
+                    reasonCode.name(),
+                    "Thu hồi chỉ số qua khiếu nại #DSP-" + savedDispute.getId() + ": " + normalizedReason
+            );
+        }
+
+        notifyDisputeResolution(savedDispute, isRetract, normalizedReason, now);
 
         List<DisputeEvidence> evidences = evidenceRepository.findByDisputeIdOrderByCreatedAtAscIdAsc(savedDispute.getId());
         return mapToModeratorDisputeResponse(savedDispute, evidences);
+    }
+
+    private void evictBlacklistCache(ConfirmedIndicator confirmed) {
+        if (blacklistLookupCacheService == null || confirmed == null || confirmed.getIndicator() == null) {
+            return;
+        }
+        blacklistLookupCacheService.evict(confirmed.getIndicator().getId());
+    }
+
+    private void notifyDisputeResolution(Dispute dispute, boolean isRetract, String reason, LocalDateTime now) {
+        String targetDisplay = resolveDisputeTargetDisplay(dispute);
+
+        if (notificationRepository != null && dispute.getSubmittedByUser() != null) {
+            String title = isRetract
+                    ? "Khiếu nại đã được chấp thuận - Đã gỡ cảnh báo"
+                    : "Khiếu nại bị từ chối - Giữ nguyên cảnh báo";
+            String message = isRetract
+                    ? "Khiếu nại của bạn cho " + targetDisplay + " đã được chấp thuận và chỉ số đã được gỡ bỏ khỏi danh sách cảnh báo công khai. Lý do: " + reason
+                    : "Khiếu nại của bạn cho " + targetDisplay + " chưa được chấp thuận. Lý do: " + reason;
+
+            Notification notification = Notification.builder()
+                    .user(dispute.getSubmittedByUser())
+                    .type(NotificationType.DISPUTE)
+                    .title(title)
+                    .message(message)
+                    .referenceId(dispute.getId())
+                    .isRead(false)
+                    .createdAt(now)
+                    .build();
+            notificationRepository.save(notification);
+        }
+
+        if (disputeEmailService != null) {
+            String recipientEmail = resolveRecipientEmail(dispute);
+            if (StringUtils.hasText(recipientEmail)) {
+                String recipientName = resolveRecipientName(dispute);
+                Long disputeId = dispute.getId();
+                Runnable deliverEmail = () -> disputeEmailService.sendDisputeResolution(
+                        disputeId, recipientEmail, recipientName, targetDisplay, isRetract, reason);
+                if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            deliverEmail.run();
+                        }
+                    });
+                } else {
+                    deliverEmail.run();
+                }
+            }
+        }
+    }
+
+    private String resolveDisputeTargetDisplay(Dispute dispute) {
+        if (dispute.getConfirmedIndicator() != null && dispute.getConfirmedIndicator().getIndicator() != null) {
+            Indicator indicator = dispute.getConfirmedIndicator().getIndicator();
+            if (StringUtils.hasText(indicator.getDisplayValue())) {
+                return indicator.getDisplayValue();
+            }
+            if (StringUtils.hasText(indicator.getNormalizedValue())) {
+                return indicator.getNormalizedValue();
+            }
+        }
+        if (StringUtils.hasText(dispute.getDraftIndicatorValue())) {
+            return dispute.getDraftIndicatorValue();
+        }
+        return "#DSP-" + dispute.getId();
+    }
+
+    private String resolveRecipientEmail(Dispute dispute) {
+        if (StringUtils.hasText(dispute.getSubmitterContact()) && dispute.getSubmitterContact().contains("@")) {
+            return dispute.getSubmitterContact().trim();
+        }
+        if (dispute.getSubmittedByUser() != null && StringUtils.hasText(dispute.getSubmittedByUser().getEmail())) {
+            return dispute.getSubmittedByUser().getEmail().trim();
+        }
+        return null;
+    }
+
+    private String resolveRecipientName(Dispute dispute) {
+        if (StringUtils.hasText(dispute.getSubmitterName())) {
+            return dispute.getSubmitterName().trim();
+        }
+        if (dispute.getSubmittedByUser() != null && StringUtils.hasText(dispute.getSubmittedByUser().getFullName())) {
+            return dispute.getSubmittedByUser().getFullName().trim();
+        }
+        return "Quý khách";
     }
 
     private Specification<Dispute> createSpecification(ModeratorDisputeFilterRequest filter) {
@@ -364,8 +495,6 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
             if (ci.getSourceReport() != null) {
                 int repYear = ci.getSourceReport().getCreatedAt() != null ? ci.getSourceReport().getCreatedAt().getYear() : 2024;
                 originalReportId = String.format("CS-%d-%04d", repYear, ci.getSourceReport().getId());
-            } else {
-                originalReportId = String.format("CS-%d-%04d", 2024, ci.getId() + 1800);
             }
 
             if (ci.getIndicator() != null) {
@@ -379,9 +508,6 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
                 categoryName = ci.getCategory().getName();
             }
 
-            if (ci.getStatus() == ConfirmedIndicatorStatus.RETRACTED) {
-                originalDecision = "Rejected";
-            }
         } else if (StringUtils.hasText(dispute.getDraftIndicatorValue())) {
             targetIdentifier = dispute.getDraftIndicatorValue();
             targetType = dispute.getDraftIndicatorType() != null ? dispute.getDraftIndicatorType().name() : "PHONE";
@@ -430,7 +556,9 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
                 .id(formattedDisputeId)
                 .rawId(dispute.getId())
                 .resolutionAction(dispute.getResolutionAction())
+                .resolutionReasonCode(dispute.getResolutionReasonCode())
                 .confirmedIndicatorId(dispute.getConfirmedIndicator() == null ? null : dispute.getConfirmedIndicator().getId())
+                .publicDispute(submitter == null)
                 .partnerDispute(isPartnerDispute)
                 .partnerName(partnerName)
                 .originalReportId(originalReportId)
@@ -488,6 +616,7 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
                 .rawId(ev.getId())
                 .name(ev.getFileName() != null ? ev.getFileName() : "tai-lieu-" + ev.getId())
                 .type(determineEvidenceType(ev))
+                .description(ev.getDescription())
                 .url(fileUrl)
                 .downloadUrl(downloadUrl)
                 .build();
@@ -520,17 +649,27 @@ public class ModeratorDisputeServiceImpl implements IModeratorDisputeService {
         return "document";
     }
 
-    private void recordAuditLog(User actor, String action, Long entityId, String previousValue, String newValue, String reason) {
+    private void recordAuditLog(
+            User actor,
+            String entityType,
+            String action,
+            Long entityId,
+            String previousValue,
+            String newValue,
+            String reasonCode,
+            String reason
+    ) {
         AuditLog auditLog = AuditLog.builder()
                 .actorUser(actor)
                 .action(action)
-                .entityType("DISPUTE")
+                .entityType(entityType)
                 .entityId(entityId)
                 .previousValue(previousValue)
                 .newValue(newValue)
+                .reasonCode(reasonCode)
                 .reason(reason)
                 .createdAt(LocalDateTime.now(VIETNAM_ZONE))
                 .build();
-        auditLogRepository.save(auditLog);
+        auditLogRepository.append(auditLog);
     }
 }

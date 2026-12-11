@@ -50,7 +50,7 @@ public class UserReportTrackingController {
     private final IOwnReportService ownReportService;
 
     @PutMapping("/{id}")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("isAuthenticated() and !hasRole('MODERATOR')")
     @Operation(summary = "Cập nhật báo cáo của tôi trước kiểm duyệt",
             description = "Chỉ PENDING và chưa có lịch sử kiểm duyệt. Không đổi đối tượng bị báo cáo. evidences=null giữ nguyên; danh sách mới thay thế bằng chứng cũ. Trả 409 nếu đã bắt đầu duyệt.")
     public ResponseEntity<BaseResponse<ReportDetailTrackingResponse>> updateOwnReport(
@@ -60,7 +60,7 @@ public class UserReportTrackingController {
     }
 
     @PutMapping("/{id}/evidence/{evidenceId}/original")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("isAuthenticated() and !hasRole('MODERATOR')")
     @Operation(summary = "Khôi phục ảnh minh chứng trước khi che")
     public ResponseEntity<BaseResponse<ReportDetailTrackingResponse>> restoreOriginalEvidence(
             @PathVariable Long id, @PathVariable Long evidenceId, @AuthenticationPrincipal UserPrincipal principal) {
@@ -69,7 +69,7 @@ public class UserReportTrackingController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("isAuthenticated() and !hasRole('MODERATOR')")
     @Operation(summary = "Thu hồi báo cáo của tôi trước kiểm duyệt", description = "Chuyển PENDING sang WITHDRAWN, giữ dữ liệu và audit; không xóa báo cáo.")
     public ResponseEntity<BaseResponse<Void>> withdrawOwnReport(@PathVariable Long id,
             @AuthenticationPrincipal UserPrincipal principal) {

@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.MediaType;
 import java.time.*;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -100,9 +101,12 @@ class PartnerDashboardPersistenceTest extends PostgresIntegrationTest {
         var dispute = dispute(incident);
         mvc.perform(put("/api/moderator/disputes/" + dispute.getId()).with(user(UserPrincipal.create(moderator)))
                 .contentType(MediaType.APPLICATION_JSON).content("""
-                {"verdict":"RETRACT","reason":"Counter evidence establishes that the scam confirmation was incorrect"}
+                {"verdict":"RETRACT","reasonCode":"OWNERSHIP_VERIFIED_FALSE_POSITIVE",
+                 "reason":"Counter evidence establishes that the scam confirmation was incorrect"}
                 """))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.resolutionAction").value("RETRACT"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.resolutionAction").value("RETRACT"))
+                .andExpect(jsonPath("$.data.resolutionReasonCode").value("OWNERSHIP_VERIFIED_FALSE_POSITIVE"));
         mvc.perform(get("/api/partner/incidents/summary").with(user(UserPrincipal.create(owner))))
                 .andExpect(jsonPath("$.data.active").value(0)).andExpect(jsonPath("$.data.retracted").value(1));
         mvc.perform(get("/api/partner/incidents/" + incident.getId()).with(user(UserPrincipal.create(owner))))
@@ -114,11 +118,11 @@ class PartnerDashboardPersistenceTest extends PostgresIntegrationTest {
         var dispute = dispute(incident);
         mvc.perform(put("/api/moderator/disputes/" + dispute.getId()).with(user(UserPrincipal.create(moderator)))
                 .contentType(MediaType.APPLICATION_JSON).content("""
-                {"verdict":"CORRECT_PARTNER","expectedIndicatorVersion":%d,"correctedPartnerId":%d,
-                 "publicReason":"Correct brand verified", "publicEvidenceSummary":"Sanitized evidence of the correct brand",
+                {"verdict":"CORRECT_PARTNER","reasonCode":"OWNERSHIP_VERIFIED_FALSE_POSITIVE",
                  "reason":"Counter evidence proves the initial brand association was mistaken"}
-                """.formatted(incident.getVersion(), otherPartner.getId())))
-                .andExpect(status().isBadRequest());
+                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("Phán quyết không hợp lệ: CORRECT_PARTNER")));
         assertThat(incident.getStatus()).isEqualTo(ConfirmedIndicatorStatus.ACTIVE);
         assertThat(incident.getImpersonatedPartner().getId()).isEqualTo(partner.getId());
         assertThat(dispute.getStatus()).isEqualTo(DisputeStatus.PENDING);

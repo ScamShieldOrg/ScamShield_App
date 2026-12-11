@@ -14,11 +14,13 @@ import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -30,6 +32,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class UserReportTrackingServiceImpl implements IUserReportTrackingService {
 
@@ -40,6 +43,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
     private final ModerationActionRepository moderationActionRepository;
     private final ScamCategorieRepository scamCategorieRepository;
     private final ReputationRankRepository reputationRankRepository;
+    private final ReputationTransactionRepository reputationTransactionRepository;
     private final UserRepository userRepository;
     private final Clock applicationClock;
     private final SupabaseStorageService evidenceStorage;
@@ -61,7 +65,8 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
         // Accuracy rate = (blacklisted / totalProcessed) * 100
         long withdrawnCount = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.WITHDRAWN);
         long inReviewCount = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.IN_REVIEW);
-        long processedCount = totalReports - pendingCount - inReviewCount - withdrawnCount;
+        long mergedCount = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.MERGED);
+        long processedCount = totalReports - pendingCount - inReviewCount - withdrawnCount - mergedCount;
         double accuracyRate = 0.0;
         if (processedCount > 0) {
             accuracyRate = Math.round(((double) blacklistedCount / processedCount) * 1000.0) / 10.0;
@@ -110,7 +115,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
         long all = reportRepository.countByReporterUserId(userId);
         long pending = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.PENDING);
         long approvedBlacklist = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.APPROVED);
-        long mergedDuplicate = 0;
+        long mergedDuplicate = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.MERGED);
         long rejected = reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.REJECTED);
 
         return ReportStatusCountsResponse.builder()
@@ -153,12 +158,22 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
 
         LocalDateTime now = LocalDateTime.now(applicationClock);
 
+        Map<Long, Integer> rewardsByReport = reportIds.isEmpty() ? Map.of()
+                : reputationTransactionRepository
+                        .findByUserIdAndReferenceTypeAndReasonCodeAndReferenceIdIn(
+                                userId, "REPORT", "REPORT_APPROVED", reportIds)
+                        .stream()
+                        .collect(Collectors.groupingBy(
+                                ReputationTransaction::getReferenceId,
+                                Collectors.summingInt(ReputationTransaction::getPointsDelta)));
+
         List<TrackingReportResponse> responses = pageResult.getContent().stream()
                 .map(report -> mapToTrackingResponse(
                         report,
                         evidenceMap.getOrDefault(report.getId(), Collections.emptyList()),
                         moderationMap.getOrDefault(report.getId(), Collections.emptyList()),
-                        now
+                        now,
+                        rewardsByReport.get(report.getId())
                 ))
                 .toList();
 
@@ -205,7 +220,8 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                     report,
                     evidenceMap.getOrDefault(report.getId(), Collections.emptyList()),
                     moderationMap.getOrDefault(report.getId(), Collections.emptyList()),
-                    now
+                    now,
+                    null
             );
 
             csv.append(escapeCsv(item.getId())).append(',')
@@ -252,6 +268,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                         .canRestoreOriginal(ev.getOriginalImage() != null)
                         .originalReadUrl(ev.getOriginalImage() == null ? null
                                 : evidenceStorage.createReportEvidenceReadUrl(ev.getOriginalImage().fileUrl()))
+                        .publishedReadUrl(publishedEvidenceReadUrl(report.getStatus(), ev))
                         .fileName(ev.getFileName())
                         .fileHash(ev.getFileHash())
                         .ocrText(ev.getOcrText())
@@ -308,6 +325,20 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
     }
 
     // --- Private helper methods ---
+
+    private String publishedEvidenceReadUrl(ReportStatus status, ReportEvidence evidence) {
+        String key = evidence.getPublicImageObjectKey();
+        if (status != ReportStatus.APPROVED || key == null || key.isBlank()) {
+            return null;
+        }
+        try {
+            return evidenceStorage.createReportPublicationImageUrl(key);
+        } catch (IllegalArgumentException | ResponseStatusException ex) {
+            log.warn("Could not sign published image for evidence {}: {}",
+                    evidence.getId(), ex.getClass().getSimpleName());
+            return null;
+        }
+    }
 
     private Specification<Report> createFilterSpecification(
             Long userId,
@@ -374,7 +405,8 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
             Report report,
             List<ReportEvidence> evidences,
             List<ModerationAction> moderationActions,
-            LocalDateTime now) {
+            LocalDateTime now,
+            Integer rewardPoints) {
 
         String targetType = resolveTargetType(report);
         String targetValue = resolveTargetValue(report);
@@ -407,6 +439,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                 .slaStatus(slaInfo.slaStatus())
                 .evidenceBadge(evidenceBadge)
                 .evidenceCount(evidences.size())
+                .rewardPoints(rewardPoints)
                 .status(report.getStatus() == null ? null : report.getStatus().name())
                 .build();
     }
@@ -479,6 +512,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
         String status = report.getStatus() != null ? report.getStatus().name() : "PENDING";
 
         if ("WITHDRAWN".equals(status)) return new SlaInfo("Đã thu hồi", "withdrawn");
+        if ("MERGED".equals(status)) return new SlaInfo("Đã gộp trùng lặp", "merged");
 
 
         LocalDateTime createdAt = report.getCreatedAt() != null ? report.getCreatedAt() : now;

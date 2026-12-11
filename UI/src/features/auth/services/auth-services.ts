@@ -82,6 +82,17 @@ export interface RegisterPartnerResponseData {
     submittedAt: string;
 }
 
+export class PartnerDomainUnavailableError extends Error {
+    constructor() {
+        super("Tên miền đã có hồ sơ đang chờ duyệt hoặc đã được phê duyệt. Vui lòng sử dụng tên miền khác.")
+    }
+}
+
+function isPartnerDomainConflict(error: unknown): boolean {
+    return axios.isAxiosError(error) && error.response?.status === 409
+        && error.response.data?.data?.code === "DOMAIN_ALREADY_REGISTERED"
+}
+
 export class PartnerRegistrationOutcomeUnknownError extends Error {
     constructor(message: string, public readonly draftToken: string) {
         super(message);
@@ -172,6 +183,21 @@ function extractErrorMessage(error: unknown, fallback: string): string {
 }
 
 export const authServices = {
+    checkPartnerDomain: async function (domain: string): Promise<void> {
+        try {
+            const response = await publicApi.get("/partners/registrations/domain-availability", {
+                params: { domain: domain.trim() },
+            })
+            const result = response.data?.data
+            if (!response.data?.isSuccess || typeof result?.available !== "boolean") {
+                throw new Error("Chưa kiểm tra được tên miền. Vui lòng thử lại.")
+            }
+            if (!result.available) throw new PartnerDomainUnavailableError()
+        } catch (error) {
+            if (error instanceof PartnerDomainUnavailableError) throw error
+            throw new Error(extractErrorMessage(error, "Chưa kiểm tra được tên miền. Vui lòng thử lại."))
+        }
+    },
     setupPartnerPassword: async function (token: string, newPassword: string) {
         try {
             const response = await publicApi.post("/auth/partner-password/setup", { token, newPassword })
@@ -186,7 +212,15 @@ export const authServices = {
         const { data } = await authorizeApi.get<{
             isSuccess?: boolean
             success?: boolean
-            data?: { id: number; fullName?: string; username: string; email?: string; role: UserRole }
+            data?: {
+                id: number
+                fullName?: string | null
+                username: string
+                email?: string
+                phoneNumber?: string | null
+                isPhoneVerified?: boolean | null
+                role: UserRole
+            }
         }>("/auth/me", { signal })
         if (!(data.isSuccess ?? data.success) || !data.data) {
             throw new Error("Không thể tải thông tin tài khoản")
@@ -207,7 +241,21 @@ export const authServices = {
             }
             const { role } = syncAuthFromToken(accessToken)
             return { role: role || "" }
-        } catch {
+        } catch (error) {
+            if (axios.isAxiosError(error)) {
+                const status = error.response?.status
+                const serverMessage = error.response?.data?.message as string | undefined
+                if (
+                    status === 403 ||
+                    (serverMessage &&
+                        /cấm|tạm khóa|banned|suspended/i.test(serverMessage))
+                ) {
+                    throw new Error(
+                        serverMessage ||
+                            "Tài khoản của bạn đang bị tạm khóa hoặc đã bị cấm."
+                    )
+                }
+            }
             throw new Error("Tài khoản/mật khẩu không chính xác")
         }
     },
@@ -460,6 +508,7 @@ export const authServices = {
                     );
                     return finalized.data?.data;
                 } catch (error) {
+                    if (isPartnerDomainConflict(error)) throw error;
                     if (
                         attempt === 2 ||
                         !axios.isAxiosError(error) ||
@@ -510,6 +559,7 @@ export const authServices = {
                     draftToken
                 );
             }
+            if (isPartnerDomainConflict(error)) throw new PartnerDomainUnavailableError();
             throw new Error(
                 extractErrorMessage(error, "Đăng ký đối tác thất bại.")
             );
@@ -549,6 +599,19 @@ export const authServices = {
                 }
             }
             throw new Error(error instanceof Error ? error.message : "Đăng nhập Google thất bại.")
+        }
+    },
+    checkGoogleRegistration: async function (idToken: string): Promise<void> {
+        const fallback = "Không thể kiểm tra tài khoản Google. Vui lòng thử lại."
+        try {
+            const response = await publicApi.post("/auth/register/google/check", {
+                idToken: idToken.trim(),
+            })
+            if (response.data?.isSuccess !== true) {
+                throw new Error(fallback)
+            }
+        } catch (error: unknown) {
+            throw new Error(extractErrorMessage(error, fallback))
         }
     },
     registerGoogle: async function (payload: RegisterGoogleRequest) {

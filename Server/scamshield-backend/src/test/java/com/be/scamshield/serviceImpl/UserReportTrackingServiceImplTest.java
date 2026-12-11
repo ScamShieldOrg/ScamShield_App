@@ -57,6 +57,9 @@ class UserReportTrackingServiceImplTest {
     private ReputationRankRepository reputationRankRepository;
 
     @Mock
+    private ReputationTransactionRepository reputationTransactionRepository;
+
+    @Mock
     private UserRepository userRepository;
 
     @Mock
@@ -100,6 +103,22 @@ class UserReportTrackingServiceImplTest {
         var detail = service.getReportDetail(1L, 41L);
         assertThat(detail.getCategoryId()).isEqualTo(2L);
         assertThat(detail.getRegionCode()).isEqualTo("01");
+    }
+
+    @Test
+    void detailIncludesPublishedImageForApprovedReport() {
+        Report report = Report.builder().id(41L).status(ReportStatus.APPROVED)
+                .createdAt(fixedNow).updatedAt(fixedNow).build();
+        String key = "published-image.jpg";
+        when(reportRepository.findByIdAndReporterUserId(41L, 1L)).thenReturn(Optional.of(report));
+        when(reportEvidenceRepository.findByReportId(41L)).thenReturn(List.of(
+                ReportEvidence.builder().id(13L).publicImageObjectKey(key).build()));
+        when(evidenceStorage.createReportPublicationImageUrl(key)).thenReturn("https://example.com/published.jpg");
+
+        var detail = service.getReportDetail(1L, 41L);
+
+        assertThat(detail.getEvidences().getFirst().getPublishedReadUrl())
+                .isEqualTo("https://example.com/published.jpg");
     }
 
     @Test
@@ -151,6 +170,7 @@ class UserReportTrackingServiceImplTest {
         when(reportRepository.countByReporterUserId(userId)).thenReturn(18L);
         when(reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.PENDING)).thenReturn(3L);
         when(reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.APPROVED)).thenReturn(14L);
+        when(reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.MERGED)).thenReturn(1L);
         when(reportRepository.countByReporterUserIdAndStatus(userId, ReportStatus.REJECTED)).thenReturn(0L);
 
         ReportStatusCountsResponse counts = service.getStatusCounts(userId);
@@ -158,7 +178,7 @@ class UserReportTrackingServiceImplTest {
         assertThat(counts.getAll()).isEqualTo(18L);
         assertThat(counts.getPending()).isEqualTo(3L);
         assertThat(counts.getApprovedBlacklist()).isEqualTo(14L);
-        assertThat(counts.getMergedDuplicate()).isEqualTo(0L);
+        assertThat(counts.getMergedDuplicate()).isEqualTo(1L);
         assertThat(counts.getRejected()).isEqualTo(0L);
     }
 
@@ -201,6 +221,13 @@ class UserReportTrackingServiceImplTest {
         when(moderationActionRepository.findByReportIdInOrderByCreatedAtDesc(List.of(8492L)))
                 .thenReturn(List.of());
 
+        when(reputationTransactionRepository.findByUserIdAndReferenceTypeAndReasonCodeAndReferenceIdIn(
+                userId, "REPORT", "REPORT_APPROVED", List.of(8492L)))
+                .thenReturn(List.of(ReputationTransaction.builder()
+                        .referenceId(8492L)
+                        .pointsDelta(50)
+                        .build()));
+
         PaginatedResponse<TrackingReportResponse> response = service.getTrackingReports(
                 userId, null, "ALL", null, null, PageRequest.of(0, 10));
 
@@ -214,6 +241,7 @@ class UserReportTrackingServiceImplTest {
         assertThat(item.getSlaStatus()).isEqualTo("completed");
         assertThat(item.getEvidenceBadge()).isEqualTo("1 ảnh • OCR Pass");
         assertThat(item.getStatus()).isEqualTo("APPROVED");
+        assertThat(item.getRewardPoints()).isEqualTo(50);
     }
 
     @Test

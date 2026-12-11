@@ -65,7 +65,10 @@ public class ResendMailConfig {
                     if (content.html == null && content.text == null) {
                         throw new IllegalArgumentException("Email has no text or HTML body");
                     }
-                    client.post().uri("/emails").body(body).retrieve().toBodilessEntity();
+                    var request = client.post().uri("/emails");
+                    String key = message.getHeader("Resend-Idempotency-Key", null);
+                    if (StringUtils.hasText(key)) request.header("Idempotency-Key", key);
+                    request.body(body).retrieve().toBodilessEntity();
                 } catch (Exception ex) {
                     throw new MailSendException("Resend email API request failed", ex);
                 }

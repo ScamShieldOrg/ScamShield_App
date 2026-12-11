@@ -12,6 +12,7 @@ import {
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import type { CheckType } from "@/features/check/types/check.types"
+import { formatReportPhoneInput } from "@/features/report/utils/report-phone"
 import { CHECK_TAB_META } from "./scam-input-helpers"
 
 interface ScamSubmittedBubbleProps {
@@ -132,7 +133,7 @@ export function ScamSubmittedBubble({
               isMono && "font-mono text-xs sm:text-sm"
             )}
           >
-            {trimmedContent}
+            {resolvedType === "PHONE" ? formatReportPhoneInput(trimmedContent) : trimmedContent}
           </p>
           {copyError && (
             <p

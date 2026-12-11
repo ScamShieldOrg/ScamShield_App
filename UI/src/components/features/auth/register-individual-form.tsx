@@ -100,10 +100,6 @@ export function RegisterIndividualForm() {
     useState(false)
   const [googleIdToken, setGoogleIdToken] = useState("")
 
-  function handleGoogleOAuthSuccess(credential: string) {
-    setGoogleIdToken(credential)
-    setIsGoogleRegisterModalOpen(true)
-  }
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
   const [form, setForm] = useState<FormState>({
@@ -125,6 +121,22 @@ export function RegisterIndividualForm() {
   const [otpSentTo, setOtpSentTo] = useState<string | null>(null)
   const [cooldown, setCooldown] = useState(0)
   const [serverError, setServerError] = useState<string | null>(null)
+
+  async function handleGoogleOAuthSuccess(credential: string) {
+    setIsGoogleLoading(true)
+    setServerError(null)
+    try {
+      await authServices.checkGoogleRegistration(credential)
+      setGoogleIdToken(credential)
+      setIsGoogleRegisterModalOpen(true)
+    } catch (error: unknown) {
+      setServerError(
+        error instanceof Error ? error.message : "Không thể kiểm tra tài khoản Google. Vui lòng thử lại."
+      )
+    } finally {
+      setIsGoogleLoading(false)
+    }
+  }
 
   useEffect(() => {
     if (cooldown <= 0) return

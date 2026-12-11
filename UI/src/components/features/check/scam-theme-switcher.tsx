@@ -43,6 +43,7 @@ export function ScamThemePicker({
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.stopPropagation()
         setOpen(false)
         buttonRef.current?.focus()
       }

@@ -1,13 +1,17 @@
 "use client"
 
-import { getReportTargetTypeWarning } from "@/features/report/utils/report-target"
+import {
+  detectReportThreatType,
+  getReportTargetTypeWarning,
+  reportTargetLabels,
+} from "@/features/report/utils/report-target"
 import {
   formatReportPhoneInput,
   isCompleteReportPhone,
-  limitReportPhoneInput,
 } from "@/features/report/utils/report-phone"
 
 import { Combobox } from "@base-ui/react/combobox"
+import { Select } from "@base-ui/react/select"
 import { dashboardService } from "@/features/dashboard/services/dashboard.service"
 import type { DashboardRegionOption } from "@/features/dashboard/types/dashboard.types"
 import { Suspense, useEffect, useRef, useState } from "react"
@@ -19,6 +23,8 @@ import {
   Globe,
   Bank,
   CaretDown,
+  Check,
+  Scan,
   Shield,
   MapPin,
 } from "@phosphor-icons/react"
@@ -27,7 +33,6 @@ import { ReportFileUpload } from "./report-file-upload"
 import { useReportAttachments } from "@/features/report/hooks/use-report-attachments"
 import {
   ScamCategoryItem,
-  ReportThreatType,
   CreateReportPayload,
 } from "@/features/report/types/report.types"
 import { getScamCheckResult } from "@/features/check/services/check.service"
@@ -55,6 +60,15 @@ interface ReportFormProps {
   isLoading?: boolean
   uploadProgress?: number
 }
+
+const optionPositionerClass =
+  "z-50 w-[var(--anchor-width)] max-w-[var(--available-width)]"
+const optionPopupClass =
+  "w-full overflow-hidden rounded-xl border border-black/10 bg-popover py-1 font-sans text-sm text-popover-foreground shadow-[0_12px_36px_rgb(15,23,42,0.14)] dark:border-white/12"
+const optionListClass =
+  "max-h-[min(16rem,var(--available-height))] overflow-y-auto overscroll-contain"
+const optionItemClass =
+  "cursor-pointer px-3 py-2.5 text-sm transition-colors outline-none data-[highlighted]:bg-muted data-[selected]:font-semibold"
 
 export function ReportForm(props: ReportFormProps) {
   return (
@@ -84,13 +98,16 @@ function ReportFormContent({
   const checkIdParam = searchParams.get("checkId")?.trim() ?? ""
 
   const [prefillDraft] = useState(() => peekReportPrefill())
-  const [threatType, setThreatType] = useState<ReportThreatType | null>(() =>
-    threatTypeFromInputType(prefillDraft?.inputType)
+  const [selectedThreatType, setSelectedThreatType] = useState(
+    () => threatTypeFromInputType(prefillDraft?.inputType)
   )
   const [targetIdentifier, setTargetIdentifier] = useState(
     () => prefillDraft?.targetIdentifier?.trim() ?? ""
   )
   const [targetTouched, setTargetTouched] = useState(false)
+  const targetEditedRef = useRef(false)
+  const detectedThreatType = selectedThreatType ? null : detectReportThreatType(targetIdentifier)
+  const threatType = selectedThreatType ?? detectedThreatType
 
   const [regions, setRegions] = useState<DashboardRegionOption[]>([])
   const [regionName, setRegionName] = useState("")
@@ -154,7 +171,7 @@ function ReportFormContent({
   const formRef = useRef<HTMLFormElement>(null)
   const threatGroupRef = useRef<HTMLDivElement>(null)
   const targetRef = useRef<HTMLInputElement>(null)
-  const categoryRef = useRef<HTMLSelectElement>(null)
+  const categoryRef = useRef<HTMLButtonElement>(null)
   const descriptionRef = useRef<HTMLTextAreaElement>(null)
   const fileSectionRef = useRef<HTMLDivElement>(null)
   const confirmationRef = useRef<HTMLInputElement>(null)
@@ -204,10 +221,11 @@ function ReportFormContent({
       try {
         const result = await getScamCheckResult(checkId)
         if (cancelled) return
-        const resultThreatType = threatTypeFromInputType(result.inputType)
-        if (resultThreatType) setThreatType(resultThreatType)
         const matchedValue = result.matchedIndicator?.value?.trim()
-        if (matchedValue) setTargetIdentifier(matchedValue)
+        if (!targetEditedRef.current) {
+          setSelectedThreatType(threatTypeFromInputType(result.inputType))
+          if (matchedValue) setTargetIdentifier(matchedValue)
+        }
         const summary =
           result.aiDetails?.verdict.summary?.trim() ||
           result.explanation?.trim()
@@ -266,10 +284,10 @@ function ReportFormContent({
             : "Vui lòng xác nhận thông tin cung cấp là trung thực.",
         { toastId: "report-required-fields" }
       )
-      const firstMissing = !threatType
-        ? threatGroupRef.current?.querySelector<HTMLButtonElement>("button")
-        : !targetIdentifier.trim()
-          ? targetRef.current
+      const firstMissing = !targetIdentifier.trim()
+        ? targetRef.current
+        : !threatType
+          ? threatGroupRef.current?.querySelector<HTMLButtonElement>("button")
           : !regionCode
             ? regionRef.current
             : !category.trim()
@@ -302,7 +320,7 @@ function ReportFormContent({
         threatType,
         targetIdentifier:
           threatType === "PHONE"
-            ? targetIdentifier.replace(/\s/g, "")
+            ? targetIdentifier.replace(/[\s.()-]/g, "")
             : targetIdentifier.trim(),
         category,
         description: description.trim(),
@@ -315,7 +333,7 @@ function ReportFormContent({
       })
 
       if (!activeRef.current) return
-      setThreatType(null)
+      setSelectedThreatType(null)
       setTargetIdentifier("")
       setTargetTouched(false)
       setCategory("")
@@ -350,19 +368,6 @@ function ReportFormContent({
       <fieldset disabled={isBusy} className="min-w-0 space-y-4">
         <section id="report-target" tabIndex={-1} aria-labelledby="report-target-heading" ref={threatGroupRef} className={themedSectionClass}>
           <ReportSectionHeading number={1} id="report-target-heading">Đối tượng báo cáo</ReportSectionHeading>
-          <ReportThreatTypeSelector
-            selectedType={threatType}
-            onSelect={setThreatType}
-            invalid={threatTypeMissing}
-          />
-          {threatTypeMissing && (
-            <p
-              id="report-threat-type-error"
-              className="text-xs font-medium text-rose-700 dark:text-rose-300"
-            >
-              Vui lòng chọn loại đối tượng báo cáo.
-            </p>
-          )}
           <div className="space-y-1.5 font-sans">
             <div className="flex items-center justify-between">
               <label
@@ -387,9 +392,8 @@ function ReportFormContent({
                 ref={targetRef}
                 id="report-target-identifier"
                 type="text"
-                inputMode={threatType === "PHONE" ? "tel" : undefined}
+                inputMode={selectedThreatType === "PHONE" ? "tel" : undefined}
                 required
-                disabled={!threatType}
                 aria-invalid={targetMissing || Boolean(showTypeWarning)}
                 aria-describedby={
                   targetMissing
@@ -398,29 +402,52 @@ function ReportFormContent({
                       ? "report-target-type-warning"
                       : undefined
                 }
-                value={
-                  threatType === "PHONE" || threatType === null
-                    ? formatReportPhoneInput(targetIdentifier)
-                    : targetIdentifier
-                }
+                value={targetIdentifier}
                 onChange={(e) => {
-                  const value = e.target.value
-                  setTargetIdentifier((previous) =>
-                    threatType === "PHONE" ? limitReportPhoneInput(value, previous) : value
-                  )
+                  targetEditedRef.current = true
+                  setTargetIdentifier(e.target.value)
                 }}
-                onBlur={() => setTargetTouched(true)}
+                onBlur={() => {
+                  setTargetTouched(true)
+                  if (threatType === "PHONE") {
+                    setTargetIdentifier(formatReportPhoneInput(targetIdentifier))
+                  }
+                }}
                 placeholder={
                   !threatType
-                    ? "Chọn loại đối tượng báo cáo trước"
+                    ? "Nhập số điện thoại, website hoặc tài khoản ngân hàng"
                     : threatType === "PHONE"
                       ? "VD: 0912 345 678 hoặc +84 912 345 678"
                       : threatType === "WEBSITE"
                         ? "Nhập URL website giả mạo..."
                         : "Nhập số tài khoản ngân hàng thụ hưởng..."
                 }
-                className={`${reportInputClass} disabled:cursor-not-allowed disabled:opacity-70`}
+                className={`${reportInputClass} pr-36 disabled:cursor-not-allowed disabled:opacity-70`}
               />
+              <div className="absolute inset-y-0 right-2 flex items-center">
+                {selectedThreatType ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      targetEditedRef.current = true
+                      setSelectedThreatType(null)
+                      targetRef.current?.focus()
+                    }}
+                    className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2 text-xs font-semibold whitespace-nowrap text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <Scan aria-hidden="true" size={14} />
+                    Tự nhận diện
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-sky-100 px-2 py-1.5 text-xs font-semibold whitespace-nowrap text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+                    <Scan aria-hidden="true" size={14} />
+                    Tự nhận diện
+                  </span>
+                )}
+              </div>
+              <span role="status" className="sr-only">
+                {detectedThreatType && `Đã nhận diện ${reportTargetLabels[detectedThreatType]}.`}
+              </span>
             </div>
             {showTypeWarning && (
               <p
@@ -440,6 +467,22 @@ function ReportFormContent({
               </p>
             )}
           </div>
+          <ReportThreatTypeSelector
+            selectedType={threatType}
+            onSelect={(type) => {
+              targetEditedRef.current = true
+              setSelectedThreatType(type)
+            }}
+            invalid={threatTypeMissing}
+          />
+          {threatTypeMissing && (
+            <p
+              id="report-threat-type-error"
+              className="text-xs font-medium text-rose-700 dark:text-rose-300"
+            >
+              Vui lòng chọn loại đối tượng báo cáo.
+            </p>
+          )}
         </section>
 
         <section id="report-evidence" tabIndex={-1} aria-labelledby="report-evidence-heading" className={themedSectionClass}>
@@ -487,18 +530,18 @@ function ReportFormContent({
                     anchor={regionRef}
                     align="start"
                     sideOffset={6}
-                    className="z-50 w-[var(--anchor-width)] max-w-[var(--available-width)]"
+                    className={optionPositionerClass}
                   >
-                    <Combobox.Popup className="w-full overflow-hidden rounded-xl border border-black/10 bg-popover py-1 font-sans text-sm text-popover-foreground shadow-[0_12px_36px_rgb(15,23,42,0.14)] dark:border-white/12">
+                    <Combobox.Popup className={optionPopupClass}>
                       <Combobox.Empty className="px-3 py-3 text-xs text-muted-foreground">
                         Không tìm thấy tỉnh/thành phù hợp.
                       </Combobox.Empty>
-                      <Combobox.List className="max-h-64 overflow-y-auto overscroll-contain">
+                      <Combobox.List className={optionListClass}>
                         {(name: string) => (
                           <Combobox.Item
                             key={name}
                             value={name}
-                            className="cursor-pointer px-3 py-2.5 text-sm transition-colors outline-none data-[highlighted]:bg-muted data-[selected]:font-semibold"
+                            className={optionItemClass}
                           >
                             {name}
                           </Combobox.Item>
@@ -539,40 +582,71 @@ function ReportFormContent({
                 Danh mục thủ đoạn{" "}
                 <span className="text-rose-600 dark:text-rose-400">*</span>
               </label>
-              <div className="relative">
-                <select
+              <Select.Root
+                items={categories.map(({ code, name }) => ({
+                  value: code,
+                  label: name,
+                }))}
+                value={category || null}
+                onValueChange={(value) => setCategory(value ?? "")}
+                disabled={
+                  isBusy || categoriesLoading || categories.length === 0
+                }
+                required
+                modal={false}
+              >
+                <Select.Trigger
                   ref={categoryRef}
                   id="report-category"
-                  disabled={
-                    isBusy || categoriesLoading || categories.length === 0
-                  }
-                  required
+                  type="button"
                   aria-invalid={categoryMissing}
                   aria-describedby={
                     categoryMissing ? "report-category-error" : undefined
                   }
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className={`${reportControlClass} min-h-11 appearance-none py-2.5 pr-10 pl-3 forced-colors:appearance-auto forced-colors:pr-3`}
+                  className={cn(
+                    reportControlClass,
+                    "flex min-h-11 items-center justify-between gap-3 px-3 py-2.5 text-left data-[popup-open]:border-ring"
+                  )}
                 >
-                  <option value="" disabled>
-                    {categoriesLoading
-                      ? "Đang tải danh mục..."
-                      : "Chọn thủ đoạn"}
-                  </option>
-                  {categories.map((item) => (
-                    <option key={item.id} value={item.code}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-                <CaretDown
-                  size={16}
-                  weight="bold"
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-[#45464D] dark:text-muted-foreground forced-colors:hidden"
-                />
-              </div>
+                  <Select.Value
+                    placeholder={
+                      categoriesLoading ? "Đang tải danh mục..." : "Chọn thủ đoạn"
+                    }
+                    className="min-w-0 data-[placeholder]:text-muted-foreground"
+                  />
+                  <Select.Icon className="shrink-0 text-muted-foreground">
+                    <CaretDown size={16} weight="bold" aria-hidden="true" />
+                  </Select.Icon>
+                </Select.Trigger>
+                <Select.Portal>
+                  <Select.Positioner
+                    align="start"
+                    alignItemWithTrigger={false}
+                    sideOffset={6}
+                    className={optionPositionerClass}
+                  >
+                    <Select.Popup className={optionPopupClass}>
+                      <Select.List className={optionListClass}>
+                        {categories.map((item) => (
+                          <Select.Item
+                            key={item.id}
+                            value={item.code}
+                            className={cn(
+                              optionItemClass,
+                              "flex items-center justify-between gap-3"
+                            )}
+                          >
+                            <Select.ItemText>{item.name}</Select.ItemText>
+                            <Select.ItemIndicator className="shrink-0 text-primary">
+                              <Check size={16} weight="bold" aria-hidden="true" />
+                            </Select.ItemIndicator>
+                          </Select.Item>
+                        ))}
+                      </Select.List>
+                    </Select.Popup>
+                  </Select.Positioner>
+                </Select.Portal>
+              </Select.Root>
               {!categoriesLoading && categories.length === 0 && (
                 <p
                   className="text-xs font-medium text-rose-700 dark:text-rose-300"

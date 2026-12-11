@@ -14,6 +14,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.time.LocalDateTime;
 
@@ -52,7 +53,8 @@ public class PartnerDocument {
     @Column(name = "storage_object_key", length = 1024)
     private String storageObjectKey;
 
-    @Column(name = "storage_status", nullable = false, length = 16, columnDefinition = "varchar(16) default 'READY'")
+    @Column(name = "storage_status", nullable = false, length = 16)
+    @ColumnDefault("'READY'")
     private String storageStatus;
 
     @Column(name = "storage_etag", length = 128)

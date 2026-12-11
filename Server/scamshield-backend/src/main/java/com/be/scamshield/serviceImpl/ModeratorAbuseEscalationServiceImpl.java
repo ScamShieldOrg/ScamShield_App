@@ -107,10 +107,58 @@ public class ModeratorAbuseEscalationServiceImpl implements IModeratorAbuseEscal
                 .reason(reason).evidence(evidence == null || evidence.isEmpty() ? null : evidence)
                 .status(AbuseFlagStatus.PENDING.name()).createdAt(now).build());
 
-        auditLogRepository.save(AuditLog.builder()
+        auditLogRepository.append(AuditLog.builder()
                 .actorUser(moderator).action("CREATE_ABUSE_ESCALATION")
                 .entityType("ABUSE_FLAG").entityId(flag.getId())
                 .newValue(AbuseFlagStatus.PENDING.name()).reason(reason).createdAt(now).build());
+        return mapToResponse(flag, userId);
+    }
+
+    @Override
+    @Transactional
+    public ModeratorAbuseEscalationResponse dismissSuspect(
+            Long userId, String reason, UserPrincipal currentUser) {
+        if (userId == null || userId <= 0) {
+            throw new BadRequestException("ID tài khoản phải là số nguyên dương");
+        }
+        if (currentUser == null || currentUser.getId() == null) {
+            throw new UnauthorizedException("Vui lòng đăng nhập để thực hiện thao tác");
+        }
+        User moderator = userRepository.findById(currentUser.getId())
+                .orElseThrow(() -> new UnauthorizedException("Không tìm thấy tài khoản đăng nhập"));
+        if (moderator.getRole() == null || !"MODERATOR".equals(moderator.getRole().getName())
+                || !"ACTIVE".equals(moderator.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chỉ kiểm duyệt viên đang hoạt động được phép bỏ qua nghi vấn");
+        }
+        User target = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản với ID: " + userId));
+        if (abuseFlagRepository.existsByUserIdAndStatus(userId, AbuseFlagStatus.PENDING.name())) {
+            throw new AbuseEscalationConflictException("Tài khoản đã có hồ sơ đang chờ quản trị viên xét duyệt");
+        }
+        LocalDateTime now = LocalDateTime.now(applicationClock);
+        String resolvedReason = (reason != null && !reason.isBlank())
+                ? reason.strip()
+                : "Kiểm duyệt viên xác nhận không phải hành vi lạm dụng";
+        AbuseFlag flag = abuseFlagRepository.save(AbuseFlag.builder()
+                .user(target)
+                .createdBy(moderator)
+                .flagType(com.be.scamshield.constant.AbuseFlagType.OTHER.name())
+                .severity("LOW")
+                .reason(resolvedReason)
+                .status(AbuseFlagStatus.DISMISSED.name())
+                .createdAt(now)
+                .resolvedAt(now)
+                .build());
+        auditLogRepository.append(AuditLog.builder()
+                .actorUser(moderator)
+                .action("DISMISS_ABUSE_SUSPECT")
+                .entityType("ABUSE_FLAG")
+                .entityId(flag.getId())
+                .previousValue(AbuseFlagStatus.PENDING.name())
+                .newValue(AbuseFlagStatus.DISMISSED.name())
+                .reason(resolvedReason)
+                .createdAt(now)
+                .build());
         return mapToResponse(flag, userId);
     }
 

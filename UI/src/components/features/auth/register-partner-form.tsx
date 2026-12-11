@@ -37,6 +37,7 @@ import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import {
   authServices,
   PartnerRegistrationOutcomeUnknownError,
+  PartnerDomainUnavailableError,
   type PartnerUploadProgress,
   RegisterPartnerPayload,
 } from "@/features/auth/services/auth-services"
@@ -646,6 +647,7 @@ export function RegisterPartnerForm() {
     setIsGettingRecaptcha(true)
     setOtpError(null)
     try {
+      await authServices.checkPartnerDomain(form.officialDomains)
       const token = await getRecaptchaToken(RECAPTCHA_CONTAINER_ID)
       setRecaptchaToken(token)
       // Gửi OTP qua SMS tới SĐT liên hệ
@@ -657,6 +659,10 @@ export function RegisterPartnerForm() {
       // Mở OTP verification pop-up
       setIsOtpOpen(true)
     } catch (err) {
+      if (err instanceof PartnerDomainUnavailableError) {
+        setErrors((prev) => ({ ...prev, officialDomains: err.message }))
+        setTouched((prev) => ({ ...prev, officialDomains: true }))
+      }
       const message =
         err instanceof Error ? err.message : "Xác thực reCAPTCHA thất bại."
       toast.error(message)
@@ -705,7 +711,7 @@ export function RegisterPartnerForm() {
         verificationToken,
       }
 
-      const result = await authServices.registerPartner(
+      await authServices.registerPartner(
         partnerPayload,
         {
           businessLicenseFiles,
@@ -715,9 +721,7 @@ export function RegisterPartnerForm() {
         setUploadProgress
       )
 
-      toast.success(
-        result?.message || "Hồ sơ đối tác đã được gửi và đang chờ xét duyệt!"
-      )
+      toast.success("Vui lòng xác thực tên miền")
       markSubmittedSuccess()
     } catch (partnerErr) {
       if (partnerErr instanceof PartnerRegistrationOutcomeUnknownError) {
@@ -736,6 +740,10 @@ export function RegisterPartnerForm() {
         partnerErr instanceof Error
           ? partnerErr.message
           : "Gửi hồ sơ đăng ký đối tác thất bại."
+      if (partnerErr instanceof PartnerDomainUnavailableError) {
+        setErrors((prev) => ({ ...prev, officialDomains: partnerErr.message }))
+        setTouched((prev) => ({ ...prev, officialDomains: true }))
+      }
       toast.error(`Lỗi nộp hồ sơ đối tác: ${message}`)
       // Đóng pop-up OTP để người dùng quay lại chỉnh sửa thông tin hồ sơ
       setIsOtpOpen(false)
@@ -768,7 +776,7 @@ export function RegisterPartnerForm() {
     try {
       const result = await authServices.getPartnerRegistrationStatus(pendingDraftToken)
       if (result.status === "COMPLETED") {
-        toast.success("Hồ sơ đối tác đã được gửi và đang chờ xét duyệt!")
+        toast.success("Vui lòng xác thực tên miền")
         markSubmittedSuccess()
       } else if (result.status === "EXPIRED") {
         try {
@@ -912,6 +920,9 @@ export function RegisterPartnerForm() {
               <p className="text-sm text-muted-foreground">
                 Bảo vệ thương hiệu, số tổng đài và tên miền chính thống.
               </p>
+              {!isSubmittedSuccess && <Link href="/register/partner/domain-verification" className="inline-block text-sm font-medium text-primary underline underline-offset-4">
+                Đã nộp hồ sơ? Tiếp tục xác thực tên miền
+              </Link>}
             </div>
 
           {/* Registration completion */}
@@ -927,17 +938,17 @@ export function RegisterPartnerForm() {
               />
               <div className="text-sm">
                 <p className="font-semibold">
-                  Đã gửi hồ sơ đối tác thành công!
+                  Hồ sơ đối tác đã được tiếp nhận
                 </p>
                 <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">
-                  Hồ sơ và thông tin Whitelist của doanh nghiệp đã được tiếp
-                  nhận. Đội ngũ đối soát sẽ phản hồi trong 24 - 48h làm việc.
+                  Tiếp tục xác thực quyền kiểm soát tên miền bằng bản ghi DNS TXT.
+                  Bạn có thể quay lại trang xác thực để xem mã và hoàn tất sau.
                 </p>
                 <Link
-                  href="/guest"
+                  href="/register/partner/domain-verification"
                   className="mt-3 inline-block font-semibold underline underline-offset-2"
                 >
-                  Về trang chủ
+                  Xác thực tên miền
                 </Link>
               </div>
             </div>
@@ -1131,6 +1142,7 @@ export function RegisterPartnerForm() {
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <AuthInput
                       label="Hotline / Đầu số tổng đài chính thống"
+                      labelRowClassName="sm:min-h-10 sm:items-end"
                       required
                       icon={<Headset size={18} weight="regular" />}
                       placeholder="Ví dụ: 1900 545413"
@@ -1144,6 +1156,7 @@ export function RegisterPartnerForm() {
 
                     <AuthInput
                       label="Tên định danh (SMS Brandname)"
+                      labelRowClassName="sm:min-h-10 sm:items-end"
                       required
                       icon={<ChatCircleText size={18} weight="regular" />}
                       placeholder="Ví dụ: VIETCOMBANK, VCB_DIGI"

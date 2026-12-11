@@ -6,6 +6,7 @@ import com.be.scamshield.constant.DisputePriority;
 import com.be.scamshield.constant.DisputeStatus;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -39,6 +40,9 @@ public class Dispute {
     @Column(name = "submitter_contact")
     private String submitterContact;
 
+    @Column(name = "tracking_token_hash", length = 64)
+    private String trackingTokenHash;
+
     @Column(name = "reason", columnDefinition = "text")
     private String reason;
 
@@ -63,7 +67,8 @@ public class Dispute {
 
     @Builder.Default
     @Enumerated(EnumType.STRING)
-    @Column(name = "priority", nullable = false, columnDefinition = "varchar(20) default 'NORMAL'")
+    @Column(name = "priority", nullable = false, length = 20)
+    @ColumnDefault("'NORMAL'")
     private DisputePriority priority = DisputePriority.NORMAL;
 
     @Column(name = "progress_message", columnDefinition = "text")
@@ -85,6 +90,9 @@ public class Dispute {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "resolved_by")
     private User resolvedByUser;
+
+    @Column(name = "resolution_reason_code", length = 64)
+    private String resolutionReasonCode;
 
     @Column(name = "resolution_reason")
     private String resolutionReason;

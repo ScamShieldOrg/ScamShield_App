@@ -27,6 +27,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { MotionConfig } from "motion/react"
 import { toast } from "react-toastify"
+import { EvidenceViewerButton, PublishedEvidenceBadge } from "@/components/features/report/evidence-viewer"
 import {
   ArrowLeft,
   ArrowSquareOut,
@@ -132,6 +133,12 @@ export function OwnReportDetailView({
     setRedactions(new Map())
   }
   const redactionEntry = redactingEvidence ? redactions.get(redactingEvidence) : undefined
+
+  async function getFreshEvidence(item: OwnReportEvidence) {
+    if (item.id == null) return
+    const fresh = await getOwnReport(id)
+    return fresh.evidences.find(evidence => evidence.id === item.id)
+  }
   const attachmentUpload = useReportAttachments()
   const files = attachmentUpload.attachments.map(item => item.file)
   const confirmDialog = useRef<HTMLDialogElement>(null)
@@ -578,21 +585,27 @@ export function OwnReportDetailView({
                           return (
                             <div
                               key={item.id ?? index}
-                              className="relative flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 transition-colors has-[a:hover]:border-primary/40 has-[a:hover]:bg-muted/50"
+                              className="relative flex flex-wrap items-center gap-3 rounded-lg border border-border p-3 transition-colors has-[button[data-evidence-open]:hover]:border-primary/40 has-[button[data-evidence-open]:hover]:bg-muted/50"
                             >
-                              {effectiveUrl ? (
-                                <a
-                                  href={effectiveUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="flex min-w-0 flex-[1_1_12rem] items-center gap-3 text-sm font-semibold hover:underline after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                              {item.id != null || redactions.has(item) ? (
+                                <EvidenceViewerButton
+                                  data-evidence-open
+                                  name={item.fileName || `Minh chứng ${index + 1}`}
+                                  getUrl={async () => {
+                                    if (!restores.has(item)) {
+                                      const draft = redactions.get(item)
+                                      if (draft) return draft.url
+                                    }
+                                    const fresh = await getFreshEvidence(item)
+                                    return safeUrl(restores.has(item) ? fresh?.originalReadUrl : fresh?.readUrl)
+                                  }}
+                                  className="flex min-w-0 flex-[1_1_12rem] cursor-pointer items-center gap-3 text-left text-sm font-semibold hover:underline after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
                                 >
                                   <EvidenceThumbnail key={effectiveUrl} item={item} src={effectiveUrl} />
                                   <span className="min-w-0 [overflow-wrap:anywhere]">
                                     {item.fileName || `Minh chứng ${index + 1}`}
                                   </span>
-                                  <span className="sr-only"> (mở trong thẻ mới)</span>
-                                </a>
+                                </EvidenceViewerButton>
                               ) : (
                                 <span className="min-w-0 flex-[1_1_8rem] text-sm font-semibold break-all">
                                   {item.fileName || `Bằng chứng ${index + 1}`}
@@ -723,7 +736,8 @@ export function OwnReportDetailView({
                     </p>
                   </section>
                 )}
-                <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-attachments-title">
+                {!editing && (
+                  <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-attachments-title">
                   <h2 id="report-attachments-title" className={sectionHeadingClass}>
                     <span className={sectionIconClass}><Paperclip size={19} aria-hidden="true" /></span>
                     Tệp minh chứng
@@ -738,27 +752,32 @@ export function OwnReportDetailView({
                   ) : (
                     <ul className="grid gap-2.5 @min-[590px]:grid-cols-2">
                       {report.evidences.map((item, index) => {
-                        const url = safeUrl(item.fileUrl)
+                        const url = safeUrl(item.publishedReadUrl ?? item.readUrl)
                         const name = item.fileName || `Minh chứng ${index + 1}`
                         return (
                           <li key={item.id ?? index} className="min-w-0">
-                            {url ? (
-                              <a
-                                href={url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                aria-label={`Mở tệp ${name} trong thẻ mới`}
-                                className="group flex min-h-full items-center gap-3 rounded-xl border border-border bg-muted/20 p-2.5 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+                              {item.id != null ? (
+                                <EvidenceViewerButton
+                                  name={name}
+                                  getUrl={async () => safeUrl((await getFreshEvidence(item))?.readUrl)}
+                                  getPublishedUrl={item.publishedReadUrl
+                                    ? async () => safeUrl((await getFreshEvidence(item))?.publishedReadUrl)
+                                    : undefined}
+                                  aria-label={item.publishedReadUrl ? `So sánh minh chứng ${name}` : `Xem minh chứng ${name}`}
+                                  className="group flex min-h-full w-full cursor-pointer items-center gap-3 rounded-xl border border-border bg-muted/20 p-2.5 text-left text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
                               >
-                                <EvidenceThumbnail key={url} item={item} />
+                                <EvidenceThumbnail key={url} item={item} src={url ?? null} />
                                 <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                                   {name}
                                   <span className="mt-1 block text-xs font-normal text-muted-foreground">
                                     {item.evidenceType} · Mở tệp
                                   </span>
                                 </span>
-                                <ArrowSquareOut size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
-                              </a>
+                                <span className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+                                  {item.publishedReadUrl && <PublishedEvidenceBadge />}
+                                  <ArrowSquareOut size={16} className="shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+                                </span>
+                                </EvidenceViewerButton>
                               ) : (
                                 <div className="rounded-xl border border-border bg-muted/20 p-3 text-sm">
                                   <p className="font-semibold [overflow-wrap:anywhere]">{name}</p>
@@ -771,6 +790,7 @@ export function OwnReportDetailView({
                       </ul>
                     )}
                   </section>
+                )}
               </div>
               <section className={cn(themedCardClass, "space-y-4")} aria-labelledby="report-history-title">
                 <h2 id="report-history-title" className={sectionHeadingClass}>
@@ -789,7 +809,7 @@ export function OwnReportDetailView({
                         <p className="text-sm font-semibold">
                           {(
                             {
-                              APPROVE: "Đã chấp nhận",
+                              APPROVE: "Đã phê duyệt",
                               REJECT: "Từ chối",
                               IN_REVIEW: "Bắt đầu kiểm duyệt",
                             } as Record<string, string>

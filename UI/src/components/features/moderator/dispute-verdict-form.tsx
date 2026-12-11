@@ -3,6 +3,10 @@
 import { useState } from "react"
 import { ArrowUUpLeft, ShieldCheck, Info } from "@phosphor-icons/react"
 import { DisputeVerdictPayload } from "@/features/moderator/types/moderator-dispute.types"
+import {
+  getReasonCodesForAction,
+  type ModerationReasonCode,
+} from "@/features/moderator/constants/moderation-reason-codes"
 
 interface DisputeVerdictFormProps {
   disputeId: string
@@ -18,19 +22,29 @@ export function DisputeVerdictForm({
   isSubmitting = false,
 }: DisputeVerdictFormProps) {
   const [verdict, setVerdict] = useState<VerdictType | null>(null)
+  const [reasonCode, setReasonCode] = useState<ModerationReasonCode | "">("")
   const [reason, setReason] = useState<string>("")
 
   const minLength = 20
-  const isReasonValid = reason.trim().length >= minLength
+  const trimmedLength = reason.trim().length
+  const reasonCodeOptions = verdict ? getReasonCodesForAction(verdict) : []
+  const isReasonValid =
+    reasonCode !== "" && trimmedLength >= minLength && trimmedLength <= 2000
   const canSubmit = verdict !== null && isReasonValid && !isSubmitting
+
+  const handleVerdictChange = (next: VerdictType) => {
+    setVerdict(next)
+    setReasonCode("")
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!canSubmit || !verdict) return
+    if (!canSubmit || !verdict || !reasonCode) return
 
     await onSubmit({
       disputeId,
       verdict,
+      reasonCode,
       reason: reason.trim(),
     })
   }
@@ -51,7 +65,8 @@ export function DisputeVerdictForm({
         <div>
           <p>
             <strong>Thu hồi (Retract):</strong> Xóa chỉ số lừa đảo khỏi
-            blacklist nếu bằng chứng phản bác đủ thuyết phục.
+            blacklist, xóa cache tra cứu và thông báo kết quả nếu bằng chứng
+            phản bác đủ thuyết phục.
           </p>
           <p className="mt-0.5">
             <strong>Duy trì (Uphold):</strong> Giữ nguyên quyết định gốc, từ
@@ -65,7 +80,7 @@ export function DisputeVerdictForm({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
             type="button"
-            onClick={() => setVerdict("RETRACT")}
+            onClick={() => handleVerdictChange("RETRACT")}
             className={`flex items-center justify-center gap-2 rounded-xl border py-3 text-xs font-bold transition-all ${
               verdict === "RETRACT"
                 ? "border-blue-500 bg-blue-50 text-blue-700 shadow-2xs ring-2 ring-blue-500/20 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-300"
@@ -73,12 +88,12 @@ export function DisputeVerdictForm({
             }`}
           >
             <ArrowUUpLeft size={16} weight="bold" />
-            <span>Thu hồi chỉ số</span>
+            <span>Thu hồi chỉ số (Retract)</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setVerdict("UPHOLD")}
+            onClick={() => handleVerdictChange("UPHOLD")}
             className={`flex items-center justify-center gap-2 rounded-xl border py-3 text-xs font-bold transition-all ${
               verdict === "UPHOLD"
                 ? "border-rose-500 bg-rose-50 text-rose-700 shadow-2xs ring-2 ring-rose-500/20 dark:border-rose-600 dark:bg-rose-950/60 dark:text-rose-400"
@@ -86,8 +101,39 @@ export function DisputeVerdictForm({
             }`}
           >
             <ShieldCheck size={16} weight="bold" />
-            <span>Duy trì quyết định</span>
+            <span>Duy trì quyết định (Uphold)</span>
           </button>
+        </div>
+
+        {/* Mandatory Reason Code Selector */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="dispute-verdict-reason-code"
+            className="block text-xs font-bold text-slate-700 dark:text-slate-300"
+          >
+            LÝ DO PHÁN QUYẾT BẮT BUỘC *
+          </label>
+          <select
+            id="dispute-verdict-reason-code"
+            required
+            disabled={!verdict}
+            value={reasonCode}
+            onChange={(e) =>
+              setReasonCode(e.target.value as ModerationReasonCode | "")
+            }
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-xs text-slate-900 transition-colors focus:border-slate-400 focus:bg-white focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-800 dark:bg-slate-800/40 dark:text-white dark:focus:border-slate-700 dark:focus:bg-slate-800"
+          >
+            <option value="">
+              {verdict
+                ? "— Chọn lý do phán quyết —"
+                : "Vui lòng chọn phán quyết trước"}
+            </option>
+            {reasonCodeOptions.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Reason Section */}
@@ -97,22 +143,24 @@ export function DisputeVerdictForm({
               htmlFor="dispute-verdict-reason"
               className="font-bold text-slate-700 dark:text-slate-300"
             >
-              LÝ DO BẮT BUỘC *
+              LÝ DO CHI TIẾT BẮT BUỘC *
             </label>
             <span
               className={`font-semibold ${
-                isReasonValid
+                trimmedLength >= minLength && trimmedLength <= 2000
                   ? "text-emerald-600 dark:text-emerald-400"
                   : "text-slate-400"
               }`}
             >
-              {reason.trim().length}/{minLength} ký tự
+              {trimmedLength}/{minLength} ký tự (tối đa 2.000)
             </span>
           </div>
 
           <textarea
             id="dispute-verdict-reason"
             rows={3}
+            maxLength={2000}
+            required
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Giải thích đánh giá bằng chứng phản bác và lý do duy trì hoặc thu hồi quyết định..."

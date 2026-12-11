@@ -6,14 +6,13 @@ import {
   ArrowRight,
   Info,
   Lightning,
-  ListMagnifyingGlass,
-  Megaphone,
   PhoneCall,
   Scales,
   ShieldCheck,
   WarningCircle,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+import { formatReportPhoneInput } from "@/features/report/utils/report-phone"
 import type {
   DeterministicFeatures,
   ExecutionProvenance,
@@ -36,7 +35,6 @@ interface ScamVerdictBannerProps {
   matchedIndicator?: MatchedIndicatorInfo | null
   decidedByStage?: string
   /** Guards `/user/...` links so guest users never hit an auth redirect trap. */
-  mode?: "guest" | "user"
   /** Raw text that produced this result — powers the Interactive Message Inspector. */
   checkedContent?: string | null
   /** Concise actionable steps rendered inside the unified Verdict card. */
@@ -66,7 +64,6 @@ export function ScamVerdictBanner({
   inputType = "TEXT",
   matchedIndicator,
   decidedByStage,
-  mode = "user",
   checkedContent = null,
   actionableSteps = [],
   scanId = "scan",
@@ -144,19 +141,19 @@ export function ScamVerdictBanner({
       if (isDangerous) return "Số điện thoại nằm trong danh sách cảnh báo"
       if (isSafe) return "Đầu số chính thức đã xác minh"
       if (isSuspicious) return "Số điện thoại có dấu hiệu nghi vấn"
-      return "Số điện thoại chưa có trong danh bạ"
+      return "Số điện thoại chưa có trong tài nguyên"
     }
     if (isUrlCheck) {
       if (isDangerous) return "Đường dẫn giả mạo / nguy cơ độc hại"
       if (isSafe) return "Tên miền chính thức đã xác thực"
       if (isSuspicious) return "Đường dẫn có dấu hiệu đáng ngờ"
-      return "Đường dẫn chưa có trong danh bạ xác minh"
+      return "Đường dẫn chưa có trong tài nguyên xác minh"
     }
     if (isBankCheck) {
       if (isDangerous) return "Số tài khoản có dấu hiệu lừa đảo"
-      if (isSafe) return "Số tài khoản thuộc danh bạ xác minh"
+      if (isSafe) return "Số tài khoản thuộc tài nguyên xác minh"
       if (isSuspicious) return "Số tài khoản cần kiểm chứng thêm"
-      return "Số tài khoản chưa có trong danh bạ"
+      return "Số tài khoản chưa có trong tài nguyên"
     }
     if (isGamblingOrReward) return "Tin nhắn rác dụ dỗ nhận thưởng / cờ bạc"
     if (isPhishing) {
@@ -176,16 +173,16 @@ export function ScamVerdictBanner({
       if (isDangerous)
         return "Số này đã bị ghi nhận lừa đảo/làm phiền — hãy chặn số và không làm theo yêu cầu qua cuộc gọi."
       if (isSafe)
-        return "Khớp danh bạ đối tác chính thức. Vẫn tuyệt đối không cung cấp mã OTP hay mật khẩu."
+        return "Khớp tài nguyên đối tác chính thức. Vẫn tuyệt đối không cung cấp mã OTP hay mật khẩu."
       if (isSuspicious)
         return "Có dấu hiệu bất thường — hãy tự xác minh lại qua kênh chính thức trước khi nghe theo."
-      return "Chưa có trong danh sách cảnh báo lẫn danh bạ xác minh (chưa rõ không đồng nghĩa an toàn)."
+      return "Chưa có trong danh sách cảnh báo lẫn tài nguyên xác minh (chưa rõ không đồng nghĩa an toàn)."
     }
     if (isUrlCheck) {
       if (isDangerous)
         return "Thiết bị vẫn an toàn nếu bạn chưa mở liên kết và chưa nhập mật khẩu hay mã OTP."
       if (isSafe)
-        return "Tên miền thuộc danh bạ cổng điện tử chính thức — luôn kiểm tra ổ khóa HTTPS khi đăng nhập."
+        return "Tên miền thuộc tài nguyên cổng điện tử chính thức — luôn kiểm tra ổ khóa HTTPS khi đăng nhập."
       if (isSuspicious)
         return "Tên miền chưa được chứng thực — không nhập thông tin tài khoản hay mật khẩu vào trang này."
       return "Chưa đủ dữ liệu xác thực — chỉ mở khi bạn chắc chắn nguồn gửi là đáng tin cậy."
@@ -194,10 +191,10 @@ export function ScamVerdictBanner({
       if (isDangerous)
         return "Số tài khoản đã bị xác nhận lừa đảo — tuyệt đối không chuyển tiền."
       if (isSafe)
-        return "Khớp danh bạ đối tác xác minh — vẫn tự kiểm tra đúng tên chủ tài khoản trước khi chuyển."
+        return "Khớp tài nguyên đối tác xác minh — vẫn tự kiểm tra đúng tên chủ tài khoản trước khi chuyển."
       if (isSuspicious)
         return "Có báo cáo nghi vấn gần đây — hãy xác minh người nhận qua kênh độc lập."
-      return "Hệ thống chỉ tra cứu danh bạ — không tìm thấy không đồng nghĩa tài khoản này an toàn."
+      return "Hệ thống chỉ tra cứu tài nguyên — không tìm thấy không đồng nghĩa tài khoản này an toàn."
     }
     if (isPhishing)
       return "Tài khoản của bạn vẫn an toàn nếu chưa bấm link hay nhập OTP — tuyệt đối không làm theo tin nhắn."
@@ -252,7 +249,7 @@ export function ScamVerdictBanner({
       ? "Chuyên gia AI đa chiều"
       : provenance === "TIER1_FAST_PATH"
         ? isPhoneCheck || isBankCheck
-          ? "Tra cứu danh bạ"
+          ? "Tra cứu tài nguyên"
           : "Phân tích nhanh"
         : "Thận trọng"
 
@@ -400,7 +397,7 @@ export function ScamVerdictBanner({
                 }}
                 className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2.5 py-1 text-xs font-medium text-foreground transition-colors duration-120 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
               >
-                <span>Xem danh bạ</span>
+                <span>Xem tài nguyên</span>
                 <ArrowRight aria-hidden="true" size={12} weight="bold" />
               </Link>
             )}
@@ -429,42 +426,20 @@ export function ScamVerdictBanner({
               </motion.a>
             </div>
           )}
-
-          {(isPhoneCheck || isBankCheck) && isUnknown && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {mode === "user" && (
-                <Link
-                  href="/user/reports/new"
-                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground transition-opacity duration-120 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  <Megaphone aria-hidden="true" size={14} weight="fill" />
-                  <span>
-                    {isBankCheck ? "Báo cáo tài khoản này" : "Báo cáo số này"}
-                  </span>
-                </Link>
-              )}
-              <Link
-                href="/guest/blacklist"
-                className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-background px-4 text-xs font-semibold text-foreground transition-colors duration-120 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/12"
-              >
-                <ListMagnifyingGlass
-                  aria-hidden="true"
-                  size={14}
-                  weight="bold"
-                />
-                <span>Tra cứu danh sách cảnh báo</span>
-              </Link>
-            </div>
-          )}
         </div>
 
-        {/* Right: Tactile Animated SVG Risk Gauge */}
         <div className="flex shrink-0 items-center justify-center border-t border-border/70 pt-4 md:w-44 md:border-t-0 md:border-l md:pt-0 md:pl-6 dark:border-white/10">
-          <ScamRiskGauge
-            riskScore={riskScore}
-            riskLevel={verdict.risk_level}
-            isCuratedLookup={isPhoneCheck || isBankCheck}
-          />
+          {isUnknown && (isPhoneCheck || isBankCheck) ? (
+            <p className="text-center text-xs font-semibold text-foreground">
+              Đối chiếu danh bạ
+            </p>
+          ) : (
+            <ScamRiskGauge
+              riskScore={riskScore}
+              riskLevel={verdict.risk_level}
+              isCuratedLookup={isPhoneCheck || isBankCheck}
+            />
+          )}
         </div>
       </div>
 
@@ -484,7 +459,7 @@ export function ScamVerdictBanner({
                 Đã kiểm tra:
               </span>
               <code className="rounded-md border border-border/80 bg-muted/40 px-2.5 py-1 font-mono text-sm font-semibold break-all text-foreground dark:border-white/10">
-                {checkedContent}
+                {isPhoneCheck ? formatReportPhoneInput(checkedContent) : checkedContent}
               </code>
             </div>
           )}
@@ -542,7 +517,7 @@ export function ScamVerdictBanner({
                 >
                   {index + 1}
                 </span>
-                <span className="max-w-[65ch]">{step}</span>
+                <span className="max-w-[65ch]">{step.replaceAll("danh bạ", "tài nguyên")}</span>
               </motion.li>
             ))}
           </ol>

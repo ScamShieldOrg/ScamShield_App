@@ -29,6 +29,7 @@ export interface TrackingReportItem {
   slaTime: string
   slaStatus: "completed" | "processing" | "merged" | "withdrawn"
   evidenceBadge: string
+  rewardPoints: number | null
   status: ReportStatus
 }
 
@@ -102,6 +103,7 @@ export interface OwnReportEvidence {
   ocrText?: string | null
   canRestoreOriginal?: boolean
   originalReadUrl?: string
+  publishedReadUrl?: string | null
 }
 
 export interface OwnReportDetail {

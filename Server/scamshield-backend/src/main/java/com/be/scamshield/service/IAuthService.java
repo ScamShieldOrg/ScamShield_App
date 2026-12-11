@@ -22,6 +22,8 @@ public interface IAuthService {
      */
     AuthResponse registerGoogle(RegisterGoogleRequest request, HttpServletResponse response);
 
+    void checkGoogleRegistration(LoginGoogleRequest request);
+
     /**
      * Registers a new user account via Google ID Token without setting cookies.
      */

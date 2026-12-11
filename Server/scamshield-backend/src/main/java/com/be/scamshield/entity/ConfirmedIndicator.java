@@ -3,6 +3,7 @@ package com.be.scamshield.entity;
 import com.be.scamshield.constant.ConfirmedIndicatorStatus;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.ColumnDefault;
 
 @Entity
 @Table(name = "confirmed_indicators", indexes = @Index(name = "idx_partner_incidents", columnList = "impersonated_partner_id,status,confirmed_at"))
@@ -64,7 +65,8 @@ public class ConfirmedIndicator {
     private User partnerReviewedBy;
 
     @Version
-    @Column(nullable = false, columnDefinition = "bigint default 0")
+    @Column(nullable = false)
+    @ColumnDefault("0")
     private long version;
 
 

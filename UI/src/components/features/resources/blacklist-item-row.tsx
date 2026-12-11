@@ -5,6 +5,7 @@ import {
   CalendarBlank,
   CreditCard,
   Eye,
+  FileText,
   GlobeSimpleX,
   PhoneSlash,
   ShieldSlash,
@@ -15,7 +16,6 @@ import { ExpandableIconButton } from "@/components/shared/expandable-icon-action
 import {
   formatResourceDate,
   getResourceTypeMeta,
-  getSeverityMeta,
   type ResourceTypeMeta,
 } from "./resource-helpers"
 
@@ -51,7 +51,6 @@ export function BlacklistItemRow({
   onSelectDetail,
 }: BlacklistItemRowProps) {
   const typeMeta = getResourceTypeMeta(item.resourceType)
-  const severityMeta = getSeverityMeta(item.severity, item.severityLabel)
 
   return (
     <li className="flex flex-col justify-between gap-4 p-4 transition-colors hover:bg-muted/30 sm:p-5 lg:flex-row lg:items-center">
@@ -72,22 +71,6 @@ export function BlacklistItemRow({
               {item.title}
             </span>
 
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold",
-                severityMeta.badgeClass
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "size-1.5 shrink-0 rounded-full",
-                  severityMeta.dotClass
-                )}
-              />
-              <span>{severityMeta.label}</span>
-            </span>
-
             <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground">
               {typeMeta.label}
             </span>
@@ -101,11 +84,13 @@ export function BlacklistItemRow({
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 tabular-nums">
-              <Eye aria-hidden="true" size={14} weight="bold" />
-              <strong className="font-semibold text-foreground">
-                {(item.warningCount ?? 0).toLocaleString("vi-VN")}
-              </strong>{" "}
-              lượt cảnh báo
+              <FileText aria-hidden="true" size={14} weight="bold" />
+              <span>
+                <strong className="font-semibold text-foreground">
+                  {(item.warningCount ?? 0).toLocaleString("vi-VN")}
+                </strong>{" "}
+                báo cáo đã được phê duyệt
+              </span>
             </span>
 
             <span className="inline-flex items-center gap-1.5 tabular-nums">

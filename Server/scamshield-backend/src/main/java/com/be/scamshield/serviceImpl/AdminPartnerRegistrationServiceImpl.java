@@ -28,6 +28,7 @@ import com.be.scamshield.repository.PartnerProfileRepository;
 import com.be.scamshield.repository.UserRepository;
 import com.be.scamshield.repository.WhitelistEntryRepository;
 import com.be.scamshield.service.AdminPartnerRegistrationService;
+import com.be.scamshield.service.PartnerDomainVerificationService;
 import com.be.scamshield.service.PartnerPasswordSetupService;
 import com.be.scamshield.service.PartnerEmailService;
 import java.time.Clock;
@@ -61,6 +62,7 @@ public class AdminPartnerRegistrationServiceImpl implements AdminPartnerRegistra
     private final PartnerPasswordSetupService passwordSetupService;
     private final PartnerEmailService emailService;
     private final PartnerDocumentStorageService documentStorage;
+    private final PartnerDomainVerificationService domainVerification;
 
     @Override
     public PaginatedResponse<AdminPartnerRegistrationItemResponse> list(String search,
@@ -122,6 +124,7 @@ public class AdminPartnerRegistrationServiceImpl implements AdminPartnerRegistra
         if (profile.getVerificationStatus() != PartnerVerificationStatus.PENDING) {
             throw new PartnerReviewConflictException("Hồ sơ đã được xét duyệt; hãy tải lại trạng thái mới nhất");
         }
+        domainVerification.requireReviewable(id);
         if (decision == PartnerVerificationStatus.VERIFIED &&
                 (("PENDING_OCR".equals(profile.getDocumentVerificationStatus())
                         || "RUNNING_OCR".equals(profile.getDocumentVerificationStatus()))
@@ -144,7 +147,7 @@ public class AdminPartnerRegistrationServiceImpl implements AdminPartnerRegistra
         profile.setVerifiedByUser(reviewer);
         profile.setVerifiedAt(now);
         profile.setUpdatedAt(now);
-        auditLogs.save(AuditLog.builder().actorUser(reviewer).action("REVIEW_PARTNER_REGISTRATION")
+        auditLogs.append(AuditLog.builder().actorUser(reviewer).action("REVIEW_PARTNER_REGISTRATION")
                 .entityType("PARTNER_PROFILE").entityId(id).previousValue("PENDING")
                 .newValue(decision.name()).reason(reason)
                 .createdAt(now).build());
@@ -227,6 +230,6 @@ public class AdminPartnerRegistrationServiceImpl implements AdminPartnerRegistra
                 profile.getVerificationStatus(), profile.getCreatedAt(), profile.getVerifiedAt(),
                 profile.getVerifiedByUser() == null ? null : profile.getVerifiedByUser().getFullName(), reason,
                 profile.getPasswordLinkEmailStatus(), profile.getPasswordSetupCompletedAt(),
-                verification, profile.getDocumentVerificationStatus(), documentGroups);
+                verification, profile.getDocumentVerificationStatus(), documentGroups, domainVerification.evidence(profile.getId()));
     }
 }

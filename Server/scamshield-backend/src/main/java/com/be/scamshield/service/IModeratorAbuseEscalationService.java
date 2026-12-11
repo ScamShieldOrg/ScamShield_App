@@ -12,4 +12,7 @@ public interface IModeratorAbuseEscalationService {
 
     PaginatedResponse<ModeratorAbuseEscalationResponse> getEscalations(
             Long userId, ModeratorAbuseEscalationFilterRequest filter);
+
+    ModeratorAbuseEscalationResponse dismissSuspect(
+            Long userId, String reason, UserPrincipal currentUser);
 }

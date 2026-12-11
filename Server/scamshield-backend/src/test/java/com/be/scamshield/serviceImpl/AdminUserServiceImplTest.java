@@ -193,7 +193,7 @@ class AdminUserServiceImplTest {
 
         assertThat(result.getRole()).isEqualTo("MODERATOR");
         assertThat(result.getRoleLabel()).isEqualTo("Kiểm duyệt viên");
-        verify(auditLogRepository).save(any(AuditLog.class));
+        verify(auditLogRepository).append(any(AuditLog.class));
     }
 
     @Test
@@ -231,7 +231,7 @@ class AdminUserServiceImplTest {
 
         assertThat(result.getStatus()).isEqualTo("SUSPENDED");
         assertThat(result.getStatusLabel()).isEqualTo("Tạm khóa");
-        verify(auditLogRepository).save(any(AuditLog.class));
+        verify(auditLogRepository).append(any(AuditLog.class));
     }
 
     @Test
@@ -280,7 +280,7 @@ class AdminUserServiceImplTest {
         assertThat(response.getFlagType()).isEqualTo("SPAM_REPORTS");
         assertThat(response.getStatus()).isEqualTo("OPEN");
         verify(abuseFlagRepository).save(any(AbuseFlag.class));
-        verify(auditLogRepository).save(any(AuditLog.class));
+        verify(auditLogRepository).append(any(AuditLog.class));
     }
 
     @Test
@@ -300,7 +300,7 @@ class AdminUserServiceImplTest {
 
         assertThat(response.getStatus()).isEqualTo("RESOLVED");
         assertThat(response.getResolvedAt()).isNotNull();
-        verify(auditLogRepository).save(any(AuditLog.class));
+        verify(auditLogRepository).append(any(AuditLog.class));
     }
 
     @ParameterizedTest
@@ -322,7 +322,7 @@ class AdminUserServiceImplTest {
         when(roleRepository.findByName("MODERATOR")).thenReturn(Optional.of(modRole));
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
         doThrow(new RuntimeException("Database error during audit save"))
-                .when(auditLogRepository).save(any(AuditLog.class));
+                .when(auditLogRepository).append(any(AuditLog.class));
 
         AdminUpdateRoleRequest request = new AdminUpdateRoleRequest("MODERATOR");
 

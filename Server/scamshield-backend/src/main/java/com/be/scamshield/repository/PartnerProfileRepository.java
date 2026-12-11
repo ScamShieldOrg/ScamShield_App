@@ -25,6 +25,14 @@ public interface PartnerProfileRepository extends JpaRepository<PartnerProfile, 
     List<PartnerProfile> findByVerificationStatus(PartnerVerificationStatus status);
 
     boolean existsByTaxCode(String taxCode);
+    @Query("select (count(p) > 0) from PartnerProfile p where lower(trim(p.officialDomain)) = :domain and p.verificationStatus in :statuses")
+    boolean existsActiveDomain(@Param("domain") String domain, @Param("statuses") Collection<PartnerVerificationStatus> statuses);
+
+    // Same transaction-scoped key as whitelist approval, shared across app instances.
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtext(:key))", nativeQuery = true)
+    Integer lockOfficialDomain(@Param("key") String key);
+    @Query("select p from PartnerProfile p join fetch p.user where p.taxCode = :taxCode and p.contactPhone = :phone")
+    Optional<PartnerProfile> findForDomainRecovery(@Param("taxCode") String taxCode, @Param("phone") String phone);
 
     @Query("SELECT p FROM PartnerProfile p JOIN FETCH p.user WHERE p.registrationToken = :registrationToken")
     Optional<PartnerProfile> findByRegistrationToken(@Param("registrationToken") String registrationToken);

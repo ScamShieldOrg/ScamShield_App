@@ -23,7 +23,8 @@ public record ScamCheckResponse(
         LocalDateTime createdAt,
         LocalDateTime completedAt,
         LocalDateTime retentionExpiresAt,
-        ScamCheckAiDetails aiDetails
+        ScamCheckAiDetails aiDetails,
+        String checkedContent
 ) {
     public ScamCheckResponse {
         verdict = ScamVerdict.normalize(verdict);

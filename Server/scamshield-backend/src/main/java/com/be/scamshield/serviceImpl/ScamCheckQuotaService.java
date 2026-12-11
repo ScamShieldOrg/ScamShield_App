@@ -6,6 +6,8 @@ import com.be.scamshield.entity.User;
 import com.be.scamshield.dto.response.UserScamCheckQuotaResponse;
 import com.be.scamshield.repository.QuotaPolicyRepository;
 import com.be.scamshield.service.IQuotaCounterService;
+import com.be.scamshield.service.IScamCheckQuotaService;
+import com.be.scamshield.exception.ScamCheckQuotaExceededException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,7 +25,7 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class ScamCheckQuotaService {
+public class ScamCheckQuotaService implements IScamCheckQuotaService {
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final String KEY_SEPARATOR = "|";
     private final IQuotaCounterService counters;
@@ -37,7 +39,7 @@ public class ScamCheckQuotaService {
         int limit = dailyLimit(user);
         if (limit <= 0) {
             log.warn("Scam check quota disabled: ownerType={}, limit={}", user == null ? "GUEST" : "USER", limit);
-            throw exhausted();
+            throw exhausted(user);
         }
         ZonedDateTime now = ZonedDateTime.now(applicationClock.withZone(VIETNAM));
         String date = now.toLocalDate().toString();
@@ -59,7 +61,7 @@ public class ScamCheckQuotaService {
         if (used > limit) {
             log.warn("Scam check quota exhausted: ownerType={}, limit={}", user == null ? "GUEST" : "USER", limit);
             releaseSingleKey(key);
-            throw exhausted();
+            throw exhausted(user);
         }
         if (ipKey != null) {
             long ipUsed;
@@ -75,7 +77,7 @@ public class ScamCheckQuotaService {
                 log.warn("Guest IP scam-check quota exhausted: ipKey={}, used={}, limit={}", ipKey, ipUsed, limit);
                 releaseSingleKey(ipKey);
                 releaseSingleKey(key);
-                throw exhausted();
+                throw exhausted(user);
             }
             log.info("Scam check quota reserved: ownerType=GUEST, sessionUsed={}, ipUsed={}, limit={}", used, ipUsed, limit);
             return key + KEY_SEPARATOR + ipKey;
@@ -108,7 +110,7 @@ public class ScamCheckQuotaService {
         return new UserScamCheckQuotaResponse(user.getId(), user.getFullName(),
                 user.getReputationRank() == null ? null : user.getReputationRank().getName(),
                 limit, used, Math.max(0, limit - used),
-                now.toLocalDate().plusDays(1).atStartOfDay());
+                now.toLocalDate().plusDays(1).atStartOfDay(VIETNAM).toOffsetDateTime());
     }
 
     private int dailyLimit(User user) {
@@ -132,7 +134,8 @@ public class ScamCheckQuotaService {
         }
     }
 
-    private ResponseStatusException exhausted() {
+    private ResponseStatusException exhausted(User user) {
+        if (user != null) return new ScamCheckQuotaExceededException(getUserQuota(user));
         return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                 "Bạn đã sử dụng hết lượt kiểm tra trong ngày. Hạn mức đặt lại lúc 00:00 giờ Việt Nam.");
     }

@@ -1,3 +1,5 @@
+import type { ModerationReasonCode } from "../constants/moderation-reason-codes"
+
 export type DisputeStatus =
   | "Đang xét"
   | "Chấp nhận"
@@ -17,16 +19,19 @@ export interface DisputeEvidence {
   type: "pdf" | "image" | "video" | string
   url?: string
   downloadUrl?: string
+  description?: string | null
 }
 
 export interface ModeratorDisputeItem {
   confirmedIndicatorId?: number
+  publicDispute?: boolean
   partnerDispute?: boolean
   partnerName?: string | null
   resolutionAction?: "RETRACT" | "UPHOLD" | "CORRECT_PARTNER" | null
+  resolutionReasonCode?: string | null
   id: string
   rawId?: number
-  originalReportId: string
+  originalReportId: string | null
   targetIdentifier: string
   targetType?: string
   category: string
@@ -68,5 +73,6 @@ export interface DisputeQueueResponseData {
 export interface DisputeVerdictPayload {
   disputeId: string | number
   verdict: "RETRACT" | "UPHOLD"
+  reasonCode: ModerationReasonCode
   reason: string
 }

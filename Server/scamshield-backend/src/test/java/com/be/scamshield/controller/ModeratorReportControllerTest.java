@@ -1,8 +1,10 @@
 package com.be.scamshield.controller;
 
 import com.be.scamshield.config.SecurityConfig;
+import com.be.scamshield.constant.ModerationReasonCode;
 import com.be.scamshield.serviceImpl.EvidenceAnalysisQueueService;
 import com.be.scamshield.constant.EvidenceAnalysisStatus;
+import com.be.scamshield.constant.ModerationReasonCode;
 import com.be.scamshield.dto.PaginatedResponse;
 import com.be.scamshield.dto.request.ModeratorDecisionRequest;
 import com.be.scamshield.dto.request.ModeratorReportFilterRequest;
@@ -43,6 +45,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -255,7 +258,9 @@ class ModeratorReportControllerTest {
     @Test
     void submitDecisionWithImageRequiresExplicitConfirmation() throws Exception {
         var decision = new MockMultipartFile("request", "request.json", MediaType.APPLICATION_JSON_VALUE,
-                "{\"decision\":\"APPROVE\"}".getBytes(StandardCharsets.UTF_8));
+                ("{\"decision\":\"APPROVE\",\"reasonCode\":\"VERIFIED_SCAM_EVIDENCE\","
+                        + "\"reason\":\"Bằng chứng giao dịch và hình ảnh đã được xác minh đầy đủ hợp lệ\"}")
+                        .getBytes(StandardCharsets.UTF_8));
         var image = new MockMultipartFile("publicImage", "proof.jpg", MediaType.IMAGE_JPEG_VALUE, new byte[]{1});
 
         mvc.perform(multipart(HttpMethod.PUT, BASE_URL + "/1891")
@@ -292,6 +297,7 @@ class ModeratorReportControllerTest {
     void submitDecision_WhenValid_ReturnsSuccess() throws Exception {
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Bằng chứng đã được xác minh đối soát đầy đủ và hoàn toàn chính xác")
                 .categoryId(1L)
                 .build();
@@ -318,6 +324,7 @@ class ModeratorReportControllerTest {
     void submitDecision_WhenReject_ReturnsSuccess() throws Exception {
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.REJECT)
+                .reasonCode(ModerationReasonCode.INSUFFICIENT_EVIDENCE)
                 .reason("Bằng chứng thiếu tính thuyết phục và không có căn cứ xác thực rõ ràng")
                 .build();
 
@@ -340,9 +347,89 @@ class ModeratorReportControllerTest {
     }
 
     @Test
+    void submitDecision_WhenMergeRequested_ReturnsBadRequestWithoutCallingService() throws Exception {
+        String request = """
+                {"decision":"MERGE","reasonCode":"OTHER_APPROVE",
+                 "reason":"Báo cáo trùng nội dung với hồ sơ gốc đã được xác nhận", "targetReportId":1820}
+                """;
+        mvc.perform(put(BASE_URL + "/1891")
+                        .contentType(MediaType.APPLICATION_JSON).content(request)
+                        .with(authentication(moderatorAuth)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.isSuccess").value(false));
+        verifyNoInteractions(moderatorReportService);
+    }
+
+    @Test
+    void submitDecisionWithImage_WhenMergeRequested_ReturnsBadRequestWithoutCallingService() throws Exception {
+        var request = new MockMultipartFile("request", "request.json", MediaType.APPLICATION_JSON_VALUE,
+                """
+                {"decision":"MERGE","reasonCode":"OTHER_APPROVE",
+                 "reason":"Báo cáo trùng nội dung với hồ sơ gốc đã được xác nhận"}
+                """.getBytes(StandardCharsets.UTF_8));
+        var image = new MockMultipartFile("publicImage", "proof.png", "image/png", new byte[]{1, 2, 3});
+        mvc.perform(multipart(HttpMethod.PUT, BASE_URL + "/1891").file(request).file(image)
+                        .param("publicEvidenceId", "1").param("publicImageConfirmed", "true")
+                        .with(authentication(moderatorAuth)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.isSuccess").value(false));
+        verifyNoInteractions(moderatorReportService);
+    }
+
+    @Test
+    void submitDecision_WithHiddenDropdownDefaults_AcceptsAllDecisions() throws Exception {
+        for (var decision : ModeratorDecisionRequest.DecisionType.values()) {
+            var code = switch (decision) {
+                case APPROVE -> ModerationReasonCode.OTHER_APPROVE;
+                case REJECT -> ModerationReasonCode.OTHER_REJECT;
+            };
+            var request = ModeratorDecisionRequest.builder()
+                    .decision(decision).reasonCode(code)
+                    .reason("Đã đối chiếu minh chứng và ghi nhận căn cứ xử lý")
+                    .build();
+            when(moderatorReportService.makeDecision(eq(1891L), any(), any(ModeratorDecisionRequest.class)))
+                    .thenReturn(mockReportResponse);
+            mvc.perform(put(BASE_URL + "/1891")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(request))
+                            .with(authentication(moderatorAuth)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.isSuccess").value(true));
+        }
+    }
+
+    @Test
+    void submitDecision_WhenApproveMissingReasonOrCode_ReturnsBadRequest() throws Exception {
+        ModeratorDecisionRequest missingReason = ModeratorDecisionRequest.builder()
+                .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
+                .reason("Quá ngắn")
+                .build();
+
+        mvc.perform(put(BASE_URL + "/1891")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(missingReason))
+                        .with(authentication(moderatorAuth)))
+                .andExpect(status().isBadRequest());
+
+        ModeratorDecisionRequest mismatchedCode = ModeratorDecisionRequest.builder()
+                .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.INSUFFICIENT_EVIDENCE)
+                .reason("Bằng chứng đã được xác minh đối soát đầy đủ và hoàn toàn chính xác")
+                .build();
+
+        mvc.perform(put(BASE_URL + "/1891")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(mismatchedCode))
+                        .with(authentication(moderatorAuth)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void submitDecision_WhenReasonTooShort_ReturnsBadRequest() throws Exception {
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.REJECT)
+                .reasonCode(ModerationReasonCode.INSUFFICIENT_EVIDENCE)
                 .reason("Quá ngắn")
                 .build();
 
@@ -368,6 +455,7 @@ class ModeratorReportControllerTest {
     void submitDecision_WhenRegularUser_ReturnsForbidden() throws Exception {
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Bằng chứng đã được xác minh đối soát đầy đủ và hoàn toàn chính xác")
                 .build();
 
@@ -382,6 +470,7 @@ class ModeratorReportControllerTest {
     void submitDecision_WhenUnauthenticated_ReturnsUnauthorized() throws Exception {
         ModeratorDecisionRequest request = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
+                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
                 .reason("Bằng chứng đã được xác minh đối soát đầy đủ và hoàn toàn chính xác")
                 .build();
 

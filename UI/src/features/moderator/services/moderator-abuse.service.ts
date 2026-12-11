@@ -1,11 +1,60 @@
 import { authorizeApi } from "@/lib/api/instance"
 import axios from "axios"
 
+export type AbuseFlagType = "BULK_REPORTING" | "REPEATED_UNFOUNDED_REPORTING" | "OTHER"
+
 export interface CreateAbuseEscalationPayload {
-  flagType: "BULK_REPORTING" | "FALSE_REPORTING" | "SPAM" | "HARASSMENT" | "OTHER"
+  flagType: AbuseFlagType
   reason: string
   evidence?: string
   reportIds: number[]
+}
+
+export interface SuspectReportItem {
+  id: number
+  reportCode: string
+  targetValue: string
+  status: string
+  moderationReason: string | null
+  whitelisted: boolean
+  createdAt: string
+}
+
+export interface SuspectPreviousEscalationItem {
+  id: number
+  escalationCode: string
+  status: string
+  flagType: string
+  reason: string | null
+  createdAt: string
+}
+
+export interface ModeratorAbuseSuspectItem {
+  userId: number
+  userCode: string
+  fullName: string
+  email: string
+  userStatus: string
+  reputationPoints: number | null
+  joinedAt: string | null
+  reports24h: number
+  reports7d?: number
+  totalReports: number
+  reviewedReports: number
+  rejectedReports: number
+  rejectedRate: number
+  maliciousRejectsCount?: number
+  accidentalRejectsCount?: number
+  distinctTargetsCount: number
+  verifiedTargetsCount: number
+  suggestedFlagType: AbuseFlagType
+  detectionReason: string
+  escalated: boolean
+  latestEscalationCode: string | null
+  latestEscalationStatus: string | null
+  latestReportAt: string | null
+  relatedReports: SuspectReportItem[]
+  previousEscalations?: SuspectPreviousEscalationItem[]
 }
 
 export interface ModeratorAbuseEscalationItem {
@@ -79,6 +128,53 @@ export const moderatorAbuseService = {
       )
       if (!response.data.isSuccess || !response.data.data) {
         throw new Error(response.data.message || "Không thể tải lịch sử hồ sơ lạm dụng.")
+      }
+      return response.data.data
+    } catch (error) {
+      if (axios.isAxiosError<ApiResponse<unknown>>(error)) {
+        throw new Error(error.response?.data?.message || "Không thể kết nối máy chủ.")
+      }
+      throw error
+    }
+  },
+
+  async getSuspects(params?: {
+    tab?: "ALL" | "PENDING" | "ESCALATED"
+    search?: string
+  }): Promise<ModeratorAbuseSuspectItem[]> {
+    try {
+      const response = await authorizeApi.get<ApiResponse<ModeratorAbuseSuspectItem[]>>(
+        "/moderator/abuse-suspects",
+        {
+          params: {
+            tab: params?.tab ?? "PENDING",
+            search: params?.search?.trim() || undefined,
+          },
+        }
+      )
+      if (!response.data.isSuccess || !response.data.data) {
+        throw new Error(response.data.message || "Không thể tải danh sách tài khoản nghi ngờ.")
+      }
+      return response.data.data
+    } catch (error) {
+      if (axios.isAxiosError<ApiResponse<unknown>>(error)) {
+        throw new Error(error.response?.data?.message || "Không thể kết nối máy chủ.")
+      }
+      throw error
+    }
+  },
+
+  async dismissSuspect(
+    userId: number,
+    reason?: string
+  ): Promise<ModeratorAbuseEscalationItem> {
+    try {
+      const response = await authorizeApi.post<ApiResponse<ModeratorAbuseEscalationItem>>(
+        `/moderator/users/${userId}/abuse-escalations/dismiss`,
+        reason ? { reason } : {}
+      )
+      if (!response.data.isSuccess || !response.data.data) {
+        throw new Error(response.data.message || "Không thể bỏ qua nghi vấn lạm dụng.")
       }
       return response.data.data
     } catch (error) {

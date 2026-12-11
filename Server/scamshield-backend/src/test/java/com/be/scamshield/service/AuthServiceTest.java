@@ -336,7 +336,10 @@ class AuthServiceTest {
         when(googleTokenVerifier.verify("valid_google_token")).thenReturn(payload);
         when(userRepository.existsByEmailIgnoreCase("existing@example.com")).thenReturn(true);
 
-        assertThrows(RegistrationConflictException.class, () -> authService.registerGoogle(request, null));
+        RegistrationConflictException exception = assertThrows(
+                RegistrationConflictException.class, () -> authService.registerGoogle(request, null));
+        assertEquals("Tài khoản 'existing@example.com' đã được đăng ký. Vui lòng đăng nhập.",
+                exception.getMessage());
     }
 
     @Test

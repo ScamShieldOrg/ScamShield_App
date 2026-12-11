@@ -30,7 +30,7 @@ ReportController {
 
     private final IReportService reportService;
 
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("isAuthenticated() and !hasRole('MODERATOR')")
     @PostMapping(value = "/presigned-url", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Tạo liên kết tải minh chứng khi cập nhật báo cáo")
     public ResponseEntity<BaseResponse<PresignedUrlResponse>> createEvidenceUploadUrl(
@@ -39,7 +39,7 @@ ReportController {
                 reportService.createEvidenceUploadUrl(request, currentUser)));
     }
 
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("isAuthenticated() and !hasRole('MODERATOR')")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Nộp báo cáo lừa đảo kèm tệp bằng chứng",
                description = "Bắt buộc gửi ít nhất một tệp JPG, PNG hoặc PDF không rỗng qua files. Tệp sẽ được băm SHA-256 và tự động tải lên Supabase Storage bucket.")

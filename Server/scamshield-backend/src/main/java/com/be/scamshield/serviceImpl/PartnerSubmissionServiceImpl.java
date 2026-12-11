@@ -87,6 +87,7 @@ public class PartnerSubmissionServiceImpl implements IPartnerSubmissionService {
     private final OfficialScamWarningRepository officialScamWarningRepository;
     private final SupabaseStorageService supabaseStorageService;
     private final WhitelistEntryRepository whitelistEntryRepository;
+    private final BlacklistLookupCacheService blacklistLookupCacheService;
     private final Clock applicationClock;
 
     @Override
@@ -321,7 +322,7 @@ public class PartnerSubmissionServiceImpl implements IPartnerSubmissionService {
                 notificationRepository.save(notification);
             }
 
-            auditLogRepository.save(AuditLog.builder()
+            auditLogRepository.append(AuditLog.builder()
                     .actorUser(moderatorUser)
                     .action("REJECT_PARTNER_SUBMISSION")
                     .entityType("PARTNER_OFFICIAL_ALERT")
@@ -398,6 +399,9 @@ public class PartnerSubmissionServiceImpl implements IPartnerSubmissionService {
                     confirmed = confirmedIndicatorRepository.save(ConfirmedIndicator.builder()
                             .indicator(indicator).category(category).status(ConfirmedIndicatorStatus.ACTIVE)
                             .confirmedByUser(moderatorUser).confirmedAt(now).publicReason(publicReason).build());
+                    if (blacklistLookupCacheService != null && indicator != null) {
+                        blacklistLookupCacheService.evict(indicator.getId());
+                    }
                 }
                 // The submitter is a source, not proof of which brand is impersonated.
                 if (request.getImpersonatedPartnerId() != null) {
@@ -406,7 +410,7 @@ public class PartnerSubmissionServiceImpl implements IPartnerSubmissionService {
                 }
 
                 // Ghi audit log xác nhận chỉ số lừa đảo
-                auditLogRepository.save(AuditLog.builder()
+                auditLogRepository.append(AuditLog.builder()
                         .actorUser(moderatorUser)
                         .action("CONFIRM_INDICATOR_FROM_PARTNER_INTEL")
                         .entityType("CONFIRMED_INDICATOR")
@@ -462,7 +466,7 @@ public class PartnerSubmissionServiceImpl implements IPartnerSubmissionService {
                 notificationRepository.save(notification);
             }
 
-            auditLogRepository.save(AuditLog.builder()
+            auditLogRepository.append(AuditLog.builder()
                     .actorUser(moderatorUser)
                     .action("VERIFY_PARTNER_SUBMISSION")
                     .entityType("PARTNER_OFFICIAL_ALERT")

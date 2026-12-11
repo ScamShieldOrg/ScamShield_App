@@ -250,16 +250,16 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
                   />
                   <div className="min-w-0 space-y-1">
                     <p className="text-sm font-semibold text-foreground">
-                      Đối chiếu danh bạ an toàn & cảnh báo
+                      Đối chiếu tài nguyên an toàn & cảnh báo
                     </p>
                     <p className="max-w-[60ch] text-xs leading-relaxed text-muted-foreground">
                       {isDirectoryBlacklist
                         ? `Trùng khớp danh sách cảnh báo (${data.matched_indicator?.value}).`
                         : isDirectoryWhitelist
-                          ? "Trùng khớp danh bạ tổ chức / ngân hàng chính thức đã xác minh."
+                          ? "Trùng khớp tài nguyên tổ chức / ngân hàng chính thức đã xác minh."
                           : curatedOnlyCheck
-                            ? "Chưa có trong danh sách cảnh báo lẫn danh bạ xác minh (loại này chỉ tra cứu danh bạ, không dùng AI)."
-                            : "Chưa nằm trong danh sách đen quốc gia và không thuộc danh bạ cổng chính thức."}
+                            ? "Chưa có trong danh sách cảnh báo lẫn tài nguyên xác minh (loại này chỉ tra cứu tài nguyên, không dùng AI)."
+                            : "Chưa nằm trong danh sách đen quốc gia và không thuộc tài nguyên cổng chính thức."}
                     </p>
                   </div>
                 </div>
@@ -278,7 +278,7 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
                     }}
                     className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors duration-120 hover:bg-muted dark:border-white/12"
                   >
-                    <span>Danh bạ</span>
+                    <span>Tài nguyên</span>
                     <ArrowRight aria-hidden="true" size={13} weight="bold" />
                   </Link>
                 ) : (

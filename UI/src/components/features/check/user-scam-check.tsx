@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { AnimatePresence, MotionConfig, motion } from "motion/react"
 import {
   ClockCounterClockwise,
@@ -21,7 +21,10 @@ import {
 
 const RIGHT_SIDEBAR_STORAGE_KEY = "scamshield.check-recent-sidebar-collapsed"
 
-export function UserScamCheck() {
+export function UserScamCheck({ showRecentChecks = true, idleFooter }: {
+  showRecentChecks?: boolean
+  idleFooter?: ReactNode
+}) {
   const {
     inputType,
     result,
@@ -125,7 +128,7 @@ export function UserScamCheck() {
           >
 
           {/* Top-Right Utility Row: Right Sidebar Toggle (only when collapsed) */}
-          {!rightSidebarOpen && (
+          {showRecentChecks && !rightSidebarOpen && (
             <div className="relative z-20 flex items-center justify-end px-4 pt-3.5 sm:px-6">
               <button
                 type="button"
@@ -252,13 +255,16 @@ export function UserScamCheck() {
         </div>
 
         {/* Right Foldable Sidebar (Seamless outer Railway chrome frame) */}
-        <UserRecentChecksSidebar
-          open={rightSidebarOpen}
-          onToggle={toggleRightSidebar}
-          refreshSignal={historyRefreshSignal}
-          theme={theme}
-        />
+        {showRecentChecks && (
+          <UserRecentChecksSidebar
+            open={rightSidebarOpen}
+            onToggle={toggleRightSidebar}
+            refreshSignal={historyRefreshSignal}
+            theme={theme}
+          />
+        )}
       </div>
+      {!hasActiveView && idleFooter}
     </MotionConfig>
   )
 }

@@ -36,6 +36,7 @@ class ModeratorQueueBatchPersistenceTest extends PostgresIntegrationTest {
     @MockitoBean ReportAssignmentService assignments;
     @MockitoBean SupabaseStorageService storage;
     @MockitoBean IConfirmedIndicatorService confirmedIndicators;
+    @MockitoBean BlacklistLookupCacheService blacklistCache;
 
     @Test
     void queueUsesConstantQueryCountAndMatchesSingleReportDuplicateDetails() {

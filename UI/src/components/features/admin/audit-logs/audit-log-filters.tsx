@@ -2,135 +2,129 @@
 
 import { MagnifyingGlass } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
-import { AUDIT_LOGS, actionLabel, entityLabel } from "./audit-log-data"
+import type { AuditLogFilters as Filters } from "@/features/admin/services/admin-audit-logs"
+import { ENTITY_LABELS } from "./audit-log-data"
 
-export interface AuditFilters {
-  query: string
-  entity: string
-  action: string
-  start: string
-  end: string
-}
-export const EMPTY_FILTERS: AuditFilters = {
-  query: "",
-  entity: "",
-  action: "",
-  start: "",
-  end: "",
+export const EMPTY_FILTERS: Filters = {
+  keyword: "",
+  entityType: "",
+  period: "all",
+  actionGroup: "",
 }
 const fieldClass =
-  "mt-1.5 h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  "mt-1 h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 export function AuditLogFilters({
   filters,
   onChange,
+  onApply,
+  onReset,
 }: {
-  filters: AuditFilters
-  onChange: (filters: AuditFilters) => void
+  filters: Filters
+  onChange: (filters: Filters) => void
+  onApply: () => void
+  onReset: () => void
 }) {
-  const invalid =
-    !!filters.start && !!filters.end && filters.end < filters.start
-  function update(key: keyof AuditFilters, value: string) {
-    onChange({ ...filters, [key]: value })
-  }
   return (
-    <div className="border-b border-border p-4 sm:p-5">
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <label className="min-w-0 text-xs font-semibold sm:col-span-2 xl:col-span-1">
+    <form
+      className="overflow-x-auto border-b border-border"
+      onSubmit={(event) => {
+        event.preventDefault()
+        onApply()
+      }}
+    >
+      <div className="grid min-w-[45rem] grid-cols-[minmax(9rem,2fr)_repeat(3,minmax(8rem,1fr))_auto] items-end gap-2 px-3 py-3 sm:px-4">
+        <label className="min-w-0 text-xs font-semibold">
           Tìm nhật ký
           <div className="relative">
             <MagnifyingGlass
               aria-hidden="true"
               size={17}
-              className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute bottom-2.5 left-2.5 text-muted-foreground"
             />
             <input
               type="search"
-              value={filters.query}
-              onChange={(event) => update("query", event.target.value)}
-              placeholder="Người thực hiện, hành động, đối tượng…"
-              className={`${fieldClass} pl-10`}
+              value={filters.keyword}
+              onChange={(event) =>
+                onChange({ ...filters, keyword: event.target.value })
+              }
+              maxLength={255}
+              placeholder="Từ khóa hoặc ID đối tượng"
+              className={`${fieldClass} pl-8`}
             />
           </div>
         </label>
         <label className="min-w-0 text-xs font-semibold">
           Loại đối tượng
           <select
-            value={filters.entity}
-            onChange={(event) => update("entity", event.target.value)}
+            value={filters.entityType}
+            onChange={(event) =>
+              onChange({ ...filters, entityType: event.target.value })
+            }
             className={fieldClass}
           >
             <option value="">Tất cả đối tượng</option>
-            {[...new Set(AUDIT_LOGS.map((entry) => entry.entityType))].map(
-              (value) => (
-                <option key={value} value={value}>
-                  {entityLabel(value)}
-                </option>
-              )
-            )}
+            {Object.entries(ENTITY_LABELS).map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
           </select>
         </label>
         <label className="min-w-0 text-xs font-semibold">
           Hành động
           <select
-            value={filters.action}
-            onChange={(event) => update("action", event.target.value)}
+            value={filters.actionGroup}
+            onChange={(event) =>
+              onChange({
+                ...filters,
+                actionGroup: event.target.value as Filters["actionGroup"],
+              })
+            }
+            title="Chấp nhận gồm duyệt báo cáo, chấp nhận khiếu nại và thu hồi chỉ báo"
             className={fieldClass}
           >
             <option value="">Tất cả hành động</option>
-            {[...new Set(AUDIT_LOGS.map((entry) => entry.action))].map(
-              (value) => (
-                <option key={value} value={value}>
-                  {actionLabel(value)}
-                </option>
-              )
-            )}
+            <option value="APPROVED">Chấp nhận (Báo cáo / Khiếu nại)</option>
+            <option value="REJECTED">Không chấp nhận (Báo cáo / Khiếu nại)</option>
+            <option value="OTHER">Hành động khác</option>
           </select>
         </label>
         <label className="min-w-0 text-xs font-semibold">
-          Từ ngày
-          <input
-            type="date"
-            value={filters.start}
-            onChange={(event) => update("start", event.target.value)}
+          Thời gian
+          <select
+            value={filters.period}
+            onChange={(event) =>
+              onChange({
+                ...filters,
+                period: event.target.value as Filters["period"],
+              })
+            }
             className={fieldClass}
-          />
+            title="Theo giờ Việt Nam"
+          >
+            <option value="all">Mọi thời điểm</option>
+            <option value="3">3 ngày gần đây</option>
+            <option value="7">1 tuần gần đây</option>
+            <option value="30">30 ngày gần đây</option>
+            <option value="90">90 ngày gần đây</option>
+          </select>
         </label>
-        <label className="min-w-0 text-xs font-semibold">
-          Đến ngày
-          <input
-            type="date"
-            value={filters.end}
-            onChange={(event) => update("end", event.target.value)}
-            aria-invalid={invalid}
-            aria-describedby={invalid ? "audit-date-error" : undefined}
-            className={fieldClass}
-          />
-        </label>
-        <div className="flex items-end">
+        <div className="flex items-end gap-2">
+          <Button type="submit" size="sm" className="h-9">
+            Áp dụng
+          </Button>
           <Button
+            type="button"
             variant="outline"
-            className="h-10"
-            onClick={() => onChange(EMPTY_FILTERS)}
+            size="sm"
+            className="h-9"
+            onClick={onReset}
           >
             Xóa bộ lọc
           </Button>
         </div>
       </div>
-      {invalid ? (
-        <p
-          id="audit-date-error"
-          role="alert"
-          className="mt-3 text-xs text-destructive"
-        >
-          Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.
-        </p>
-      ) : (
-        <p className="mt-3 text-[11px] text-muted-foreground">
-          Thời gian theo giờ Việt Nam (UTC+7). Bao gồm cả ngày bắt đầu và ngày
-          kết thúc.
-        </p>
-      )}
-    </div>
+    </form>
   )
 }

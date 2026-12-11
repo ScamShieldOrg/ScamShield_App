@@ -25,10 +25,59 @@ function getItemTag(item: AdminAbuseEscalationItem): string {
   if (item.status === "PENDING") {
     return item.severity === "HIGH" ? "CẦN XEM XÉT" : "CHỜ DUYỆT"
   }
-  if (item.status === "OPEN") {
-    return "ĐANG XEM XÉT"
-  }
   return "ĐÃ XỬ LÝ"
+}
+
+function getDecisionTag(
+  item: AdminAbuseEscalationItem
+): { label: string; unselected: string; selected: string } | null {
+  if (item.status === "PENDING") {
+    return null
+  }
+  const key = (
+    item.adminDecision ||
+    (item.status === "DISMISSED" ? "DISMISS" : item.flagType || "")
+  ).toUpperCase()
+
+  switch (key) {
+    case "BAN":
+      return {
+        label: "CẤM VĨNH VIỄN",
+        unselected: "bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300",
+        selected: "bg-red-200/90 text-red-950 dark:bg-red-900 dark:text-red-100",
+      }
+    case "SUSPEND":
+      return {
+        label: "TẠM KHÓA",
+        unselected: "bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-300",
+        selected: "bg-orange-200/90 text-orange-950 dark:bg-orange-900 dark:text-orange-100",
+      }
+    case "DISMISS":
+      return {
+        label: "BÁC BỎ",
+        unselected: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+        selected: "bg-slate-200/90 text-slate-900 dark:bg-slate-700 dark:text-slate-100",
+      }
+    case "FLAG":
+    case "WARNING":
+    case "SPAM_ABUSE":
+    case "BULK_REPORTING":
+    case "REPEATED_UNFOUNDED_REPORTING":
+    case "OTHER":
+      return {
+        label: "GẮN CỜ",
+        unselected: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+        selected: "bg-amber-200/90 text-amber-950 dark:bg-amber-900 dark:text-amber-100",
+      }
+    default:
+      return item.status === "OPEN"
+        ? {
+            label: "GẮN CỜ",
+            unselected: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+            selected: "bg-amber-200/90 text-amber-950 dark:bg-amber-900 dark:text-amber-100",
+          }
+        : null
+  }
 }
 
 export function EscalationQueue({
@@ -137,6 +186,7 @@ export function EscalationQueue({
             const tagLabel = getItemTag(item)
             const tagStyles =
               badgeColorMap[tagLabel] || badgeColorMap["CHỜ DUYỆT"]
+            const decisionTag = getDecisionTag(item)
 
             return (
               <button
@@ -174,7 +224,7 @@ export function EscalationQueue({
                 >
                   {item.reportIds?.length || 0} báo cáo · 24 giờ qua
                 </span>
-                <div className="mt-2.5 flex items-center justify-between">
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                   <span
                     className={cn(
                       "inline-block rounded px-2 py-0.5 text-[9px] font-bold tracking-wider uppercase",
@@ -183,6 +233,16 @@ export function EscalationQueue({
                   >
                     {tagLabel}
                   </span>
+                  {decisionTag && (
+                    <span
+                      className={cn(
+                        "inline-block rounded px-2 py-0.5 text-[9px] font-bold tracking-wider uppercase",
+                        selected ? decisionTag.selected : decisionTag.unselected
+                      )}
+                    >
+                      {decisionTag.label}
+                    </span>
+                  )}
                 </div>
               </button>
             )

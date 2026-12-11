@@ -32,6 +32,7 @@ public class ConfirmedIndicatorServiceImpl implements IConfirmedIndicatorService
     private final ReportEvidenceRepository evidence;
     private final PartnerOfficialAlertRepository submissions;
     private final DisputeRepository disputes;
+    private final BlacklistLookupCacheService blacklistLookupCacheService;
 
     private PartnerProfile verified(Long id) {
         var partner = partners.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đối tác"));
@@ -64,6 +65,9 @@ public class ConfirmedIndicatorServiceImpl implements IConfirmedIndicatorService
         // Legacy associations without a brand review are corrected by this first explicit review.
         apply(indicator, partnerId, reason, summary, moderatorId, "Xác nhận thương hiệu bị mạo danh và nội dung công khai");
         indicators.save(indicator);
+        if (blacklistLookupCacheService != null && indicator.getIndicator() != null) {
+            blacklistLookupCacheService.evict(indicator.getIndicator().getId());
+        }
     }
 
     private void apply(ConfirmedIndicator indicator, Long partnerId, String reason, String summary, Long moderatorId, String auditReason) {
@@ -81,7 +85,7 @@ public class ConfirmedIndicatorServiceImpl implements IConfirmedIndicatorService
         indicator.setPublicEvidenceSummary(summary.strip());
         indicator.setPartnerReviewedAt(LocalDateTime.now(clock));
         indicator.setPartnerReviewedBy(moderator);
-        audits.save(AuditLog.builder().actorUser(moderator).entityType("CONFIRMED_INDICATOR")
+        audits.append(AuditLog.builder().actorUser(moderator).entityType("CONFIRMED_INDICATOR")
                 .entityId(indicator.getId()).action(firstReview ? "CONFIRM_IMPERSONATED_PARTNER" : reassigned ? "UPDATE_IMPERSONATED_PARTNER" : "UPDATE_PUBLIC_INCIDENT_EVIDENCE")
                 .previousValue(before == null ? null : before.getId().toString())
                 .newValue(partnerId == null ? null : partnerId.toString()).reason(auditReason)

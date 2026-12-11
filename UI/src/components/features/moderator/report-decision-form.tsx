@@ -5,18 +5,16 @@ import {
   ArrowSquareOut,
   CheckCircle,
   ListChecks,
-  LockSimple,
   NotePencil,
   ShieldWarning,
   Tag,
   XCircle,
 } from "@phosphor-icons/react"
 import type { ModerationDecisionPayload } from "@/features/moderator/types/moderator.types"
+import type { ModerationReasonCode } from "@/features/moderator/constants/moderation-reason-codes"
 
 import { getReportCategories } from "@/features/report/services/report.service"
 import type { ScamCategoryItem } from "@/features/report/types/report.types"
-import { IncidentPublicationFields } from "./incident-publication-fields"
-import type { IncidentPublication } from "@/features/partner/types/partner-incident.types"
 import { cn } from "@/lib/utils"
 
 interface ReportDecisionFormProps {
@@ -33,6 +31,12 @@ interface ReportDecisionFormProps {
 }
 
 type DecisionType = "APPROVE" | "REJECT"
+
+// The API still requires a reason code; the moderator supplies the details in notes.
+const REASON_CODE_BY_DECISION: Record<DecisionType, ModerationReasonCode> = {
+  APPROVE: "OTHER_APPROVE",
+  REJECT: "OTHER_REJECT",
+}
 
 const VERIFICATION_CHECKLIST = [
   {
@@ -72,10 +76,6 @@ export function ReportDecisionForm({
   isSubmitting = false,
   approvalBlocked = false,
 }: ReportDecisionFormProps) {
-  const [publication, setPublication] = useState<IncidentPublication>({
-    publicReason: "",
-    publicEvidenceSummary: "",
-  })
   const [decision, setDecision] = useState<DecisionType | null>(null)
   const [reason, setReason] = useState<string>("")
   const [categories, setCategories] = useState<ScamCategoryItem[] | null>(null)
@@ -96,9 +96,7 @@ export function ReportDecisionForm({
   const minLength = 20
   const trimmedLength = reason.trim().length
   const remainingChars = Math.max(0, minLength - trimmedLength)
-  const isReasonValid =
-    trimmedLength <= 2000 &&
-    (decision !== "REJECT" || trimmedLength >= minLength)
+  const isReasonValid = trimmedLength >= minLength && trimmedLength <= 2000
   const canSubmit =
     decision !== null &&
     !(decision === "APPROVE" && approvalBlocked) &&
@@ -120,9 +118,9 @@ export function ReportDecisionForm({
     if (!canSubmit || !decision) return
 
     await onSubmit({
-      ...(decision === "APPROVE" ? publication : {}),
       reportId,
       decision,
+      reasonCode: REASON_CODE_BY_DECISION[decision],
       reason: reason.trim(),
       selectedTaxonomies,
       categoryId: categoryId === currentCategoryId ? undefined : categoryId,
@@ -142,8 +140,7 @@ export function ReportDecisionForm({
               Quyết định kiểm duyệt
             </h2>
             <p className="text-xs text-muted-foreground">
-              Đối chiếu thương hiệu, xác minh danh mục và ghi nhận kết luận xử
-              lý.
+              Xác minh danh mục và ghi nhận kết luận xử lý.
             </p>
           </div>
         </div>
@@ -161,7 +158,7 @@ export function ReportDecisionForm({
           {decision === "APPROVE" ? (
             <>
               <CheckCircle size={14} weight="fill" aria-hidden="true" />
-              Đang chọn: Phê duyệt
+              Đang chọn: Chấp thuận
             </>
           ) : decision === "REJECT" ? (
             <>
@@ -176,28 +173,6 @@ export function ReportDecisionForm({
 
       <form ref={formRef} onSubmit={handleSubmit} className="mt-5">
         <fieldset disabled={isSubmitting} className="space-y-5">
-          {decision !== "REJECT" && (
-            <IncidentPublicationFields
-              suggestionContext={{
-                reportId: Number(String(reportId).split("-").at(-1)),
-              }}
-              value={publication}
-              onChange={(next) => {
-                setPublication(next)
-                onDirtyChange?.(
-                  Boolean(
-                    next.impersonatedPartnerId ||
-                    next.publicReason ||
-                    next.publicEvidenceSummary ||
-                    decision ||
-                    reason ||
-                    categoryId
-                  )
-                )
-              }}
-            />
-          )}
-
           {/* Category & Verification Checklist */}
           <div className="space-y-4 rounded-xl border border-border/80 bg-muted/20 p-4 sm:p-5">
             <div className="space-y-2">
@@ -240,12 +215,7 @@ export function ReportDecisionForm({
                   onDirtyChange?.(
                     nextCategoryId !== undefined ||
                       decision !== null ||
-                      reason.length > 0 ||
-                      Boolean(
-                        publication.impersonatedPartnerId ||
-                        publication.publicReason ||
-                        publication.publicEvidenceSummary
-                      )
+                      reason.length > 0
                   )
                 }}
                 className="min-h-10 w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
@@ -380,10 +350,10 @@ export function ReportDecisionForm({
                   )}
                 />
                 <span className="min-w-0">
-                  <span className="block text-sm font-bold">Phê duyệt</span>
+                  <span className="block text-sm font-bold">Chấp thuận</span>
                   <span className="block text-xs font-normal text-muted-foreground">
                     {approvalBlocked
-                      ? "Đang bị chặn phê duyệt"
+                      ? "Đang bị chặn chấp thuận"
                       : "Xác nhận báo cáo hợp lệ"}
                   </span>
                 </span>
@@ -418,41 +388,30 @@ export function ReportDecisionForm({
               </button>
             </div>
 
-            {/* Reason / Notes */}
+            {/* Reason / Notes (Mandatory for ALL decisions) */}
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <label
                   htmlFor="moderation-reason"
                   className="flex items-center gap-1.5 font-semibold text-foreground"
                 >
-                  {decision === "REJECT" ? (
-                    <>
-                      <span>Lý do từ chối</span>
-                      <span className="text-rose-600 dark:text-rose-400">
-                        *
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <LockSimple
-                        size={13}
-                        className="text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                      <span>Ghi chú nội bộ</span>
-                    </>
-                  )}
+                  <span>
+                    {decision === "REJECT"
+                      ? "Lý do từ chối"
+                      : "Lý do chấp thuận"}
+                  </span>
+                  <span className="text-rose-600 dark:text-rose-400">*</span>
                 </label>
 
                 <div className="flex items-center gap-2 font-medium tabular-nums">
-                  {decision === "REJECT" && remainingChars > 0 && (
+                  {remainingChars > 0 && (
                     <span className="text-rose-600 dark:text-rose-400">
                       Còn thiếu {remainingChars} ký tự
                     </span>
                   )}
                   <span className="text-muted-foreground">
-                    {trimmedLength.toLocaleString("vi-VN")}/2.000 ký tự
-                    {decision === "REJECT" ? " · tối thiểu 20" : ""}
+                    {trimmedLength.toLocaleString("vi-VN")}/2.000 ký tự · tối
+                    thiểu 20
                   </span>
                 </div>
               </div>
@@ -461,19 +420,14 @@ export function ReportDecisionForm({
                 id="moderation-reason"
                 rows={3}
                 maxLength={2000}
-                required={decision === "REJECT"}
+                required
                 value={reason}
                 onChange={(e) => {
                   setReason(e.target.value)
                   onDirtyChange?.(
                     decision !== null ||
                       categoryId !== undefined ||
-                      e.target.value.length > 0 ||
-                      Boolean(
-                        publication.impersonatedPartnerId ||
-                        publication.publicReason ||
-                        publication.publicEvidenceSummary
-                      )
+                      e.target.value.length > 0
                   )
                 }}
                 onKeyDown={(e) => {
@@ -489,7 +443,7 @@ export function ReportDecisionForm({
                 placeholder={
                   decision === "REJECT"
                     ? "Nhập lý do từ chối báo cáo (tối thiểu 20 ký tự)..."
-                    : "Thêm nhận xét nội bộ về nội dung hoặc bằng chứng báo cáo..."
+                    : "Nêu rõ căn cứ xác minh bằng chứng và lý do chấp thuận (tối thiểu 20 ký tự)..."
                 }
                 className="w-full scroll-mt-24 rounded-lg border border-black/10 bg-background p-3 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
               />
@@ -514,8 +468,15 @@ export function ReportDecisionForm({
                   : "Xác nhận quyết định"}
               </button>
               <span className="hidden text-xs text-muted-foreground sm:inline">
-                Nhấn <kbd className="rounded border border-border px-1.5 py-0.5 font-mono text-[11px]">Ctrl</kbd> +{" "}
-                <kbd className="rounded border border-border px-1.5 py-0.5 font-mono text-[11px]">Enter</kbd> để gửi nhanh
+                Nhấn{" "}
+                <kbd className="rounded border border-border px-1.5 py-0.5 font-mono text-[11px]">
+                  Ctrl
+                </kbd>{" "}
+                +{" "}
+                <kbd className="rounded border border-border px-1.5 py-0.5 font-mono text-[11px]">
+                  Enter
+                </kbd>{" "}
+                để gửi nhanh
               </span>
             </div>
           </div>

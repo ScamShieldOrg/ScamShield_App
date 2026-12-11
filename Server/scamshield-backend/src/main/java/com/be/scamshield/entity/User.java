@@ -2,6 +2,7 @@ package com.be.scamshield.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.ColumnDefault;
 
 @Entity
 @Table(name = "users")
@@ -33,7 +34,8 @@ public class User {
     private String passwordHash;
 
     @Builder.Default
-    @Column(name = "is_phone_verified", nullable = false, columnDefinition = "boolean default false")
+    @Column(name = "is_phone_verified", nullable = false)
+    @ColumnDefault("false")
     private Boolean isPhoneVerified = false;
 
     @ManyToOne(fetch = FetchType.LAZY)

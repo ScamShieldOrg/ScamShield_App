@@ -16,7 +16,10 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
-import type { RiskLevel } from "@/features/check/types/check.types"
+import type {
+  MatchedIndicatorInfo,
+  RiskLevel,
+} from "@/features/check/types/check.types"
 import {
   ExpandableIconButton,
   ExpandableIconLink,
@@ -71,6 +74,8 @@ interface ScamActionBarProps {
   description?: string | null
   /** Drives single-primary CTA weighting (e.g. elevate Report on high-risk scans). */
   riskLevel?: RiskLevel
+  decidedByStage?: string
+  matchedIndicator?: MatchedIndicatorInfo | null
   /** Optional callback for quick loop back to a fresh check. */
   onReset?: () => void
 }
@@ -103,6 +108,8 @@ export function ScamActionBar({
   reportedMessage = null,
   description = null,
   riskLevel,
+  decidedByStage,
+  matchedIndicator,
   onReset,
 }: ScamActionBarProps) {
   const [sharing, setSharing] = useState(false)
@@ -176,12 +183,11 @@ export function ScamActionBar({
   }
 
   const handleDisputeClick = () => {
-    if (mode !== "user") return
     const draft: DisputePrefillDraft = {
       scanId,
       checkId,
-      inputType,
-      indicatorValue: targetIdentifier,
+      inputType: disputeInputType,
+      indicatorValue: disputeValue,
       savedAt: new Date().toISOString(),
     }
     try {
@@ -195,9 +201,22 @@ export function ScamActionBar({
     window.print()
   }
 
-  const reportIsPrimary =
-    mode === "user" &&
-    (riskLevel === "DANGEROUS" || riskLevel === "SUSPICIOUS")
+  const hasRiskWarning = riskLevel === "DANGEROUS" || riskLevel === "SUSPICIOUS"
+  const isBlacklistResult = decidedByStage === "BLACKLIST"
+  const matchedInputType = isBlacklistResult
+    ? (matchedIndicator?.type ?? inputType)
+    : inputType
+  const disputeInputType =
+    matchedInputType === "DOMAIN" ? "URL" : matchedInputType
+  const disputeValue = isBlacklistResult
+    ? (matchedIndicator?.value ?? targetIdentifier)
+    : targetIdentifier
+  const showDispute =
+    isBlacklistResult &&
+    riskLevel === "DANGEROUS" &&
+    Boolean(disputeValue) &&
+    ["PHONE", "URL", "BANK_ACCOUNT"].includes(disputeInputType ?? "")
+  const reportIsPrimary = mode === "user" && (hasRiskWarning || riskLevel === "UNKNOWN")
 
   return (
     <motion.div
@@ -210,55 +229,49 @@ export function ScamActionBar({
         <div className="flex flex-wrap items-center gap-2">
           {mode === "user" ? (
             <>
-              {reportIsPrimary ? (
+              {(!isBlacklistResult || riskLevel !== "DANGEROUS") && (reportIsPrimary ? (
                 <Link
                   href={`/user/reports/new?scanId=${encodeURIComponent(scanId)}`}
                   onClick={handleReportClick}
                   className={primaryActionClass}
                 >
                   <Megaphone aria-hidden="true" size={15} weight="bold" />
-                  <span>Báo cáo lừa đảo</span>
+                  <span>Gửi báo cáo</span>
                 </Link>
               ) : (
                 <ExpandableIconLink
                   href={`/user/reports/new?scanId=${encodeURIComponent(scanId)}`}
                   onClick={handleReportClick}
-                  icon={<Megaphone aria-hidden="true" size={16} weight="bold" />}
-                  label="Gửi báo cáo"
-                  variant="outline"
-                />
-              )}
-
-              {reportIsPrimary ? (
-                <ExpandableIconButton
-                  onClick={() => void handleShare()}
-                  disabled={sharing}
-                  aria-busy={sharing}
-                  expanded={sharing}
                   icon={
-                    <ShareNetwork aria-hidden="true" size={16} weight="bold" />
+                    <Megaphone aria-hidden="true" size={16} weight="bold" />
                   }
-                  label={sharing ? "Đang chia sẻ..." : "Chia sẻ"}
+                  label="Gửi báo cáo"
+                  expanded
                   variant="outline"
                 />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleShare()}
-                  disabled={sharing}
-                  aria-busy={sharing}
-                  className={primaryActionClass}
-                >
-                  <ShareNetwork aria-hidden="true" size={15} weight="bold" />
-                  <span>Chia sẻ</span>
-                </button>
+              ))}
+
+              {showDispute && (
+                <ExpandableIconLink
+                  href={`/user/disputes?scanId=${encodeURIComponent(scanId)}`}
+                  onClick={handleDisputeClick}
+                  icon={<Scales aria-hidden="true" size={16} weight="bold" />}
+                  label="Khiếu nại"
+                  expanded
+                  variant="primary"
+                  className="min-h-11 bg-slate-950 px-5 text-sm text-white hover:bg-slate-800 dark:ring-1 dark:ring-white/30"
+                />
               )}
 
-              <ExpandableIconLink
-                href={`/user/disputes?scanId=${encodeURIComponent(scanId)}`}
-                onClick={handleDisputeClick}
-                icon={<Scales aria-hidden="true" size={16} weight="bold" />}
-                label="Khiếu nại"
+              <ExpandableIconButton
+                onClick={() => void handleShare()}
+                disabled={sharing}
+                aria-busy={sharing}
+                expanded
+                icon={
+                  <ShareNetwork aria-hidden="true" size={16} weight="bold" />
+                }
+                label={sharing ? "Đang chia sẻ..." : "Chia sẻ"}
                 variant="outline"
               />
             </>
@@ -273,7 +286,7 @@ export function ScamActionBar({
                 onClick={() => void handleShare()}
                 disabled={sharing}
                 aria-busy={sharing}
-                expanded={sharing}
+                expanded
                 icon={
                   <ShareNetwork aria-hidden="true" size={16} weight="bold" />
                 }
@@ -281,10 +294,23 @@ export function ScamActionBar({
                 variant="outline"
               />
 
+              {showDispute && (
+                <ExpandableIconLink
+                  href={`/guest/dispute?scanId=${encodeURIComponent(scanId)}`}
+                  onClick={handleDisputeClick}
+                  icon={<Scales aria-hidden="true" size={16} weight="bold" />}
+                  label="Khiếu nại"
+                  expanded
+                  variant="primary"
+                  className="min-h-11 bg-slate-950 px-5 text-sm text-white hover:bg-slate-800 dark:ring-1 dark:ring-white/30"
+                />
+              )}
+
               <ExpandableIconLink
                 href="/login"
                 icon={<SignIn aria-hidden="true" size={16} weight="bold" />}
                 label="Đăng nhập"
+                expanded
                 variant="outline"
               />
             </>
@@ -294,6 +320,7 @@ export function ScamActionBar({
             onClick={handleExportPdf}
             icon={<FilePdf aria-hidden="true" size={16} weight="bold" />}
             label="Xuất PDF"
+            expanded
             variant="outline"
           />
         </div>
@@ -309,6 +336,7 @@ export function ScamActionBar({
               />
             }
             label="Kiểm tra mới"
+            expanded
             variant="ghost"
           />
         )}
@@ -340,21 +368,28 @@ export function ScamActionBar({
         )}
       </AnimatePresence>
 
-      {mode === "user" && targetIdentifier && (
+      {(showDispute || riskLevel === "UNKNOWN") && (
         <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/35 px-4 py-3 text-xs leading-relaxed text-muted-foreground dark:border-white/10">
           <Info
             aria-hidden="true"
             size={15}
             weight="bold"
-            className="mt-0.5 shrink-0 text-muted-foreground"
+            className="mt-0.5 shrink-0"
           />
-          <p className="max-w-[65ch]">
-            <strong className="font-semibold text-foreground">
-              Chủ sở hữu hợp pháp của chỉ số này?
-            </strong>{" "}
-            Chọn{" "}
-            <strong className="font-semibold text-foreground">Khiếu nại</strong>{" "}
-            kèm bằng chứng xác thực để được xem xét gỡ khỏi danh sách cảnh báo.
+          <p className="min-w-0 flex-1">
+            {showDispute ? (
+              <>
+                <strong className="font-bold text-foreground">Bạn là chủ sở hữu hợp pháp?</strong>{" "}
+                Chọn <strong className="font-bold text-foreground">Khiếu nại</strong> và gửi bằng chứng để được xem xét gỡ khỏi danh sách cảnh báo.
+              </>
+            ) : (
+              <>
+                <strong className="font-semibold text-foreground">Bạn có muốn gửi báo cáo?</strong>{" "}
+                {mode === "user"
+                  ? "Nếu có dấu hiệu đáng ngờ, hãy chọn Gửi báo cáo và đính kèm bằng chứng để được kiểm duyệt."
+                  : "Nếu có dấu hiệu đáng ngờ, hãy đăng nhập để gửi báo cáo kèm bằng chứng."}
+              </>
+            )}
           </p>
         </div>
       )}

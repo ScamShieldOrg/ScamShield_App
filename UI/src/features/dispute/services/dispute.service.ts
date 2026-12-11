@@ -1,4 +1,4 @@
-import { authorizeApi } from "@/lib/api/instance"
+import { authorizeApi, publicApi } from "@/lib/api/instance"
 import {
   DisputeListItem,
   DisputeSummary,
@@ -6,6 +6,9 @@ import {
   SubmitDisputePayload,
   SaveDisputeDraftPayload,
   DisputeListParams,
+  SubmitPublicDisputePayload,
+  PublicDisputeSubmissionResponse,
+  PublicDisputeTrackingResponse,
 } from "../types/dispute.types"
 import axios from "axios"
 
@@ -307,5 +310,64 @@ export async function submitDisputeFromDraft(
   } catch (error) {
     console.error("Lỗi khi nộp hồ sơ từ bản nháp:", error)
     throw new Error(extractErrorMessage(error, "Nộp hồ sơ khiếu nại thất bại"))
+  }
+}
+
+/**
+ * Gửi hồ sơ khiếu nại công khai không cần tài khoản (multipart/form-data)
+ */
+export async function submitPublicDispute(
+  payload: SubmitPublicDisputePayload,
+  files: File[]
+): Promise<PublicDisputeSubmissionResponse> {
+  try {
+    const formData = new FormData()
+    formData.append(
+      "request",
+      new Blob([JSON.stringify(payload)], { type: "application/json" })
+    )
+
+    if (files && files.length > 0) {
+      files.forEach((file) => {
+        formData.append("files", file)
+      })
+    }
+
+    const res = await publicApi.post<
+      DisputeApiResponse<PublicDisputeSubmissionResponse>
+    >("/public/disputes", formData)
+
+    return res.data.data
+  } catch (error) {
+    console.error("Lỗi khi gửi hồ sơ khiếu nại công khai:", error)
+    throw new Error(
+      extractErrorMessage(error, "Gửi hồ sơ khiếu nại công khai thất bại")
+    )
+  }
+}
+
+/**
+ * Tra cứu trạng thái hồ sơ khiếu nại công khai bằng mã hồ sơ và mã theo dõi
+ */
+export async function trackPublicDispute(
+  code: string,
+  token: string
+): Promise<PublicDisputeTrackingResponse> {
+  try {
+    const res = await publicApi.get<
+      DisputeApiResponse<PublicDisputeTrackingResponse>
+    >("/public/disputes/track", {
+      params: { code: code.trim(), token: token.trim() },
+    })
+
+    return res.data.data
+  } catch (error) {
+    console.error("Lỗi khi tra cứu hồ sơ khiếu nại công khai:", error)
+    throw new Error(
+      extractErrorMessage(
+        error,
+        "Không tìm thấy hồ sơ khiếu nại hoặc mã theo dõi không chính xác"
+      )
+    )
   }
 }

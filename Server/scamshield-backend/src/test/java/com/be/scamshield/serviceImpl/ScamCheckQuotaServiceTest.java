@@ -4,6 +4,7 @@ import com.be.scamshield.entity.GuestSession;
 import com.be.scamshield.entity.QuotaPolicy;
 import com.be.scamshield.entity.ReputationRank;
 import com.be.scamshield.entity.User;
+import com.be.scamshield.exception.ScamCheckQuotaExceededException;
 import com.be.scamshield.repository.QuotaPolicyRepository;
 import com.be.scamshield.service.IQuotaCounterService;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.ZoneId;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -102,6 +104,62 @@ class ScamCheckQuotaServiceTest {
         assertThat(counters.get("quota:user:7:2026-10-21")).isZero();
     }
 
+    @ParameterizedTest
+    @CsvSource({"1,10", "2,20", "3,30"})
+    void everyRankEnforcesItsLastSlotAndRejectsFurtherChecks(long rankId, int limit) {
+        User user = User.builder().id(7L).reputationRank(ReputationRank.builder().id(rankId).build()).build();
+        when(policies.findByRankId(rankId)).thenReturn(Optional.of(policy(limit)));
+        for (int i = 0; i < limit; i++) service.reserve(user, null);
+        assertThat(service.getUserQuota(user).remaining()).isZero();
+        assertThatThrownBy(() -> service.reserve(user, null))
+                .isInstanceOf(ScamCheckQuotaExceededException.class);
+        assertThat(service.getUserQuota(user).used()).isEqualTo(limit);
+    }
+
+    @Test
+    void rankChangesApplyImmediatelyWithoutResettingUsage() {
+        User user = User.builder().id(7L).reputationRank(ReputationRank.builder().id(1L).build()).build();
+        when(policies.findByRankId(1L)).thenReturn(Optional.of(policy(10)));
+        when(policies.findByRankId(2L)).thenReturn(Optional.of(policy(20)));
+        for (int i = 0; i < 8; i++) service.reserve(user, null);
+        user.setReputationRank(ReputationRank.builder().id(2L).build());
+        assertThat(service.getUserQuota(user).remaining()).isEqualTo(12);
+        for (int i = 0; i < 7; i++) service.reserve(user, null);
+        user.setReputationRank(ReputationRank.builder().id(1L).build());
+        assertThat(service.getUserQuota(user).used()).isEqualTo(15);
+        assertThat(service.getUserQuota(user).remaining()).isZero();
+        assertThatThrownBy(() -> service.reserve(user, null)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void userCounterStartsANewVietnamDayAtMidnight() {
+        User user = User.builder().id(7L).build();
+        var before = new ScamCheckQuotaService(counters, policies,
+                Clock.fixed(Instant.parse("2026-10-20T16:59:59Z"), ZoneId.of("UTC")));
+        before.reserve(user, null);
+        assertThat(before.getUserQuota(user).used()).isEqualTo(1);
+        assertThat(service.getUserQuota(user).used()).isZero();
+        service.reserve(user, null);
+        assertThat(service.getUserQuota(user).used()).isEqualTo(1);
+    }
+
+    @Test
+    void onlyOneRegisteredRequestCanReserveTheLastSlot() throws Exception {
+        User user = User.builder().id(7L).build();
+        counters.set("quota:user:7:2026-10-21", 9, Duration.ofHours(1));
+        AtomicInteger accepted = new AtomicInteger();
+        try (var executor = Executors.newFixedThreadPool(8)) {
+            var results = new ArrayList<Future<?>>();
+            for (int i = 0; i < 30; i++) results.add(executor.submit(() -> {
+                try { service.reserve(user, null); accepted.incrementAndGet(); }
+                catch (ResponseStatusException ex) { assertThat(ex.getStatusCode().value()).isEqualTo(429); }
+            }));
+            for (var result : results) result.get();
+        }
+        assertThat(accepted.get()).isEqualTo(1);
+        assertThat(service.getUserQuota(user).used()).isEqualTo(10);
+    }
+
     private QuotaPolicy policy(int limit) {
         return QuotaPolicy.builder().maxChecksPerDay(limit).build();
     }
@@ -121,7 +179,7 @@ class ScamCheckQuotaServiceTest {
         assertThat(quota.limit()).isEqualTo(50);
         assertThat(quota.used()).isEqualTo(1);
         assertThat(quota.remaining()).isEqualTo(49);
-        assertThat(quota.resetsAt()).isEqualTo(LocalDateTime.of(2026, 10, 22, 0, 0));
+        assertThat(quota.resetsAt()).isEqualTo(LocalDateTime.of(2026, 10, 22, 0, 0).atOffset(ZoneOffset.ofHours(7)));
     }
 
     @Test
@@ -163,7 +221,7 @@ class ScamCheckQuotaServiceTest {
         assertThat(quota.limit()).isEqualTo(10);
         assertThat(quota.used()).isZero();
         assertThat(quota.remaining()).isEqualTo(10);
-        assertThat(quota.resetsAt()).isEqualTo(LocalDateTime.of(2026, 10, 22, 0, 0));
+        assertThat(quota.resetsAt()).isEqualTo(LocalDateTime.of(2026, 10, 22, 0, 0).atOffset(ZoneOffset.ofHours(7)));
     }
 
     @ParameterizedTest

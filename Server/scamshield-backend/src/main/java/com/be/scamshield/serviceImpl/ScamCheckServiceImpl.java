@@ -16,6 +16,7 @@ import com.be.scamshield.repository.ExtractedIocRepository;
 import com.be.scamshield.repository.UserRepository;
 import com.be.scamshield.service.IGuestSessionService;
 import com.be.scamshield.service.IScamCheckService;
+import com.be.scamshield.service.IScamCheckQuotaService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -43,14 +44,14 @@ public class ScamCheckServiceImpl implements IScamCheckService {
     private final IGuestSessionService guestSessions;
     private final ScamCheckInputProcessor inputProcessor;
     private final ScamCheckDecisionService decisions;
-    private final ScamCheckQuotaService quotas;
+    private final IScamCheckQuotaService quotas;
     private final Clock applicationClock;
     private final TransactionTemplate transactions;
 
     public ScamCheckServiceImpl(CheckRequestRepository checks, CheckVerdictRepository verdicts,
                                 ExtractedIocRepository extractedIocs, UserRepository users,
                                 IGuestSessionService guestSessions, ScamCheckInputProcessor inputProcessor,
-                                ScamCheckDecisionService decisions, ScamCheckQuotaService quotas,
+                                ScamCheckDecisionService decisions, IScamCheckQuotaService quotas,
                                 Clock applicationClock, PlatformTransactionManager transactionManager) {
         this.checks = checks;
         this.verdicts = verdicts;
@@ -120,7 +121,7 @@ public class ScamCheckServiceImpl implements IScamCheckService {
         log.info("Scam check result persisted: checkId={}, verdictId={}, verdict={}, stage={}, unknownReason={}, elapsedMs={}",
                 check.getId(), saved.getId(), saved.getVerdict(), saved.getDecidedByStage(),
                 saved.getUnknownReason(), (System.nanoTime() - started) / 1_000_000);
-        return response(saved);
+        return response(saved, null);
     }
 
     @Override
@@ -137,7 +138,8 @@ public class ScamCheckServiceImpl implements IScamCheckService {
             log.debug("Scam check result unavailable: checkId={}, owned={}, status={}", checkId, owned, check.getStatus());
             throw notFound();
         }
-        return response(verdicts.findByCheckRequestId(checkId).orElseThrow(this::notFound));
+        return response(verdicts.findByCheckRequestId(checkId).orElseThrow(this::notFound),
+                owner.user() == null ? null : check.getRawInput());
     }
 
     @Override
@@ -156,7 +158,7 @@ public class ScamCheckServiceImpl implements IScamCheckService {
         return new Owner(user, null);
     }
 
-    private ScamCheckResponse response(CheckVerdict verdict) {
+    private ScamCheckResponse response(CheckVerdict verdict, String checkedContent) {
         var check = verdict.getCheckRequest();
         var indicator = verdict.getMatchedIndicator();
         return new ScamCheckResponse(check.getId(), verdict.getId(), check.getInputType(), check.getStatus(),
@@ -168,7 +170,8 @@ public class ScamCheckServiceImpl implements IScamCheckService {
                 verdict.getReasons().stream().map(r -> new ScamCheckResponse.Reason(
                         r.getReasonCode(), r.getSourceStage(), r.getDetail())).toList(),
                 check.getCreatedAt(), check.getCompletedAt(), check.getRetentionExpiresAt(),
-                verdict.getAiSnapshot() == null ? null : new ObjectMapper().readValue(verdict.getAiSnapshot(), ScamCheckAiDetails.class));
+                verdict.getAiSnapshot() == null ? null : new ObjectMapper().readValue(verdict.getAiSnapshot(), ScamCheckAiDetails.class),
+                checkedContent);
     }
 
     private LocalDateTime now() {
