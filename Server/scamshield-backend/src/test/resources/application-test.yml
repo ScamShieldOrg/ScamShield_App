@@ -40,3 +40,11 @@ app:
     secret: test-secret-test-secret-test-secret-test-secret-0123456789
     expiration-ms: 3600000
     refresh-expiration-ms: 86400000
+  audio:
+    reconciliation:
+      enabled: false
+    storage:
+      access-key-id: test-access-key
+      secret-access-key: test-secret-key
+      endpoint-override: https://storage.test.invalid
+      bucket-name: call-recordings-test

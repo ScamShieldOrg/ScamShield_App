@@ -5,7 +5,7 @@ spring:
     name: scamshield-backend
   servlet:
     multipart:
-      max-file-size: 25MB
+      max-file-size: 105MB
       max-request-size: 130MB
 
   # Database Configuration (PostgreSQL / Supabase)
@@ -132,3 +132,26 @@ app:
     secret: ${JWT_SECRET}
     expiration-ms: ${JWT_EXPIRATION_MS:3600000}
     refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+  audio:
+    max-file-bytes: ${AUDIO_MAX_FILE_BYTES:100000000}
+    max-duration-seconds: ${AUDIO_MAX_DURATION_SECONDS:3600}
+    max-transcript-chars: ${AUDIO_MAX_TRANSCRIPT_CHARS:250000}
+    max-stt-inline-bytes: ${AUDIO_MAX_STT_INLINE_BYTES:18000000}
+    ffprobe-executable: ${AUDIO_FFPROBE_EXECUTABLE:ffprobe}
+    ffprobe-timeout-seconds: ${AUDIO_FFPROBE_TIMEOUT_SECONDS:15}
+    storage:
+      region: ${AUDIO_STORAGE_REGION:${SUPABASE_STORAGE_REGION:${AWS_REGION:ap-south-1}}}
+      access-key-id: ${AUDIO_STORAGE_ACCESS_KEY:${SUPABASE_STORAGE_ACCESS_KEY:${AWS_ACCESS_KEY_ID:}}}
+      secret-access-key: ${AUDIO_STORAGE_SECRET_KEY:${SUPABASE_STORAGE_SECRET_KEY:${AWS_SECRET_ACCESS_KEY:}}}
+      endpoint-override: ${AUDIO_STORAGE_ENDPOINT:${SUPABASE_STORAGE_ENDPOINT:${AWS_S3_ENDPOINT_OVERRIDE:}}}
+      bucket-name: ${AUDIO_STORAGE_BUCKET_NAME:call-recordings}
+      playback-url-expiration-seconds: ${AUDIO_PLAYBACK_URL_EXPIRATION_SECONDS:900}
+      local-fallback-enabled: ${AUDIO_STORAGE_LOCAL_FALLBACK_ENABLED:false}
+      local-fallback-dir: ${AUDIO_STORAGE_LOCAL_FALLBACK_DIR:}
+    stt:
+      gemini-api-key: ${GEMINI_API_KEY:}
+      gemini-base-url: ${AUDIO_STT_GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+      timeout-seconds: ${AUDIO_STT_TIMEOUT_SECONDS:45}
+    reconciliation:
+      enabled: ${AUDIO_RECONCILIATION_ENABLED:true}
+      grace-period-minutes: ${AUDIO_RECONCILIATION_GRACE_MINUTES:15}
