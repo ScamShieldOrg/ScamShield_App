@@ -479,6 +479,212 @@ class AudioRecordingServiceImplTest {
         verify(storage, never()).deleteQuietly(anyString());
     }
 
+    @Test
+    void uploadAndAnalyzePersistsAiDetailsJsonAndReturnsStructuredCouncilDetailsOnRead() throws Exception {
+        Path tmp = Files.createTempFile("ai-details-", ".m4a");
+        when(mediaInspector.stageAndInspect(any())).thenReturn(new AudioMediaInspector.InspectedAudio(
+                tmp, "council.m4a", "m4a", "audio/mp4", 95_000L, 25, "sha-council"));
+        when(transcriber.transcribe(eq(tmp), eq("audio/mp4"))).thenReturn(
+                new GeminiAudioTranscriber.TranscriptionResult(
+                        "A: Tôi là công an, anh chuyển khoản ngay và gửi qua Zalo riêng để bảo mật.\nB: Tôi sẽ kiểm tra lại.",
+                        "gemini", "gemini-3-flash-preview", "audio/mp4", 2100.0));
+
+        Map<String, Object> deliberation = Map.of(
+                "cyber_banking_specialist", Map.of(
+                        "stance", "SCAM",
+                        "rationale", "Yêu cầu chuyển khoản khẩn cấp.",
+                        "model_used", "gpt-6.1-sol"
+                ),
+                "psycho_teencode_specialist", Map.of(
+                        "stance", "SCAM",
+                        "manipulation_tactic", "Tạo áp lực thời gian",
+                        "rationale", "Thúc ép nạn nhân không kiểm chứng.",
+                        "model_used", "gpt-6.1-sol"
+                ),
+                "public_defender", Map.of(
+                        "stance", "BENIGN",
+                        "exculpatory_evidence", "Chưa có đường link.",
+                        "rationale", "Cần đối chiếu thêm.",
+                        "model_used", "gemini-3.8-flash"
+                ),
+                "final_synthesis", "Cuộc gọi có dấu hiệu giả mạo cơ quan chức năng.",
+                "consensus_ratio", "2/3",
+                "sensitive_highlights", List.of(
+                        Map.of(
+                                "phrase", "chuyển khoản ngay",
+                                "category", "urgency",
+                                "severity", "danger",
+                                "reason", "Thúc ép chuyển tiền ngay lập tức.",
+                                "source_role", "ROLE_PSYCHO_TEENCODE"
+                        ),
+                        Map.of(
+                                "phrase", "gửi qua Zalo riêng",
+                                "category", "link_or_contact",
+                                "severity", "warning",
+                                "reason", "Chuyển sang kênh liên hệ không chính thức.",
+                                "source_role", "ROLE_CYBER_BANKING"
+                        ),
+                        Map.of(
+                                "phrase", "kiểm tra lại",
+                                "category", "manipulation",
+                                "severity", "info",
+                                "reason", "Phản hồi của người nghe.",
+                                "source_role", "ROLE_PUBLIC_DEFENDER"
+                        )
+                )
+        );
+        var councilAudit = new ScamCheckAiDetails.CouncilAudit(
+                "2/3", "gpt-6.1-sol", false, true,
+                List.of(
+                        new ScamCheckAiDetails.AgentFinding("ROLE_CYBER_BANKING", "SCAM_RISK", BigDecimal.valueOf(95)),
+                        new ScamCheckAiDetails.AgentFinding("ROLE_PUBLIC_DEFENDER", "LOW_RISK", BigDecimal.valueOf(20))
+                )
+        );
+        var aiDetails = new ScamCheckAiDetails(
+                "SC-AUDIO-200", "2026-12-12T06:30:00Z", 2,
+                new ScamCheckAiDetails.AiVerdict("SCAM_RISK", BigDecimal.valueOf(94), "Giả mạo công an", BigDecimal.valueOf(0.95), "Giả mạo công an."),
+                null, List.of("Cúp máy ngay."), councilAudit, deliberation, null
+        );
+        when(aiClient.scan(eq(null), eq("MESSAGE"), anyString(), anyBoolean())).thenReturn(
+                new ScamCheckAiClient.Result(
+                        "SCAM_RISK", "LLM", BigDecimal.valueOf(0.95),
+                        "Giả mạo công an yêu cầu chuyển khoản.", "Cúp máy ngay.", null, "SC-AUDIO-200", aiDetails
+                )
+        );
+
+        var created = service.uploadAndAnalyze(
+                10L,
+                new MockMultipartFile("audio", "council.m4a", "audio/mp4", new byte[]{1}),
+                AudioRecordingUploadMetadata.builder()
+                        .clientRecordingId("analyze-ai-details")
+                        .forceTier2(true)
+                        .build()
+        );
+
+        AudioRecording persisted = store.get(created.getRecordingId());
+        assertThat(persisted.getAiDetailsJson()).isNotBlank().contains("sensitive_highlights", "ROLE_PSYCHO_TEENCODE");
+
+        assertThat(created.getEvidence()).containsExactly("công an", "chuyển khoản ngay", "gửi qua Zalo riêng");
+        assertThat(created.getAiDetails()).isNotNull();
+        assertThat(created.getAiDetails().scanId()).isEqualTo("SC-AUDIO-200");
+        assertThat(created.getAiDetails().councilAudit().consensusRatio()).isEqualTo("2/3");
+        assertThat(created.getAiDetails().councilAudit().leadModel()).isEqualTo("gpt-6.1-sol");
+
+        var fetched = service.getById(10L, created.getRecordingId());
+        assertThat(fetched.getAiDetails()).isNotNull();
+        var fetchedDeliberation = fetched.getAiDetails().councilDeliberation();
+        assertThat(fetchedDeliberation).isNotNull();
+        assertThat(fetchedDeliberation.get("consensus_ratio")).isEqualTo("2/3");
+        var highlights = (List<?>) fetchedDeliberation.get("sensitive_highlights");
+        assertThat(highlights).hasSize(3);
+        assertThat(highlights.get(0))
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("phrase", "chuyển khoản ngay")
+                .containsEntry("severity", "danger");
+        assertThat(highlights.get(2))
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("phrase", "kiểm tra lại")
+                .containsEntry("severity", "info");
+    }
+
+    @Test
+    void getByIdReturnsNullAiDetailsGracefullyForLegacyAndMalformedRowsAndEmptyTranscript() throws Exception {
+        UUID legacyId = UUID.randomUUID();
+        Instant now = Instant.parse("2026-12-10T00:00:00Z");
+        store.put(legacyId, AudioRecording.builder()
+                .id(legacyId)
+                .userId(10L)
+                .clientRecordingId("legacy-row")
+                .storageKey("audio/10/legacy.m4a")
+                .originalFilename("legacy.m4a")
+                .mimeType("audio/mp4")
+                .sizeBytes(10_000L)
+                .durationSeconds(20)
+                .checksum("sha-legacy")
+                .status(AudioRecordingStatus.READY)
+                .transcript("A: Xin chào")
+                .verdict("LOW_RISK")
+                .riskScore(5.0)
+                .tierExecuted(1)
+                .summary("Bình thường")
+                .evidenceJson("[]")
+                .aiDetailsJson(null)
+                .createdAt(now)
+                .updatedAt(now)
+                .build());
+
+        var legacyResponse = service.getById(10L, legacyId);
+        assertThat(legacyResponse.getVerdict()).isEqualTo("LOW_RISK");
+        assertThat(legacyResponse.getAiDetails()).isNull();
+
+        UUID malformedId = UUID.randomUUID();
+        store.put(malformedId, AudioRecording.builder()
+                .id(malformedId)
+                .userId(10L)
+                .clientRecordingId("malformed-row")
+                .storageKey("audio/10/malformed.m4a")
+                .originalFilename("malformed.m4a")
+                .mimeType("audio/mp4")
+                .sizeBytes(10_000L)
+                .durationSeconds(20)
+                .checksum("sha-malformed")
+                .status(AudioRecordingStatus.READY)
+                .verdict("UNKNOWN")
+                .evidenceJson("[]")
+                .aiDetailsJson("{not-valid-json")
+                .createdAt(now)
+                .updatedAt(now)
+                .build());
+
+        var malformedResponse = service.getById(10L, malformedId);
+        assertThat(malformedResponse.getVerdict()).isEqualTo("UNKNOWN");
+        assertThat(malformedResponse.getAiDetails()).isNull();
+
+        Path silentTmp = Files.createTempFile("silent-", ".m4a");
+        when(mediaInspector.stageAndInspect(any())).thenReturn(new AudioMediaInspector.InspectedAudio(
+                silentTmp, "silent.m4a", "m4a", "audio/mp4", 4_000L, 5, "sha-silent"));
+        when(transcriber.transcribe(eq(silentTmp), eq("audio/mp4"))).thenReturn(
+                new GeminiAudioTranscriber.TranscriptionResult("   ", "gemini", "gemini-3-flash-preview", "audio/mp4", 90.0));
+
+        var silentResponse = service.uploadAndAnalyze(
+                10L,
+                new MockMultipartFile("audio", "silent.m4a", "audio/mp4", new byte[]{1}),
+                AudioRecordingUploadMetadata.builder().clientRecordingId("silent-call").build()
+        );
+        assertThat(silentResponse.getAiDetails()).isNull();
+        assertThat(store.get(silentResponse.getRecordingId()).getAiDetailsJson()).isNull();
+
+        UUID failedId = UUID.randomUUID();
+        store.put(failedId, AudioRecording.builder()
+                .id(failedId)
+                .userId(10L)
+                .clientRecordingId("failed-stale-ai")
+                .storageKey("audio/10/failed.m4a")
+                .originalFilename("failed.m4a")
+                .mimeType("audio/mp4")
+                .sizeBytes(4_000L)
+                .durationSeconds(5)
+                .checksum("sha-failed-retry")
+                .status(AudioRecordingStatus.FAILED)
+                .verdict("SCAM_RISK")
+                .aiDetailsJson("{\"scanId\":\"STALE\"}")
+                .createdAt(now)
+                .updatedAt(now)
+                .build());
+        Path retryTmp = Files.createTempFile("retry-failed-", ".m4a");
+        when(mediaInspector.stageAndInspect(any())).thenReturn(new AudioMediaInspector.InspectedAudio(
+                retryTmp, "failed.m4a", "m4a", "audio/mp4", 4_000L, 5, "sha-failed-retry"));
+        var retriedResponse = service.uploadWithTranscript(
+                10L,
+                new MockMultipartFile("audio", "failed.m4a", "audio/mp4", new byte[]{1}),
+                "A: Cuộc gọi thử lại",
+                AudioRecordingUploadMetadata.builder().clientRecordingId("failed-stale-ai").build()
+        );
+        assertThat(retriedResponse.getStatus()).isEqualTo(AudioRecordingStatus.READY);
+        assertThat(retriedResponse.getAiDetails()).isNull();
+        assertThat(store.get(failedId).getAiDetailsJson()).isNull();
+    }
+
     private AudioRecording persistToStore(AudioRecording rec) {
         if (rec.getId() == null) {
             rec.setId(UUID.randomUUID());
@@ -512,6 +718,7 @@ class AudioRecordingServiceImplTest {
                 .scamType(src.getScamType())
                 .summary(src.getSummary())
                 .evidenceJson(src.getEvidenceJson())
+                .aiDetailsJson(src.getAiDetailsJson())
                 .sttProvider(src.getSttProvider())
                 .sttModel(src.getSttModel())
                 .sttLatencyMs(src.getSttLatencyMs())

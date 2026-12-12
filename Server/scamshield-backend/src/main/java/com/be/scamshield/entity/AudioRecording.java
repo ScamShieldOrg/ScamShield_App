@@ -104,6 +104,9 @@ public class AudioRecording {
     @Column(name = "evidence_json", columnDefinition = "TEXT")
     private String evidenceJson;
 
+    @Column(name = "ai_details_json", columnDefinition = "TEXT")
+    private String aiDetailsJson;
+
     @Column(name = "stt_provider", length = 32)
     private String sttProvider;
 
