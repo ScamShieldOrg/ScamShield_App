@@ -21,6 +21,7 @@ import {
 } from "@/config/navigation/admin-nav"
 import { cn } from "@/lib/utils"
 import { useLogout } from "@/hooks/use-logout"
+import { BrandLogo } from "@/components/shared/brand-logo"
 
 const icons = {
   Users,
@@ -56,9 +57,7 @@ export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
         onClick={onNavigate}
         className="mb-8 flex items-center gap-3 rounded-lg px-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sidebar-primary text-sidebar-primary-foreground">
-          <Users size={20} weight="fill" aria-hidden="true" />
-        </span>
+        <BrandLogo size={38} priority className="size-9.5" />
         <span>
           <span className="block font-heading text-sm font-bold">
             Quản trị viên

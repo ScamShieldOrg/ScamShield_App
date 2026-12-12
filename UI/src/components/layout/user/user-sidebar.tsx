@@ -27,6 +27,7 @@ import {
 import { useLogout } from "@/hooks/use-logout"
 import { useNotificationStore } from "@/features/notification/store/notification.store"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { BrandLogo } from "@/components/shared/brand-logo"
 import { cn } from "@/lib/utils"
 
 interface UserSidebarProps {
@@ -157,14 +158,11 @@ export function UserSidebar({
               onClick={onCloseMobile}
               className="group flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              <div
-                className={cn(
-                  "flex size-9 shrink-0 items-center justify-center rounded-lg border shadow-2xs transition-[transform,background-color,color] duration-150 group-hover:scale-[1.03]",
-                  antiScamTheme.brandBadge
-                )}
-              >
-                <ShieldCheck aria-hidden="true" size={20} weight="fill" />
-              </div>
+              <BrandLogo
+                size={36}
+                priority
+                className="size-9 transition-transform duration-150 group-hover:scale-[1.04]"
+              />
               <span className="truncate font-heading text-base font-bold tracking-[-0.02em] text-foreground">
                 ScamShield VN
               </span>
@@ -335,7 +333,8 @@ export function UserSidebar({
           )}
         >
           {collapsed ? (
-            <>              <button
+            <>
+              <button
                 type="button"
                 onClick={() => setTheme(isDark ? "light" : "dark")}
                 aria-label={
@@ -362,7 +361,8 @@ export function UserSidebar({
               </button>
             </>
           ) : (
-            <>              <div
+            <>
+              <div
                 role="group"
                 aria-label="Chọn giao diện sáng hoặc tối"
                 className="grid grid-cols-2 gap-1 rounded-full border border-border/80 bg-muted/40 p-1 dark:border-white/10 dark:bg-white/[0.03]"

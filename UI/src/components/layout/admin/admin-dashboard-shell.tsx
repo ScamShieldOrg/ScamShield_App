@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Dialog } from "@base-ui/react/dialog"
 import { List, X } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
+import { BrandLogo } from "@/components/shared/brand-logo"
 import { AdminSidebar } from "./admin-sidebar"
 
 export function AdminDashboardShell({
@@ -24,7 +25,7 @@ export function AdminDashboardShell({
       <aside className="fixed inset-y-0 left-0 hidden w-56 border-r border-border md:block">
         <AdminSidebar />
       </aside>
-      <div className="border-b border-border bg-card px-4 py-3 md:hidden">
+      <div className="flex items-center border-b border-border bg-card px-4 py-3 md:hidden">
         <Dialog.Root open={menuOpen} onOpenChange={setMenuOpen}>
           <Dialog.Trigger
             render={
@@ -37,7 +38,8 @@ export function AdminDashboardShell({
           >
             <List size={22} />
           </Dialog.Trigger>
-          <span className="ml-3 font-heading text-sm font-bold">
+          <span className="ml-3 inline-flex items-center gap-2 font-heading text-sm font-bold">
+            <BrandLogo size={24} className="size-6" />
             ScamShield · Quản trị
           </span>
           <Dialog.Portal>
