@@ -27,7 +27,6 @@ import {
 import { useLogout } from "@/hooks/use-logout"
 import { useNotificationStore } from "@/features/notification/store/notification.store"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
-import { ScamThemePicker } from "@/components/features/check/scam-theme-switcher"
 import { cn } from "@/lib/utils"
 
 interface UserSidebarProps {
@@ -336,10 +335,7 @@ export function UserSidebar({
           )}
         >
           {collapsed ? (
-            <>
-              <ScamThemePicker variant="sidebar-collapsed" />
-
-              <button
+            <>              <button
                 type="button"
                 onClick={() => setTheme(isDark ? "light" : "dark")}
                 aria-label={
@@ -366,10 +362,7 @@ export function UserSidebar({
               </button>
             </>
           ) : (
-            <>
-              <ScamThemePicker variant="sidebar-expanded" />
-
-              <div
+            <>              <div
                 role="group"
                 aria-label="Chọn giao diện sáng hoặc tối"
                 className="grid grid-cols-2 gap-1 rounded-full border border-border/80 bg-muted/40 p-1 dark:border-white/10 dark:bg-white/[0.03]"

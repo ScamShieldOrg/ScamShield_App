@@ -21,7 +21,6 @@ import { useAuthStore } from "@/store/auth.store"
 import { decodeJwt } from "@/lib/utils/jwtUtil"
 import type { UserRole } from "@/types/user"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
-import { ScamThemePicker } from "@/components/features/check/scam-theme-switcher"
 import {
   ChromeAmbientOverlay,
   useChromePointerGlow,
@@ -215,11 +214,6 @@ export function GuestHeader() {
               </>
             )}
 
-            <ScamThemePicker
-              variant="header-compact"
-              className="hidden sm:block"
-            />
-
             <button
               type="button"
               onClick={() => setTheme(isDark ? "light" : "dark")}
@@ -300,7 +294,6 @@ export function GuestHeader() {
                   )}
                   {colorModeLabel}
                 </button>
-                <ScamThemePicker variant="header-compact" />
               </div>
             </motion.nav>
           )}
