@@ -24,44 +24,25 @@ public class AudioRecordingProperties {
     /** Max raw audio bytes sent inline to Gemini STT REST API (~18.7 MB after base64, under Gemini's 20 MB request cap). */
     private long maxSttInlineBytes = 14_000_000L;
 
-    /** Media inspection (ffprobe) command and timeout. */
     private String ffprobeExecutable = "ffprobe";
     private int ffprobeTimeoutSeconds = 15;
 
-    /** Private S3 storage configuration for call recordings. */
-    private Storage storage = new Storage();
-
-    /** Gemini multimodal STT configuration migrated from proto_voice. */
     private Stt stt = new Stt();
 
-    /** Reconciliation configuration for stale uploads and orphaned S3 objects. */
     private Reconciliation reconciliation = new Reconciliation();
 
     @Getter
     @Setter
-    public static class Storage {
-        private String region = "ap-south-1";
-        private String accessKeyId = "";
-        private String secretAccessKey = "";
-        private String endpointOverride = "";
-        private String bucketName = "evidences";
-        /** Dedicated folder prefix inside the shared Supabase Storage bucket. */
-        private String folderPrefix = "audio-recordings";
-        private long playbackUrlExpirationSeconds = 900L;
-        private boolean localFallbackEnabled = false;
-        private String localFallbackDir = "";
-    }
-
-    @Getter
-    @Setter
     public static class Stt {
-        private String geminiApiKey = "";
-        private String geminiBaseUrl = "https://generativelanguage.googleapis.com";
-        private List<String> geminiModels = List.of(
+        public static final List<String> DEFAULT_GEMINI_MODELS = List.of(
                 "gemini-3-flash-preview",
                 "gemini-3.1-flash-lite",
                 "gemini-flash-latest"
         );
+
+        private String geminiApiKey = "";
+        private String geminiBaseUrl = "https://generativelanguage.googleapis.com";
+        private List<String> geminiModels = DEFAULT_GEMINI_MODELS;
         private int timeoutSeconds = 45;
     }
 

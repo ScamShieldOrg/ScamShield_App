@@ -134,6 +134,8 @@ app:
       endpoint-override: ${SUPABASE_STORAGE_ENDPOINT:${AWS_S3_ENDPOINT_OVERRIDE:}}
       partner-document-bucket-name: ${SUPABASE_PARTNER_DOCUMENT_BUCKET:partner-documents}
       download-url-expiration-seconds: ${PARTNER_DOCUMENT_URL_EXPIRATION_SECONDS:900}
+      audio-folder-prefix: ${AUDIO_STORAGE_FOLDER_PREFIX:audio-recordings}
+      audio-playback-url-expiration-seconds: ${AUDIO_PLAYBACK_URL_EXPIRATION_SECONDS:900}
   otp:
     email-expiration-ms: ${EMAIL_OTP_EXPIRATION_MS:300000}
     phone-expiration-ms: ${PHONE_OTP_EXPIRATION_MS:300000}
@@ -155,16 +157,6 @@ app:
     max-stt-inline-bytes: ${AUDIO_MAX_STT_INLINE_BYTES:14000000}
     ffprobe-executable: ${AUDIO_FFPROBE_EXECUTABLE:ffprobe}
     ffprobe-timeout-seconds: ${AUDIO_FFPROBE_TIMEOUT_SECONDS:15}
-    storage:
-      region: ${app.supabase.storage.region}
-      access-key-id: ${app.supabase.storage.access-key-id}
-      secret-access-key: ${app.supabase.storage.secret-access-key}
-      endpoint-override: ${app.supabase.storage.endpoint-override}
-      bucket-name: ${app.supabase.storage.bucket-name}
-      folder-prefix: ${AUDIO_STORAGE_FOLDER_PREFIX:audio-recordings}
-      playback-url-expiration-seconds: ${AUDIO_PLAYBACK_URL_EXPIRATION_SECONDS:900}
-      local-fallback-enabled: ${AUDIO_STORAGE_LOCAL_FALLBACK_ENABLED:false}
-      local-fallback-dir: ${AUDIO_STORAGE_LOCAL_FALLBACK_DIR:}
     stt:
       gemini-api-key: ${GEMINI_API_KEY:}
       gemini-base-url: ${AUDIO_STT_GEMINI_BASE_URL:https://generativelanguage.googleapis.com}

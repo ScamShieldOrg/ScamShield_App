@@ -1,6 +1,7 @@
 package com.be.scamshield.external;
 
 import com.be.scamshield.config.AudioRecordingProperties;
+import com.be.scamshield.config.SupabaseStorageProperties;
 import com.be.scamshield.constant.AudioRecordingStatus;
 import com.be.scamshield.entity.AudioRecording;
 import com.be.scamshield.repository.AudioRecordingRepository;
@@ -46,7 +47,8 @@ class AudioRecordingStorageServiceTest {
 
     @Test
     void uploadsFromFileGeneratesSystemKeysAndExpiringHttpsPlaybackUrl() throws Exception {
-        var props = configuredProps();
+        var storageProps = configuredStorageProps();
+        var props = new AudioRecordingProperties();
         var factory = mock(SupabaseStorageClientFactory.class);
         var s3 = mock(S3Client.class);
         var presigner = mock(S3Presigner.class);
@@ -58,7 +60,7 @@ class AudioRecordingStorageServiceTest {
         when(presigned.url()).thenReturn(URI.create("http://s3.example/evidences/audio-recordings/7/id.m4a?sig=1").toURL());
         when(presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(presigned);
 
-        var service = new AudioRecordingStorageService(factory, props, repo, noOpTxManager());
+        var service = new AudioRecordingStorageService(factory, storageProps, props, repo, noOpTxManager());
         UUID id = UUID.randomUUID();
         String key = service.buildSystemStorageKey(7L, id, "m4a");
         assertThat(key).isEqualTo("audio-recordings/7/" + id + ".m4a");
@@ -84,7 +86,8 @@ class AudioRecordingStorageServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void reconcilesStaleUploadsAndRemovesOrphanedObjectsWithoutTouchingReadyRecords() {
-        var props = configuredProps();
+        var storageProps = configuredStorageProps();
+        var props = new AudioRecordingProperties();
         var factory = mock(SupabaseStorageClientFactory.class);
         var s3 = mock(S3Client.class);
         var repo = mock(AudioRecordingRepository.class);
@@ -134,7 +137,7 @@ class AudioRecordingStorageServiceTest {
         when(repo.existsByStorageKey(orphanKey)).thenReturn(false);
         when(repo.existsByStorageKey(trackedKey)).thenReturn(true);
 
-        var service = new AudioRecordingStorageService(factory, props, repo, noOpTxManager());
+        var service = new AudioRecordingStorageService(factory, storageProps, props, repo, noOpTxManager());
         service.reconcileStaleUploads();
 
         verify(repo).claimStaleWithTranscript(eq(recoverableId), eq(1L), any(Instant.class), eq(AudioRecordingStatus.READY), any(Instant.class));
@@ -147,7 +150,8 @@ class AudioRecordingStorageServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void reconciliationDoesNotDeleteObjectWhenFinalizationAlreadyCommittedReady() {
-        var props = configuredProps();
+        var storageProps = configuredStorageProps();
+        var props = new AudioRecordingProperties();
         var factory = mock(SupabaseStorageClientFactory.class);
         var s3 = mock(S3Client.class);
         var repo = mock(AudioRecordingRepository.class);
@@ -171,7 +175,7 @@ class AudioRecordingStorageServiceTest {
         when(s3.listObjectsV2(any(ListObjectsV2Request.class)))
                 .thenReturn(ListObjectsV2Response.builder().contents(List.of()).isTruncated(false).build());
 
-        var service = new AudioRecordingStorageService(factory, props, repo, noOpTxManager());
+        var service = new AudioRecordingStorageService(factory, storageProps, props, repo, noOpTxManager());
         service.reconcileStaleUploads();
 
         verify(repo).claimStaleIncompleteForCleanup(eq(id), eq(0L), any(Instant.class), any(Instant.class));
@@ -181,7 +185,8 @@ class AudioRecordingStorageServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void reconciliationClaimsFailedInDbBeforeDeletingS3ObjectForIncompleteUpload() {
-        var props = configuredProps();
+        var storageProps = configuredStorageProps();
+        var props = new AudioRecordingProperties();
         var factory = mock(SupabaseStorageClientFactory.class);
         var s3 = mock(S3Client.class);
         var repo = mock(AudioRecordingRepository.class);
@@ -206,7 +211,7 @@ class AudioRecordingStorageServiceTest {
         when(s3.listObjectsV2(any(ListObjectsV2Request.class)))
                 .thenReturn(ListObjectsV2Response.builder().contents(List.of()).isTruncated(false).build());
 
-        var service = new AudioRecordingStorageService(factory, props, repo, noOpTxManager());
+        var service = new AudioRecordingStorageService(factory, storageProps, props, repo, noOpTxManager());
         service.reconcileStaleUploads();
 
         InOrder order = inOrder(repo, s3);
@@ -229,14 +234,14 @@ class AudioRecordingStorageServiceTest {
         };
     }
 
-    private AudioRecordingProperties configuredProps() {
-        var props = new AudioRecordingProperties();
-        props.getStorage().setRegion("ap-south-1");
-        props.getStorage().setAccessKeyId("ak");
-        props.getStorage().setSecretAccessKey("sk");
-        props.getStorage().setEndpointOverride("https://s3.example");
-        props.getStorage().setBucketName("evidences");
-        props.getStorage().setFolderPrefix("audio-recordings");
+    private SupabaseStorageProperties configuredStorageProps() {
+        var props = new SupabaseStorageProperties();
+        props.setRegion("ap-south-1");
+        props.setAccessKeyId("ak");
+        props.setSecretAccessKey("sk");
+        props.setEndpointOverride("https://s3.example");
+        props.setBucketName("evidences");
+        props.setAudioFolderPrefix("audio-recordings");
         return props;
     }
 }

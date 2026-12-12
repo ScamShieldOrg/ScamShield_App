@@ -92,7 +92,7 @@ public class GeminiAudioTranscriber {
         String base64Audio = Base64.getEncoder().encodeToString(bytes);
         List<String> models = properties.getStt().getGeminiModels();
         if (models == null || models.isEmpty()) {
-            models = List.of("gemini-3-flash-preview", "gemini-3.1-flash-lite", "gemini-flash-latest");
+            models = AudioRecordingProperties.Stt.DEFAULT_GEMINI_MODELS;
         }
 
         List<String> failures = new ArrayList<>();

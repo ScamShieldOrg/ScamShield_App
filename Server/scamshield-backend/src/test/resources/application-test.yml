@@ -43,5 +43,3 @@ app:
   audio:
     reconciliation:
       enabled: false
-    storage:
-      folder-prefix: audio-recordings

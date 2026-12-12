@@ -1,6 +1,7 @@
 package com.be.scamshield.controller;
 
 import com.be.scamshield.config.AudioRecordingProperties;
+import com.be.scamshield.config.SupabaseStorageProperties;
 import com.be.scamshield.constant.AudioRecordingStatus;
 import com.be.scamshield.dto.response.ScamCheckAiDetails;
 import com.be.scamshield.entity.AudioRecording;
@@ -85,6 +86,7 @@ class AudioRecordingPostgresIntegrationTest extends PostgresIntegrationTest {
     @Autowired private ObjectMapper json;
     @Autowired private AudioRecordingRepository repository;
     @Autowired private AudioRecordingProperties properties;
+    @Autowired private SupabaseStorageProperties storageProperties;
     @Autowired private AudioRecordingStorageService storageService;
     @Autowired private JdbcTemplate jdbcTemplate;
 
@@ -126,10 +128,10 @@ class AudioRecordingPostgresIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void inheritsExistingSupabaseStorageBucketAndRequiresAuthentication() throws Exception {
-        assertThat(properties.getStorage().getBucketName()).isEqualTo("evidences");
-        assertThat(properties.getStorage().getFolderPrefix()).isEqualTo("audio-recordings");
-        assertThat(properties.getStorage().getAccessKeyId()).isEqualTo("test-access-key");
-        assertThat(properties.getStorage().getEndpointOverride()).isEqualTo("https://storage.test.invalid");
+        assertThat(storageProperties.getBucketName()).isEqualTo("evidences");
+        assertThat(storageProperties.getAudioFolderPrefix()).isEqualTo("audio-recordings");
+        assertThat(storageProperties.getAccessKeyId()).isEqualTo("test-access-key");
+        assertThat(storageProperties.getEndpointOverride()).isEqualTo("https://storage.test.invalid");
 
         mvc.perform(get("/api/audio/recordings")).andExpect(status().isUnauthorized());
     }
