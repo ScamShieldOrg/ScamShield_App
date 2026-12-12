@@ -364,7 +364,7 @@ export function DisputeTrackingView({ onNavigateToSubmit }: DisputeTrackingViewP
                       </div>
                       <div className="overflow-hidden">
                         <div className="mb-0.5 text-[10px] font-bold tracking-widest text-slate-500 uppercase">
-                          CHỈ SỐ PHÚC KHẢO
+                          Chỉ số
                         </div>
                         <div className="truncate text-sm font-bold text-slate-900 dark:text-white">
                           {item.indicator?.displayValue || "Chưa rõ"}
