@@ -21,8 +21,8 @@ public class AudioRecordingProperties {
     /** Maximum transcript text length in characters. */
     private int maxTranscriptChars = 250_000;
 
-    /** Max raw audio bytes sent inline to Gemini STT REST API. */
-    private long maxSttInlineBytes = 18_000_000L;
+    /** Max raw audio bytes sent inline to Gemini STT REST API (~18.7 MB after base64, under Gemini's 20 MB request cap). */
+    private long maxSttInlineBytes = 14_000_000L;
 
     /** Media inspection (ffprobe) command and timeout. */
     private String ffprobeExecutable = "ffprobe";

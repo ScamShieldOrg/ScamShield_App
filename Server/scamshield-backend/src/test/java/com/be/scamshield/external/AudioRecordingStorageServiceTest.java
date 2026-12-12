@@ -5,6 +5,11 @@ import com.be.scamshield.constant.AudioRecordingStatus;
 import com.be.scamshield.entity.AudioRecording;
 import com.be.scamshield.repository.AudioRecordingRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
@@ -30,6 +35,7 @@ import java.util.function.Consumer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -52,10 +58,14 @@ class AudioRecordingStorageServiceTest {
         when(presigned.url()).thenReturn(URI.create("http://s3.example/evidences/audio-recordings/7/id.m4a?sig=1").toURL());
         when(presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(presigned);
 
-        var service = new AudioRecordingStorageService(factory, props, repo);
+        var service = new AudioRecordingStorageService(factory, props, repo, noOpTxManager());
         UUID id = UUID.randomUUID();
         String key = service.buildSystemStorageKey(7L, id, "m4a");
         assertThat(key).isEqualTo("audio-recordings/7/" + id + ".m4a");
+
+        String retryKey = service.buildRetryStorageKey(7L, id, "m4a");
+        assertThat(retryKey).startsWith("audio-recordings/7/" + id + "-").endsWith(".m4a");
+        assertThat(retryKey).isNotEqualTo(key);
 
         Path tmp = Files.createTempFile("test-audio-", ".m4a");
         try {
@@ -72,6 +82,7 @@ class AudioRecordingStorageServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void reconcilesStaleUploadsAndRemovesOrphanedObjectsWithoutTouchingReadyRecords() {
         var props = configuredProps();
         var factory = mock(SupabaseStorageClientFactory.class);
@@ -86,16 +97,22 @@ class AudioRecordingStorageServiceTest {
                 .storageKey("audio-recordings/1/" + recoverableId + ".m4a")
                 .transcript("A: Xin chào").status(AudioRecordingStatus.UPLOADING)
                 .updatedAt(Instant.now().minus(30, ChronoUnit.MINUTES))
+                .version(1L)
                 .build();
         AudioRecording missingObj = AudioRecording.builder()
                 .id(missingObjectId).userId(1L).clientRecordingId("c2")
                 .storageKey("audio-recordings/1/" + missingObjectId + ".m4a")
                 .transcript("A: Alo").status(AudioRecordingStatus.UPLOADING)
                 .updatedAt(Instant.now().minus(30, ChronoUnit.MINUTES))
+                .version(1L)
                 .build();
 
         when(repo.findByStatusAndUpdatedAtBefore(eq(AudioRecordingStatus.UPLOADING), any(Instant.class)))
                 .thenReturn(List.of(recoverable, missingObj));
+        when(repo.claimStaleWithTranscript(eq(recoverableId), eq(1L), any(Instant.class), eq(AudioRecordingStatus.READY), any(Instant.class)))
+                .thenReturn(1);
+        when(repo.claimStaleWithTranscript(eq(missingObjectId), eq(1L), any(Instant.class), eq(AudioRecordingStatus.FAILED), any(Instant.class)))
+                .thenReturn(1);
         when(s3.headObject(HeadObjectRequest.builder().bucket("evidences").key(recoverable.getStorageKey()).build()))
                 .thenReturn(HeadObjectResponse.builder().build());
         when(s3.headObject(HeadObjectRequest.builder().bucket("evidences").key(missingObj.getStorageKey()).build()))
@@ -117,15 +134,99 @@ class AudioRecordingStorageServiceTest {
         when(repo.existsByStorageKey(orphanKey)).thenReturn(false);
         when(repo.existsByStorageKey(trackedKey)).thenReturn(true);
 
-        var service = new AudioRecordingStorageService(factory, props, repo);
+        var service = new AudioRecordingStorageService(factory, props, repo, noOpTxManager());
         service.reconcileStaleUploads();
 
-        assertThat(recoverable.getStatus()).isEqualTo(AudioRecordingStatus.READY);
-        assertThat(missingObj.getStatus()).isEqualTo(AudioRecordingStatus.FAILED);
-        verify(repo, times(2)).save(any(AudioRecording.class));
+        verify(repo).claimStaleWithTranscript(eq(recoverableId), eq(1L), any(Instant.class), eq(AudioRecordingStatus.READY), any(Instant.class));
+        verify(repo).claimStaleWithTranscript(eq(missingObjectId), eq(1L), any(Instant.class), eq(AudioRecordingStatus.FAILED), any(Instant.class));
         verify(repo, never()).delete(any(AudioRecording.class));
         verify(s3, times(1)).deleteObject(any(Consumer.class));
         verify(repo, never()).existsByStorageKey(nonAudioSharedBucketKey);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void reconciliationDoesNotDeleteObjectWhenFinalizationAlreadyCommittedReady() {
+        var props = configuredProps();
+        var factory = mock(SupabaseStorageClientFactory.class);
+        var s3 = mock(S3Client.class);
+        var repo = mock(AudioRecordingRepository.class);
+        when(factory.createClient("ap-south-1", "ak", "sk", "https://s3.example")).thenReturn(s3);
+
+        UUID id = UUID.randomUUID();
+        String key = "audio-recordings/1/" + id + ".m4a";
+        AudioRecording staleSnapshot = AudioRecording.builder()
+                .id(id).userId(1L).clientRecordingId("slow-stt")
+                .storageKey(key).transcript(null)
+                .status(AudioRecordingStatus.UPLOADING)
+                .updatedAt(Instant.now().minus(5, ChronoUnit.MINUTES))
+                .version(0L)
+                .build();
+
+        when(repo.findByStatusAndUpdatedAtBefore(eq(AudioRecordingStatus.UPLOADING), any(Instant.class)))
+                .thenReturn(List.of(staleSnapshot));
+        // Finalization already committed READY (version bumped to 1), so conditional claim returns 0
+        when(repo.claimStaleIncompleteForCleanup(eq(id), eq(0L), any(Instant.class), any(Instant.class)))
+                .thenReturn(0);
+        when(s3.listObjectsV2(any(ListObjectsV2Request.class)))
+                .thenReturn(ListObjectsV2Response.builder().contents(List.of()).isTruncated(false).build());
+
+        var service = new AudioRecordingStorageService(factory, props, repo, noOpTxManager());
+        service.reconcileStaleUploads();
+
+        verify(repo).claimStaleIncompleteForCleanup(eq(id), eq(0L), any(Instant.class), any(Instant.class));
+        verify(s3, never()).deleteObject(any(Consumer.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void reconciliationClaimsFailedInDbBeforeDeletingS3ObjectForIncompleteUpload() {
+        var props = configuredProps();
+        var factory = mock(SupabaseStorageClientFactory.class);
+        var s3 = mock(S3Client.class);
+        var repo = mock(AudioRecordingRepository.class);
+        when(factory.createClient("ap-south-1", "ak", "sk", "https://s3.example")).thenReturn(s3);
+
+        UUID id = UUID.randomUUID();
+        String key = "audio-recordings/1/" + id + ".m4a";
+        AudioRecording stale = AudioRecording.builder()
+                .id(id).userId(1L).clientRecordingId("abandoned")
+                .storageKey(key).transcript(null)
+                .status(AudioRecordingStatus.UPLOADING)
+                .updatedAt(Instant.now().minus(30, ChronoUnit.MINUTES))
+                .version(0L)
+                .build();
+
+        when(repo.findByStatusAndUpdatedAtBefore(eq(AudioRecordingStatus.UPLOADING), any(Instant.class)))
+                .thenReturn(List.of(stale));
+        when(repo.claimStaleIncompleteForCleanup(eq(id), eq(0L), any(Instant.class), any(Instant.class)))
+                .thenReturn(1);
+        when(s3.headObject(HeadObjectRequest.builder().bucket("evidences").key(key).build()))
+                .thenReturn(HeadObjectResponse.builder().build());
+        when(s3.listObjectsV2(any(ListObjectsV2Request.class)))
+                .thenReturn(ListObjectsV2Response.builder().contents(List.of()).isTruncated(false).build());
+
+        var service = new AudioRecordingStorageService(factory, props, repo, noOpTxManager());
+        service.reconcileStaleUploads();
+
+        InOrder order = inOrder(repo, s3);
+        order.verify(repo).claimStaleIncompleteForCleanup(eq(id), eq(0L), any(Instant.class), any(Instant.class));
+        order.verify(s3).deleteObject(any(Consumer.class));
+    }
+
+    private PlatformTransactionManager noOpTxManager() {
+        return new PlatformTransactionManager() {
+            @Override
+            public TransactionStatus getTransaction(TransactionDefinition definition) {
+                return new SimpleTransactionStatus();
+            }
+
+            @Override
+            public void commit(TransactionStatus status) { }
+
+            @Override
+            public void rollback(TransactionStatus status) { }
+        };
     }
 
     private AudioRecordingProperties configuredProps() {

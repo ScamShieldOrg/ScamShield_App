@@ -67,7 +67,7 @@ public final class VoiceAnalysisLogic {
     public static MappedVerdict mapAiResult(ScamCheckAiClient.Result aiResult, String transcript) {
         List<String> evidence = extractVoiceEvidence(transcript);
         if (aiResult == null) {
-            return fallbackOnEvidence(evidence, "Chưa thể kết nối dịch vụ AI; đánh giá theo dấu hiệu lời thoại.");
+            return fallbackOnEvidence(evidence, "Chưa thể kết nối dịch vụ AI; đánh giá theo dấu hiệu lời thoại.", 0);
         }
 
         String rawVerdict = aiResult.verdict() == null ? "UNKNOWN" : aiResult.verdict().toUpperCase(Locale.ROOT);
@@ -113,7 +113,8 @@ public final class VoiceAnalysisLogic {
         } else {
             return fallbackOnEvidence(
                     evidence,
-                    rawSummary.isEmpty() ? "Chưa đủ bằng chứng để kết luận cuộc gọi." : rawSummary
+                    rawSummary.isEmpty() ? "Chưa đủ bằng chứng để kết luận cuộc gọi." : rawSummary,
+                    tierExecuted
             );
         }
 
@@ -126,18 +127,18 @@ public final class VoiceAnalysisLogic {
         return new MappedVerdict(verdict, riskScore, tierExecuted, scamType, summary, evidence);
     }
 
-    private static MappedVerdict fallbackOnEvidence(List<String> evidence, String fallbackSummary) {
+    private static MappedVerdict fallbackOnEvidence(List<String> evidence, String fallbackSummary, int tierExecuted) {
         if (evidence.size() >= 2) {
             return new MappedVerdict(
                     "SCAM_RISK",
                     86.0,
-                    0,
+                    tierExecuted,
                     "Lừa đảo qua điện thoại",
                     "Phát hiện nhiều dấu hiệu kịch bản lừa đảo trong lời thoại cuộc gọi.",
                     evidence
             );
         }
-        return new MappedVerdict("UNKNOWN", 50.0, 0, "Chưa phân loại", fallbackSummary, evidence);
+        return new MappedVerdict("UNKNOWN", 50.0, tierExecuted, "Chưa phân loại", fallbackSummary, evidence);
     }
 
     private static int resolveTierExecuted(ScamCheckAiClient.Result aiResult) {

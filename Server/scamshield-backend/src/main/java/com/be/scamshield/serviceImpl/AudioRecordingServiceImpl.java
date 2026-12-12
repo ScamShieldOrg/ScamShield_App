@@ -6,6 +6,7 @@ import com.be.scamshield.dto.request.AudioRecordingUploadMetadata;
 import com.be.scamshield.dto.response.AudioPlaybackUrlResponse;
 import com.be.scamshield.dto.response.AudioRecordingResponse;
 import com.be.scamshield.entity.AudioRecording;
+import com.be.scamshield.exception.AudioPayloadTooLargeException;
 import com.be.scamshield.exception.AudioRecordingConflictException;
 import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.exception.ResourceNotFoundException;
@@ -17,9 +18,11 @@ import com.be.scamshield.external.ScamCheckAiClient;
 import com.be.scamshield.repository.AudioRecordingRepository;
 import com.be.scamshield.service.IAudioRecordingService;
 import com.be.scamshield.util.VoiceAnalysisLogic;
+import jakarta.persistence.OptimisticLockException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -86,12 +89,11 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
             }
 
             AudioRecording active = reservation.uploadingRecord();
-            uploadToS3OrMarkFailed(active, inspected);
+            uploadToS3OrRelease(reservation, inspected);
 
             try {
                 AudioRecording finalized = transactions.execute(status -> {
-                    AudioRecording managed = repository.findById(active.getId())
-                            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bản ghi âm"));
+                    AudioRecording managed = loadOwnedUploadingRecord(active.getId(), reservation.reservedVersion());
                     managed.setTranscript(validatedTranscript);
                     managed.setStatus(AudioRecordingStatus.READY);
                     managed.setUpdatedAt(Instant.now());
@@ -100,8 +102,14 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
                 log.info("Audio recording stored READY: recordingId={}, userId={}, sizeBytes={}, durationSec={}",
                         finalized.getId(), userId, finalized.getSizeBytes(), finalized.getDurationSeconds());
                 return toResponse(finalized);
+            } catch (ObjectOptimisticLockingFailureException | OptimisticLockException lockEx) {
+                log.warn("Audio recording finalization lost ownership: recordingId={}", active.getId());
+                throw reservationLostConflict();
+            } catch (AudioRecordingConflictException conflictEx) {
+                log.warn("Audio recording finalization rejected due to lost ownership: recordingId={}", active.getId());
+                throw conflictEx;
             } catch (RuntimeException dbEx) {
-                storage.deleteQuietly(active.getStorageKey());
+                cleanupAfterFailure(reservation);
                 log.error("PostgreSQL finalization failed after S3 upload: recordingId={}, errorType={}",
                         active.getId(), dbEx.getClass().getSimpleName());
                 throw dbEx;
@@ -117,8 +125,15 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
     ) {
         requireOwner(userId);
         ValidatedMetadata meta = validateMetadata(metadata);
+        long maxSttInlineBytes = properties.getMaxSttInlineBytes();
+        if (audio != null && audio.getSize() > maxSttInlineBytes) {
+            throw sttInlineTooLarge(maxSttInlineBytes);
+        }
 
         try (AudioMediaInspector.InspectedAudio inspected = mediaInspector.stageAndInspect(audio)) {
+            if (inspected.sizeBytes() > maxSttInlineBytes) {
+                throw sttInlineTooLarge(maxSttInlineBytes);
+            }
             Reservation reservation = reserveOrResolveIdempotency(
                     userId, meta, inspected, null, true);
             if (reservation.alreadyReady() != null) {
@@ -126,55 +141,67 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
             }
 
             AudioRecording active = reservation.uploadingRecord();
-            uploadToS3OrMarkFailed(active, inspected);
-
-            GeminiAudioTranscriber.TranscriptionResult stt;
-            try {
-                stt = transcriber.transcribe(inspected.tempFile(), inspected.canonicalMimeType());
-            } catch (RuntimeException sttEx) {
-                storage.deleteQuietly(active.getStorageKey());
-                markFailedQuietly(active.getId());
-                throw sttEx;
+            if (!reservation.upgradingExistingReady()) {
+                uploadToS3OrRelease(reservation, inspected);
             }
 
-            String transcript = stt.transcript() == null ? "" : stt.transcript().trim();
+            GeminiAudioTranscriber.TranscriptionResult stt;
+            String transcript;
             VoiceAnalysisLogic.MappedVerdict mapped;
             double aiLatencyMs = 0.0;
-            if (transcript.isEmpty()) {
-                mapped = new VoiceAnalysisLogic.MappedVerdict(
-                        "UNKNOWN",
-                        0.0,
-                        0,
-                        "Không có lời thoại",
-                        "Không nhận diện được lời nói tiếng Việt trong file ghi âm.",
-                        List.of()
-                );
-            } else {
-                String classifierInput = VoiceAnalysisLogic.stripSpeakerLabels(transcript);
-                if (classifierInput.isBlank()) classifierInput = transcript;
-                long aiStart = System.nanoTime();
-                ScamCheckAiClient.Result aiResult = aiClient.scan(null, "MESSAGE", classifierInput, meta.forceTier2());
-                aiLatencyMs = Math.round(((System.nanoTime() - aiStart) / 1_000_000.0) * 100.0) / 100.0;
-                mapped = VoiceAnalysisLogic.mapAiResult(aiResult, transcript);
+            try {
+                stt = transcriber.transcribe(inspected.tempFile(), inspected.canonicalMimeType());
+                transcript = stt.transcript() == null ? "" : stt.transcript().trim();
+                if (transcript.isEmpty()) {
+                    mapped = new VoiceAnalysisLogic.MappedVerdict(
+                            "UNKNOWN",
+                            0.0,
+                            0,
+                            "Không có lời thoại",
+                            "Không nhận diện được lời nói tiếng Việt trong file ghi âm.",
+                            List.of()
+                    );
+                } else {
+                    String classifierInput = VoiceAnalysisLogic.stripSpeakerLabels(transcript);
+                    if (classifierInput.isBlank()) classifierInput = transcript;
+                    long aiStart = System.nanoTime();
+                    ScamCheckAiClient.Result aiResult = aiClient.scan(null, "MESSAGE", classifierInput, meta.forceTier2());
+                    aiLatencyMs = Math.round(((System.nanoTime() - aiStart) / 1_000_000.0) * 100.0) / 100.0;
+                    mapped = VoiceAnalysisLogic.mapAiResult(aiResult, transcript);
+                }
+            } catch (RuntimeException analysisEx) {
+                cleanupAfterFailure(reservation);
+                throw analysisEx;
             }
 
             final double finalAiLatencyMs = aiLatencyMs;
             final String evidenceJson = serializeEvidence(mapped.evidence());
+            final String finalTranscript = transcript;
+            final VoiceAnalysisLogic.MappedVerdict finalMapped = mapped;
+            final GeminiAudioTranscriber.TranscriptionResult finalStt = stt;
             try {
                 AudioRecording finalized = transactions.execute(status -> {
-                    AudioRecording managed = repository.findById(active.getId())
-                            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bản ghi âm"));
-                    managed.setTranscript(transcript);
+                    AudioRecording managed = loadOwnedUploadingRecord(active.getId(), reservation.reservedVersion());
+                    if (managed.getCallerNumber() == null && meta.callerNumber() != null) {
+                        managed.setCallerNumber(meta.callerNumber());
+                    }
+                    if (managed.getCallDirection() == null && meta.callDirection() != null) {
+                        managed.setCallDirection(meta.callDirection());
+                    }
+                    if (managed.getCallStartedAt() == null && meta.callStartedAt() != null) {
+                        managed.setCallStartedAt(meta.callStartedAt());
+                    }
+                    managed.setTranscript(finalTranscript);
                     managed.setStatus(AudioRecordingStatus.READY);
-                    managed.setVerdict(mapped.verdict());
-                    managed.setRiskScore(mapped.riskScore());
-                    managed.setTierExecuted(mapped.tierExecuted());
-                    managed.setScamType(mapped.scamType());
-                    managed.setSummary(mapped.summary());
+                    managed.setVerdict(finalMapped.verdict());
+                    managed.setRiskScore(finalMapped.riskScore());
+                    managed.setTierExecuted(finalMapped.tierExecuted());
+                    managed.setScamType(finalMapped.scamType());
+                    managed.setSummary(finalMapped.summary());
                     managed.setEvidenceJson(evidenceJson);
-                    managed.setSttProvider(stt.provider());
-                    managed.setSttModel(stt.model());
-                    managed.setSttLatencyMs(stt.latencyMs());
+                    managed.setSttProvider(finalStt.provider());
+                    managed.setSttModel(finalStt.model());
+                    managed.setSttLatencyMs(finalStt.latencyMs());
                     managed.setAiLatencyMs(finalAiLatencyMs);
                     managed.setUpdatedAt(Instant.now());
                     return repository.saveAndFlush(managed);
@@ -183,8 +210,14 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
                         finalized.getId(), userId, finalized.getVerdict(), finalized.getTierExecuted(),
                         finalized.getSttLatencyMs(), finalized.getAiLatencyMs());
                 return toResponse(finalized);
+            } catch (ObjectOptimisticLockingFailureException | OptimisticLockException lockEx) {
+                log.warn("Audio analysis finalization lost ownership: recordingId={}", active.getId());
+                throw reservationLostConflict();
+            } catch (AudioRecordingConflictException conflictEx) {
+                log.warn("Audio analysis finalization rejected due to lost ownership: recordingId={}", active.getId());
+                throw conflictEx;
             } catch (RuntimeException dbEx) {
-                storage.deleteQuietly(active.getStorageKey());
+                cleanupAfterFailure(reservation);
                 log.error("PostgreSQL finalization failed after audio analysis: recordingId={}, errorType={}",
                         active.getId(), dbEx.getClass().getSimpleName());
                 throw dbEx;
@@ -249,11 +282,16 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
             boolean requireAnalysisResult
     ) {
         try {
-            return transactions.execute(status -> reserveInsideTx(
-                    userId, meta, inspected, providedTranscript, requireAnalysisResult));
-        } catch (DataIntegrityViolationException race) {
-            return transactions.execute(status -> reserveInsideTx(
-                    userId, meta, inspected, providedTranscript, requireAnalysisResult));
+            try {
+                return transactions.execute(status -> reserveInsideTx(
+                        userId, meta, inspected, providedTranscript, requireAnalysisResult));
+            } catch (DataIntegrityViolationException race) {
+                return transactions.execute(status -> reserveInsideTx(
+                        userId, meta, inspected, providedTranscript, requireAnalysisResult));
+            }
+        } catch (ObjectOptimisticLockingFailureException | OptimisticLockException lockRace) {
+            throw new AudioRecordingConflictException(
+                    "Bản ghi âm với clientRecordingId này đang được xử lý");
         }
     }
 
@@ -264,7 +302,7 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
             String providedTranscript,
             boolean requireAnalysisResult
     ) {
-        var existingOpt = repository.findByUserIdAndClientRecordingId(userId, meta.clientRecordingId());
+        var existingOpt = repository.findLockedByUserIdAndClientRecordingId(userId, meta.clientRecordingId());
         if (existingOpt.isPresent()) {
             AudioRecording existing = existingOpt.get();
             boolean sameAudio = Objects.equals(existing.getChecksum(), inspected.sha256Checksum());
@@ -279,17 +317,20 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
                 if (!requireAnalysisResult || StringUtils.hasText(existing.getVerdict())) {
                     return Reservation.alreadyReady(existing);
                 }
+                existing.setStatus(AudioRecordingStatus.UPLOADING);
+                existing.setUpdatedAt(Instant.now());
+                AudioRecording upgraded = repository.saveAndFlush(existing);
+                return Reservation.uploading(upgraded, upgraded.getVersion(), true);
             }
             if (existing.getStatus() == AudioRecordingStatus.UPLOADING) {
                 throw new AudioRecordingConflictException(
                         "Bản ghi âm với clientRecordingId này đang được xử lý");
             }
 
-            // Retry path for FAILED (or upgrading storage-only READY record via analyze)
-            String key = StringUtils.hasText(existing.getStorageKey())
-                    ? existing.getStorageKey()
-                    : storage.buildSystemStorageKey(userId, existing.getId(), inspected.canonicalExtension());
-            existing.setStorageKey(key);
+            // Retry path for FAILED: allocate a distinct object key so stale reconciliation deletes cannot touch this attempt.
+            String retryKey = storage.buildRetryStorageKey(userId, existing.getId(), inspected.canonicalExtension());
+            existing.setStorageKey(retryKey);
+            existing.setTranscript(null);
             existing.setOriginalFilename(inspected.originalFilename());
             existing.setMimeType(inspected.canonicalMimeType());
             existing.setSizeBytes(inspected.sizeBytes());
@@ -300,7 +341,8 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
             existing.setCallStartedAt(meta.callStartedAt());
             existing.setStatus(AudioRecordingStatus.UPLOADING);
             existing.setUpdatedAt(Instant.now());
-            return Reservation.uploading(repository.saveAndFlush(existing));
+            AudioRecording retried = repository.saveAndFlush(existing);
+            return Reservation.uploading(retried, retried.getVersion(), false);
         }
 
         UUID id = UUID.randomUUID();
@@ -324,10 +366,32 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
-        return Reservation.uploading(repository.saveAndFlush(created));
+        AudioRecording saved = repository.saveAndFlush(created);
+        return Reservation.uploading(saved, saved.getVersion(), false);
     }
 
-    private void uploadToS3OrMarkFailed(AudioRecording active, AudioMediaInspector.InspectedAudio inspected) {
+    private AudioRecording loadOwnedUploadingRecord(UUID id, long expectedVersion) {
+        AudioRecording managed = repository.findLockedById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bản ghi âm"));
+        if (managed.getStatus() != AudioRecordingStatus.UPLOADING
+                || managed.getVersion() != expectedVersion) {
+            throw reservationLostConflict();
+        }
+        return managed;
+    }
+
+    private AudioRecordingConflictException reservationLostConflict() {
+        return new AudioRecordingConflictException(
+                "Phiên xử lý bản ghi âm đã hết hạn hoặc bị thay đổi bởi tiến trình khác; vui lòng thử lại");
+    }
+
+    private AudioPayloadTooLargeException sttInlineTooLarge(long maxSttInlineBytes) {
+        return new AudioPayloadTooLargeException(
+                "Tệp âm thanh vượt quá giới hạn phân tích lời thoại trực tiếp (" + maxSttInlineBytes + " bytes)");
+    }
+
+    private void uploadToS3OrRelease(Reservation reservation, AudioMediaInspector.InspectedAudio inspected) {
+        AudioRecording active = reservation.uploadingRecord();
         try {
             storage.uploadFile(
                     active.getStorageKey(),
@@ -336,22 +400,40 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
                     inspected.sha256Checksum()
             );
         } catch (RuntimeException ex) {
-            markFailedQuietly(active.getId());
+            releaseReservationQuietly(active.getId(), reservation.reservedVersion(), reservation.upgradingExistingReady());
             throw ex;
         }
     }
 
-    private void markFailedQuietly(UUID id) {
+    private void cleanupAfterFailure(Reservation reservation) {
+        AudioRecording active = reservation.uploadingRecord();
+        ReleaseOutcome outcome = releaseReservationQuietly(
+                active.getId(),
+                reservation.reservedVersion(),
+                reservation.upgradingExistingReady()
+        );
+        if (!reservation.upgradingExistingReady() && outcome != ReleaseOutcome.OWNERSHIP_LOST) {
+            storage.deleteQuietly(active.getStorageKey());
+        }
+    }
+
+    private ReleaseOutcome releaseReservationQuietly(UUID id, long expectedVersion, boolean restoreReady) {
         try {
-            transactions.executeWithoutResult(status -> repository.findById(id).ifPresent(rec -> {
-                if (rec.getStatus() == AudioRecordingStatus.UPLOADING) {
-                    rec.setStatus(AudioRecordingStatus.FAILED);
-                    rec.setUpdatedAt(Instant.now());
-                    repository.saveAndFlush(rec);
+            AudioRecordingStatus target = restoreReady ? AudioRecordingStatus.READY : AudioRecordingStatus.FAILED;
+            ReleaseOutcome result = transactions.execute(status -> {
+                int updated = repository.transitionFromUploadingIfOwned(id, expectedVersion, target, Instant.now());
+                if (updated > 0) {
+                    return ReleaseOutcome.RELEASED;
                 }
-            }));
+                return repository.existsById(id)
+                        ? ReleaseOutcome.OWNERSHIP_LOST
+                        : ReleaseOutcome.MISSING_OR_DB_ERROR;
+            });
+            return result == null ? ReleaseOutcome.MISSING_OR_DB_ERROR : result;
         } catch (Exception ex) {
-            log.warn("Could not mark audio recording FAILED: recordingId={}", id);
+            log.warn("Could not release audio recording reservation (restoreReady={}): recordingId={}",
+                    restoreReady, id);
+            return ReleaseOutcome.MISSING_OR_DB_ERROR;
         }
     }
 
@@ -451,13 +533,24 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
             boolean forceTier2
     ) { }
 
-    private record Reservation(AudioRecording uploadingRecord, AudioRecording alreadyReady) {
-        static Reservation uploading(AudioRecording rec) {
-            return new Reservation(rec, null);
+    private enum ReleaseOutcome {
+        RELEASED,
+        OWNERSHIP_LOST,
+        MISSING_OR_DB_ERROR
+    }
+
+    private record Reservation(
+            AudioRecording uploadingRecord,
+            AudioRecording alreadyReady,
+            long reservedVersion,
+            boolean upgradingExistingReady
+    ) {
+        static Reservation uploading(AudioRecording rec, long reservedVersion, boolean upgradingExistingReady) {
+            return new Reservation(rec, null, reservedVersion, upgradingExistingReady);
         }
 
         static Reservation alreadyReady(AudioRecording rec) {
-            return new Reservation(null, rec);
+            return new Reservation(null, rec, -1L, false);
         }
     }
 }

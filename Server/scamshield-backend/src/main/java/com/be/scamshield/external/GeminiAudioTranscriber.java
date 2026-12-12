@@ -104,6 +104,10 @@ public class GeminiAudioTranscriber {
                 log.info("Gemini STT completed: model={}, mimeType={}, sizeBytes={}, latencyMs={}",
                         model.trim(), mimeType, size, latencyMs);
                 return new TranscriptionResult(text, "gemini", model.trim(), mimeType, latencyMs);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                log.warn("Gemini STT interrupted: model={}", model.trim());
+                throw new AudioTranscriptionException("Quá trình chuyển giọng nói thành văn bản bị gián đoạn", ex);
             } catch (Exception ex) {
                 failures.add(model.trim() + ":" + ex.getClass().getSimpleName());
                 log.warn("Gemini STT model failed: model={}, errorType={}", model.trim(), ex.getClass().getSimpleName());
@@ -150,8 +154,18 @@ public class GeminiAudioTranscriber {
 
     String parseGeminiTranscript(String responseBody) {
         JsonNode root = json.readTree(responseBody);
+        String blockReason = root.path("promptFeedback").path("blockReason").asText("").trim();
+        if (!blockReason.isEmpty()) {
+            throw new AudioTranscriptionException("Gemini từ chối xử lý âm thanh: " + blockReason);
+        }
         JsonNode candidates = root.path("candidates");
-        if (!candidates.isArray() || candidates.isEmpty()) return "";
+        if (!candidates.isArray() || candidates.isEmpty()) {
+            throw new AudioTranscriptionException("Gemini không trả về kết quả chuyển lời thoại");
+        }
+        String finishReason = candidates.get(0).path("finishReason").asText("").trim();
+        if (!finishReason.isEmpty() && !"STOP".equalsIgnoreCase(finishReason)) {
+            throw new AudioTranscriptionException("Gemini dừng bất thường khi chuyển lời thoại: " + finishReason);
+        }
         JsonNode parts = candidates.get(0).path("content").path("parts");
         if (!parts.isArray() || parts.isEmpty()) return "";
 

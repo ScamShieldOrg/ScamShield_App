@@ -4,6 +4,8 @@ import com.be.scamshield.config.AudioRecordingProperties;
 import com.be.scamshield.constant.AudioRecordingStatus;
 import com.be.scamshield.dto.response.ScamCheckAiDetails;
 import com.be.scamshield.entity.AudioRecording;
+import com.be.scamshield.exception.AudioTranscriptionException;
+import com.be.scamshield.external.AudioRecordingStorageService;
 import com.be.scamshield.external.GeminiAudioTranscriber;
 import com.be.scamshield.external.ScamCheckAiClient;
 import com.be.scamshield.external.SupabaseStorageClientFactory;
@@ -17,12 +19,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
@@ -36,8 +43,20 @@ import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,6 +64,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -65,6 +85,8 @@ class AudioRecordingPostgresIntegrationTest extends PostgresIntegrationTest {
     @Autowired private ObjectMapper json;
     @Autowired private AudioRecordingRepository repository;
     @Autowired private AudioRecordingProperties properties;
+    @Autowired private AudioRecordingStorageService storageService;
+    @Autowired private JdbcTemplate jdbcTemplate;
 
     @MockitoBean private SupabaseStorageClientFactory storageClients;
     @MockitoBean private GeminiAudioTranscriber geminiTranscriber;
@@ -266,6 +288,192 @@ class AudioRecordingPostgresIntegrationTest extends PostgresIntegrationTest {
         JsonNode data = json.readTree(analyzedBody).path("data");
         assertThat(data.path("transcript").asText()).startsWith("A: Tôi là công an");
         assertThat(repository.count()).isEqualTo(1);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void concurrentRetriesOnFailedRecordingAllowOnlyOneWinnerUnderPostgresDefaultIsolation() throws Exception {
+        byte[] wav = generateSilentWavBytes(2);
+        String sha256 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(wav));
+        UUID failedId = UUID.randomUUID();
+        String deadKey = "audio-recordings/101/" + failedId + ".wav";
+        Instant past = Instant.now().minus(5, ChronoUnit.MINUTES);
+        repository.saveAndFlush(AudioRecording.builder()
+                .id(failedId)
+                .userId(101L)
+                .clientRecordingId("concurrent-failed-1")
+                .storageKey(deadKey)
+                .originalFilename("retry.wav")
+                .mimeType("audio/wav")
+                .sizeBytes((long) wav.length)
+                .durationSeconds(2)
+                .checksum(sha256)
+                .status(AudioRecordingStatus.FAILED)
+                .createdAt(past)
+                .updatedAt(past)
+                .build());
+
+        CountDownLatch winnerInsideStt = new CountDownLatch(1);
+        CountDownLatch allowWinnerFinish = new CountDownLatch(1);
+        when(geminiTranscriber.transcribe(any(), eq("audio/wav"))).thenAnswer(inv -> {
+            winnerInsideStt.countDown();
+            allowWinnerFinish.await(5, TimeUnit.SECONDS);
+            return new GeminiAudioTranscriber.TranscriptionResult(
+                    "A: Xin chào anh nhé.", "gemini", "gemini-3-flash-preview", "audio/wav", 210.0);
+        });
+        when(scamCheckAiClient.scan(eq(null), eq("MESSAGE"), anyString(), anyBoolean())).thenReturn(
+                new ScamCheckAiClient.Result(
+                        "LOW_RISK", "VISOBERT", BigDecimal.valueOf(0.94),
+                        "Bình thường", "An toàn", null, "SC-CONC",
+                        new ScamCheckAiDetails("SC-CONC", "2026-12-11T00:00:00Z", 1,
+                                new ScamCheckAiDetails.AiVerdict("LOW_RISK", BigDecimal.valueOf(5), "Không phải lừa đảo",
+                                        BigDecimal.valueOf(0.94), "Bình thường"),
+                                null, List.of(), null)
+                )
+        );
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CyclicBarrier startTogether = new CyclicBarrier(2);
+            CompletableFuture<Integer> req1 = CompletableFuture.supplyAsync(() -> {
+                try {
+                    startTogether.await(5, TimeUnit.SECONDS);
+                    return mvc.perform(multipart("/api/audio/recordings/analyze")
+                                    .file(new MockMultipartFile("audio", "retry.wav", "audio/wav", wav))
+                                    .file(new MockMultipartFile("metadata", "", MediaType.APPLICATION_JSON_VALUE,
+                                            "{\"clientRecordingId\":\"concurrent-failed-1\"}".getBytes(StandardCharsets.UTF_8)))
+                                    .with(user(owner)))
+                            .andReturn().getResponse().getStatus();
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            }, pool);
+            CompletableFuture<Integer> req2 = CompletableFuture.supplyAsync(() -> {
+                try {
+                    startTogether.await(5, TimeUnit.SECONDS);
+                    return mvc.perform(multipart("/api/audio/recordings/analyze")
+                                    .file(new MockMultipartFile("audio", "retry.wav", "audio/wav", wav))
+                                    .file(new MockMultipartFile("metadata", "", MediaType.APPLICATION_JSON_VALUE,
+                                            "{\"clientRecordingId\":\"concurrent-failed-1\"}".getBytes(StandardCharsets.UTF_8)))
+                                    .with(user(owner)))
+                            .andReturn().getResponse().getStatus();
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            }, pool);
+
+            // Winner holds UPLOADING while blocked in STT; the losing concurrent retry must fail fast with 409
+            assertThat(winnerInsideStt.await(10, TimeUnit.SECONDS)).isTrue();
+            Object firstFinishedStatus = CompletableFuture.anyOf(req1, req2).get(10, TimeUnit.SECONDS);
+            assertThat(firstFinishedStatus).isEqualTo(409);
+
+            allowWinnerFinish.countDown();
+            List<Integer> statuses = List.of(req1.get(15, TimeUnit.SECONDS), req2.get(15, TimeUnit.SECONDS));
+            assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+
+            AudioRecording persisted = repository.findById(failedId).orElseThrow();
+            assertThat(persisted.getStatus()).isEqualTo(AudioRecordingStatus.READY);
+            assertThat(persisted.getStorageKey()).isNotEqualTo(deadKey);
+            verify(s3Client, times(1)).putObject(any(PutObjectRequest.class), any(RequestBody.class));
+            verify(s3Client, never()).deleteObject(any(Consumer.class));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void upgradeFailurePreservesReadyRecordingAndReconciliationClaimBlocksStaleFinalizationInPostgres() throws Exception {
+        byte[] wav = generateSilentWavBytes(2);
+
+        // 1. Upload with transcript -> READY
+        String uploadedBody = mvc.perform(multipart("/api/audio/recordings")
+                        .file(new MockMultipartFile("audio", "keep.wav", "audio/wav", wav))
+                        .file(new MockMultipartFile("transcript", "", MediaType.TEXT_PLAIN_VALUE,
+                                "A: Bản ghi cần giữ nguyên".getBytes(StandardCharsets.UTF_8)))
+                        .file(new MockMultipartFile("metadata", "", MediaType.APPLICATION_JSON_VALUE,
+                                "{\"clientRecordingId\":\"pg-upgrade-preserve\"}".getBytes(StandardCharsets.UTF_8)))
+                        .with(user(owner)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        UUID upgradeId = UUID.fromString(json.readTree(uploadedBody).path("data").path("recordingId").asText());
+
+        // 2. Analyze upgrade fails -> 502, S3 object untouched, row stays READY, playback still works
+        when(geminiTranscriber.transcribe(any(), eq("audio/wav")))
+                .thenThrow(new AudioTranscriptionException("Gemini blocked"));
+        mvc.perform(multipart("/api/audio/recordings/analyze")
+                        .file(new MockMultipartFile("audio", "keep.wav", "audio/wav", wav))
+                        .file(new MockMultipartFile("metadata", "", MediaType.APPLICATION_JSON_VALUE,
+                                "{\"clientRecordingId\":\"pg-upgrade-preserve\"}".getBytes(StandardCharsets.UTF_8)))
+                        .with(user(owner)))
+                .andExpect(status().isBadGateway());
+
+        verify(s3Client, never()).deleteObject(any(Consumer.class));
+        AudioRecording preserved = repository.findById(upgradeId).orElseThrow();
+        assertThat(preserved.getStatus()).isEqualTo(AudioRecordingStatus.READY);
+        assertThat(preserved.getTranscript()).isEqualTo("A: Bản ghi cần giữ nguyên");
+        mvc.perform(get("/api/audio/recordings/{id}/playback-url", upgradeId).with(user(owner)))
+                .andExpect(status().isOk());
+
+        // 3. Reconciliation claiming a stale UPLOADING row mid-STT prevents finalization from marking READY
+        when(s3Client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder().build());
+        when(s3Client.listObjectsV2(any(ListObjectsV2Request.class)))
+                .thenReturn(ListObjectsV2Response.builder().contents(List.of()).isTruncated(false).build());
+
+        boolean prevEnabled = properties.getReconciliation().isEnabled();
+        long prevGrace = properties.getReconciliation().getGracePeriodMinutes();
+        properties.getReconciliation().setEnabled(true);
+        properties.getReconciliation().setGracePeriodMinutes(1L);
+        try {
+            ExecutorService scheduler = Executors.newSingleThreadExecutor();
+            try {
+                when(geminiTranscriber.transcribe(any(), eq("audio/wav"))).thenAnswer(inv -> {
+                    // Run reconciliation on a separate scheduler thread (matching @Scheduled under Spring OSIV)
+                    scheduler.submit(() -> {
+                        AudioRecording uploading = repository.findByUserIdAndClientRecordingId(101L, "pg-reconcile-race").orElseThrow();
+                        jdbcTemplate.update(
+                                "UPDATE audio_recordings SET updated_at = ? WHERE id = ?",
+                                Timestamp.from(Instant.now().minus(5, ChronoUnit.MINUTES)),
+                                uploading.getId()
+                        );
+                        storageService.reconcileStaleUploads();
+                    }).get(10, TimeUnit.SECONDS);
+                    return new GeminiAudioTranscriber.TranscriptionResult("", "gemini", "gemini-3-flash-preview", "audio/wav", 90.0);
+                });
+
+                mvc.perform(multipart("/api/audio/recordings/analyze")
+                                .file(new MockMultipartFile("audio", "slow.wav", "audio/wav", wav))
+                                .file(new MockMultipartFile("metadata", "", MediaType.APPLICATION_JSON_VALUE,
+                                        "{\"clientRecordingId\":\"pg-reconcile-race\"}".getBytes(StandardCharsets.UTF_8)))
+                                .with(user(owner)))
+                        .andExpect(status().isConflict());
+
+                AudioRecording afterRace = repository.findByUserIdAndClientRecordingId(101L, "pg-reconcile-race").orElseThrow();
+                assertThat(afterRace.getStatus()).isEqualTo(AudioRecordingStatus.FAILED);
+                verify(s3Client, times(1)).deleteObject(any(Consumer.class));
+            } finally {
+                scheduler.shutdownNow();
+            }
+        } finally {
+            properties.getReconciliation().setEnabled(prevEnabled);
+            properties.getReconciliation().setGracePeriodMinutes(prevGrace);
+        }
+
+        // 4. Analyze rejects files over maxSttInlineBytes with HTTP 413 before DB reservation or S3 upload
+        long prevInlineLimit = properties.getMaxSttInlineBytes();
+        properties.setMaxSttInlineBytes(1_000L);
+        try {
+            long rowsBefore = repository.count();
+            mvc.perform(multipart("/api/audio/recordings/analyze")
+                            .file(new MockMultipartFile("audio", "too-big.wav", "audio/wav", wav))
+                            .file(new MockMultipartFile("metadata", "", MediaType.APPLICATION_JSON_VALUE,
+                                    "{\"clientRecordingId\":\"pg-too-large\"}".getBytes(StandardCharsets.UTF_8)))
+                            .with(user(owner)))
+                    .andExpect(status().isPayloadTooLarge());
+            assertThat(repository.count()).isEqualTo(rowsBefore);
+        } finally {
+            properties.setMaxSttInlineBytes(prevInlineLimit);
+        }
     }
 
     private static byte[] generateSilentWavBytes(int durationSeconds) {

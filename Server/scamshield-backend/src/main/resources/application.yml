@@ -152,7 +152,7 @@ app:
     max-file-bytes: ${AUDIO_MAX_FILE_BYTES:100000000}
     max-duration-seconds: ${AUDIO_MAX_DURATION_SECONDS:3600}
     max-transcript-chars: ${AUDIO_MAX_TRANSCRIPT_CHARS:250000}
-    max-stt-inline-bytes: ${AUDIO_MAX_STT_INLINE_BYTES:18000000}
+    max-stt-inline-bytes: ${AUDIO_MAX_STT_INLINE_BYTES:14000000}
     ffprobe-executable: ${AUDIO_FFPROBE_EXECUTABLE:ffprobe}
     ffprobe-timeout-seconds: ${AUDIO_FFPROBE_TIMEOUT_SECONDS:15}
     storage:

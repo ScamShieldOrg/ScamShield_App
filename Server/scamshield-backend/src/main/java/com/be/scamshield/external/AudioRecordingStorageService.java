@@ -8,6 +8,8 @@ import com.be.scamshield.repository.AudioRecordingRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
@@ -42,13 +44,16 @@ public class AudioRecordingStorageService {
     private final SupabaseStorageClientFactory clients;
     private final AudioRecordingProperties properties;
     private final AudioRecordingRepository repository;
+    private final TransactionTemplate transactions;
 
     public AudioRecordingStorageService(SupabaseStorageClientFactory clients,
                                         AudioRecordingProperties properties,
-                                        AudioRecordingRepository repository) {
+                                        AudioRecordingRepository repository,
+                                        PlatformTransactionManager transactionManager) {
         this.clients = clients;
         this.properties = properties;
         this.repository = repository;
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
     public String normalizedFolderPrefix() {
@@ -68,6 +73,14 @@ public class AudioRecordingStorageService {
                 ? canonicalExtension.replaceAll("[^a-zA-Z0-9]", "").toLowerCase()
                 : "m4a";
         return normalizedFolderPrefix() + "/" + userId + "/" + recordingId + "." + safeExt;
+    }
+
+    public String buildRetryStorageKey(Long userId, UUID recordingId, String canonicalExtension) {
+        String safeExt = StringUtils.hasText(canonicalExtension)
+                ? canonicalExtension.replaceAll("[^a-zA-Z0-9]", "").toLowerCase()
+                : "m4a";
+        String attemptSuffix = UUID.randomUUID().toString().substring(0, 8);
+        return normalizedFolderPrefix() + "/" + userId + "/" + recordingId + "-" + attemptSuffix + "." + safeExt;
     }
 
     public void uploadFile(String storageKey, Path filePath, String mimeType, String sha256Checksum) {
@@ -183,25 +196,40 @@ public class AudioRecordingStorageService {
                 AudioRecordingStatus.UPLOADING, cutoff);
         for (AudioRecording rec : staleUploading) {
             try {
-                boolean exists = objectExists(rec.getStorageKey());
-                if (exists && StringUtils.hasText(rec.getTranscript())) {
-                    rec.setStatus(AudioRecordingStatus.READY);
-                    repository.save(rec);
-                    log.info("Reconciled stale audio upload to READY: recordingId={}", rec.getId());
-                } else {
-                    if (exists) {
-                        deleteQuietly(rec.getStorageKey());
-                    }
-                    rec.setStatus(AudioRecordingStatus.FAILED);
-                    repository.save(rec);
-                    log.info("Reconciled stale audio upload to FAILED: recordingId={}", rec.getId());
-                }
+                reconcileSingleStaleUpload(rec, cutoff);
             } catch (Exception ex) {
                 log.warn("Reconciliation skipped for recordingId={}: {}", rec.getId(), ex.getClass().getSimpleName());
             }
         }
 
         cleanupOrphanedS3Objects(cutoff);
+    }
+
+    private void reconcileSingleStaleUpload(AudioRecording candidate, Instant cutoff) {
+        UUID recordingId = candidate.getId();
+        long expectedVersion = candidate.getVersion();
+        String storageKey = candidate.getStorageKey();
+
+        if (StringUtils.hasText(candidate.getTranscript())) {
+            boolean exists = objectExists(storageKey);
+            AudioRecordingStatus target = exists ? AudioRecordingStatus.READY : AudioRecordingStatus.FAILED;
+            Integer updated = transactions.execute(status -> repository.claimStaleWithTranscript(
+                    recordingId, expectedVersion, cutoff, target, Instant.now()));
+            if (updated != null && updated > 0) {
+                log.info("Reconciled stale audio upload to {}: recordingId={}", target, recordingId);
+            }
+            return;
+        }
+
+        Integer claimed = transactions.execute(status -> repository.claimStaleIncompleteForCleanup(
+                recordingId, expectedVersion, cutoff, Instant.now()));
+        if (claimed == null || claimed <= 0) {
+            return;
+        }
+        log.info("Claimed stale audio upload for cleanup (FAILED): recordingId={}", recordingId);
+        if (objectExists(storageKey)) {
+            deleteQuietly(storageKey);
+        }
     }
 
     private void cleanupOrphanedS3Objects(Instant cutoff) {
