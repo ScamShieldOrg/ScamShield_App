@@ -112,6 +112,9 @@ export function ScamCheckActiveStage({
                   executionTimeMs={result.execution_time_ms}
                   modelName={result.engine_details?.model_name}
                   features={result.deterministic_features}
+                  sensitiveHighlights={
+                    result.council_deliberation?.sensitive_highlights
+                  }
                   targetBank={result.target_bank}
                   inputType={result.input_type}
                   matchedIndicator={result.matched_indicator}

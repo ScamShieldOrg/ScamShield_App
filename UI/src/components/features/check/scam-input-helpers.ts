@@ -2,6 +2,8 @@ import type {
   CheckType,
   DeterministicFeatures,
   RiskLevel,
+  SensitiveHighlight,
+  SensitiveHighlightCategory,
 } from "@/features/check/types/check.types"
 
 export interface TabMeta {
@@ -300,6 +302,11 @@ export type AnnotationKind =
   | "phone_hotline"
   | "urgency"
   | "token_risk"
+  | "tier2_danger"
+  | "tier2_warning"
+  | "tier2_info"
+
+type Tier2AnnotationKind = "tier2_danger" | "tier2_warning" | "tier2_info"
 
 export interface AnnotatedSegment {
   id: string
@@ -318,18 +325,82 @@ interface RawMatch {
   reason: string
 }
 
+const MATCH_PRIORITY = {
+  url: 6,
+  phone: 5,
+  tier2_danger: 4,
+  tier2_warning: 3,
+  tier2_info: 3,
+  urgency: 2,
+  token_risk: 1,
+} as const
+
+const SENSITIVE_CATEGORY_LABELS: Record<SensitiveHighlightCategory, string> = {
+  credential: "Thông tin bảo mật / OTP",
+  financial: "Yêu cầu tài chính",
+  impersonation: "Dấu hiệu mạo danh",
+  link_or_contact: "Liên kết / Kênh liên hệ",
+  urgency: "Tạo áp lực thời gian",
+  manipulation: "Từ khóa nhạy cảm",
+}
+
+const TIER2_SEVERITY_TO_KIND: Record<string, Tier2AnnotationKind> = {
+  danger: "tier2_danger",
+  warning: "tier2_warning",
+  info: "tier2_info",
+}
+
+const DEFAULT_TIER2_REASONS: Record<Tier2AnnotationKind, string> = {
+  tier2_danger:
+    "Hội đồng AI xác định cụm từ này là dấu hiệu rủi ro cao trong kịch bản lừa đảo.",
+  tier2_warning:
+    "Hội đồng AI lưu ý cụm từ này có dấu hiệu bất thường cần kiểm chứng thêm.",
+  tier2_info:
+    "Lưu ý bảo mật: luôn tự kiểm tra qua kênh chính thức và không chia sẻ mã OTP hay mật khẩu.",
+}
+
+function resolveTier2Kind(
+  severity: string | undefined,
+  riskLevel?: RiskLevel
+): Tier2AnnotationKind {
+  if (riskLevel === "SAFE") return "tier2_info"
+  const normalized = (severity ?? "").trim().toLowerCase()
+  return TIER2_SEVERITY_TO_KIND[normalized] ?? "tier2_warning"
+}
+
+function resolveTier2Label(
+  category: string | undefined,
+  kind: Tier2AnnotationKind
+): string {
+  const normalized = (category ?? "").trim().toLowerCase()
+  const knownLabel =
+    SENSITIVE_CATEGORY_LABELS[normalized as SensitiveHighlightCategory]
+  if (kind === "tier2_info") {
+    if (!knownLabel || normalized === "manipulation") {
+      return "Lưu ý bảo mật"
+    }
+    return `Lưu ý bảo mật · ${knownLabel}`
+  }
+  return knownLabel ?? SENSITIVE_CATEGORY_LABELS.manipulation
+}
+
+function isSkippedHighlightPhrase(phrase: string): boolean {
+  return (
+    phrase.length < 2 ||
+    phrase.toUpperCase().includes("REDACTED") ||
+    phrase.includes("[...]")
+  )
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
-/**
- * Splits a checked message into non-overlapping highlighted segments strictly
- * grounded in backend-returned or extracted deterministic features.
- */
 export function buildAnnotatedSegments(
   rawText: string,
   features?: DeterministicFeatures,
-  riskLevel?: RiskLevel
+  riskLevel?: RiskLevel,
+  sensitiveHighlights?: SensitiveHighlight[]
 ): AnnotatedSegment[] {
   if (!rawText) return []
   const candidates: RawMatch[] = []
@@ -355,7 +426,6 @@ export function buildAnnotatedSegments(
     }
   }
 
-  // 1. URLs (highest priority)
   const urls = features?.url_analysis?.detected_urls ?? []
   const isOfficialUrl = Boolean(features?.url_analysis?.is_in_official_whitelist)
   for (const url of urls) {
@@ -363,7 +433,7 @@ export function buildAnnotatedSegments(
     if (!clean) continue
     addMatches(
       new RegExp(escapeRegExp(clean), "gi"),
-      4,
+      MATCH_PRIORITY.url,
       isOfficialUrl ? "url_safe" : "url_danger",
       isOfficialUrl ? "Tên miền chính thống" : "Liên kết chưa chứng thực",
       isOfficialUrl
@@ -372,7 +442,6 @@ export function buildAnnotatedSegments(
     )
   }
 
-  // 2. Phone numbers
   const phones = features?.phone_analysis?.detected_phones ?? []
   const isOfficialHotline = Boolean(features?.phone_analysis?.is_official_hotline)
   for (const phone of phones) {
@@ -382,7 +451,7 @@ export function buildAnnotatedSegments(
     const prefix = phone.trim().startsWith("+") ? "\\+?" : ""
     addMatches(
       new RegExp(`${prefix}${flexiblePattern}`, "g"),
-      3,
+      MATCH_PRIORITY.phone,
       isOfficialHotline ? "phone_hotline" : "phone_personal",
       isOfficialHotline ? "Đầu số tổng đài" : "Đầu số cá nhân",
       isOfficialHotline
@@ -391,21 +460,34 @@ export function buildAnnotatedSegments(
     )
   }
 
-  // 3. Urgency keywords
+  for (const item of sensitiveHighlights ?? []) {
+    const clean = item?.phrase?.trim() ?? ""
+    if (isSkippedHighlightPhrase(clean)) continue
+    const kind = resolveTier2Kind(item.severity, riskLevel)
+    const label = resolveTier2Label(item.category, kind)
+    const reason = item.reason?.trim() || DEFAULT_TIER2_REASONS[kind]
+    addMatches(
+      new RegExp(escapeRegExp(clean), "gi"),
+      MATCH_PRIORITY[kind],
+      kind,
+      label,
+      reason
+    )
+  }
+
   const urgencyKeywords = features?.urgency_indicators?.matched_keywords ?? []
   for (const kw of urgencyKeywords) {
     const clean = kw.trim()
     if (clean.length < 2) continue
     addMatches(
       new RegExp(escapeRegExp(clean), "gi"),
-      2,
+      MATCH_PRIORITY.urgency,
       "urgency",
       "Tạo áp lực thời gian",
       "Cụm từ gây hoảng loạn hoặc thúc ép hành động gấp nhằm khiến người nhận không kịp kiểm chứng."
     )
   }
 
-  // 4. High-weight ViSoBERT attribution tokens (only when risky)
   if (riskLevel && riskLevel !== "SAFE") {
     const tokens = (features?.visobert_token_attribution ?? []).filter(
       (item) => (item.weight ?? 0) >= 0.35 && item.token.trim().length >= 2
@@ -413,7 +495,7 @@ export function buildAnnotatedSegments(
     for (const item of tokens) {
       addMatches(
         new RegExp(escapeRegExp(item.token.trim()), "gi"),
-        1,
+        MATCH_PRIORITY.token_risk,
         "token_risk",
         "Từ khóa rủi ro cao",
         `AI đánh giá cụm từ này đóng góp mạnh (+${item.weight.toFixed(2)}) vào dấu hiệu kịch bản lừa đảo.`
