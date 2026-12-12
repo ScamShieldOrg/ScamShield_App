@@ -271,4 +271,113 @@ class ScamCheckAiClientTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void parsePreservesCouncilDeliberationSensitiveHighlightsAndRoundTripsViaJson() {
+        String body = """
+                {
+                  "status": "success",
+                  "data": {
+                    "scan_id": "SC-TIER2-HL-001",
+                    "timestamp": "2026-12-12T06:00:00+00:00",
+                    "tier_executed": 2,
+                    "verdict": {
+                      "risk_level": "SCAM_RISK",
+                      "risk_score": 94.5,
+                      "scam_category": "Giả mạo cơ quan chức năng",
+                      "confidence": 0.96,
+                      "summary": "Cuộc gọi thúc ép chuyển khoản ngay để xác minh."
+                    },
+                    "council_breakdown": {
+                      "consensus_ratio": "2/3",
+                      "lead_model": "gpt-6.1-sol",
+                      "early_exit": false,
+                      "defender_intervened": true,
+                      "agents": [
+                        {"role": "ROLE_CYBER_BANKING", "verdict": "SCAM_RISK", "score": 95.0},
+                        {"role": "ROLE_PSYCHO_TEENCODE", "verdict": "SCAM_RISK", "score": 93.0},
+                        {"role": "ROLE_PUBLIC_DEFENDER", "verdict": "LOW_RISK", "score": 25.0}
+                      ]
+                    },
+                    "council_deliberation": {
+                      "cyber_banking_specialist": {
+                        "stance": "SCAM",
+                        "rationale": "Yêu cầu chuyển khoản sang tài khoản lạ.",
+                        "model_used": "gpt-6.1-sol"
+                      },
+                      "psycho_teencode_specialist": {
+                        "stance": "SCAM",
+                        "manipulation_tactic": "Tạo áp lực thời gian khẩn cấp",
+                        "rationale": "Thúc ép nạn nhân chuyển tiền ngay lập tức.",
+                        "model_used": "gpt-6.1-sol"
+                      },
+                      "public_defender": {
+                        "stance": "BENIGN",
+                        "exculpatory_evidence": "Chưa có đường link lạ.",
+                        "rationale": "Cần kiểm chứng thêm.",
+                        "model_used": "gemini-3.8-flash"
+                      },
+                      "final_synthesis": "Đa số chuyên gia kết luận có dấu hiệu lừa đảo rõ ràng.",
+                      "consensus_ratio": "2/3",
+                      "sensitive_highlights": [
+                        {
+                          "phrase": "chuyển khoản ngay",
+                          "category": "urgency",
+                          "severity": "danger",
+                          "reason": "Thúc ép chuyển tiền ngay lập tức.",
+                          "source_role": "ROLE_PSYCHO_TEENCODE"
+                        },
+                        {
+                          "phrase": "số tài khoản",
+                          "category": "financial",
+                          "severity": "info",
+                          "reason": "Đề cập thông tin tài khoản ngân hàng.",
+                          "source_role": "ROLE_CYBER_BANKING"
+                        }
+                      ]
+                    },
+                    "actionable_recommendations": ["Cúp máy ngay.", "Không chuyển tiền."],
+                    "telemetry": {"routing_path": "TIER_2_COUNCIL", "raw_input": "secret transcript"}
+                  },
+                  "error": null
+                }
+                """;
+        var client = new ScamCheckAiClient(json, "http://localhost:8000", 1000, 1000, true, "test-service-token");
+        var result = client.parse(body, "MESSAGE");
+
+        assertThat(result.verdict()).isEqualTo("SCAM_RISK");
+        assertThat(result.stage()).isEqualTo("LLM");
+        assertThat(result.aiDetails()).isNotNull();
+        assertThat(result.aiDetails().councilAudit().consensusRatio()).isEqualTo("2/3");
+
+        String serialized = json.writeValueAsString(result.aiDetails());
+        assertThat(serialized).doesNotContain("telemetry", "secret transcript");
+        var roundTripped = json.readValue(serialized, com.be.scamshield.dto.response.ScamCheckAiDetails.class);
+
+        var deliberation = roundTripped.councilDeliberation();
+        assertThat(deliberation).isNotNull();
+        assertThat(deliberation.get("consensus_ratio")).isEqualTo("2/3");
+        assertThat(deliberation.get("final_synthesis")).isEqualTo("Đa số chuyên gia kết luận có dấu hiệu lừa đảo rõ ràng.");
+
+        var cyber = (java.util.Map<?, ?>) deliberation.get("cyber_banking_specialist");
+        assertThat(cyber.get("stance")).isEqualTo("SCAM");
+        assertThat(cyber.get("model_used")).isEqualTo("gpt-6.1-sol");
+
+        var highlights = (java.util.List<?>) deliberation.get("sensitive_highlights");
+        assertThat(highlights).hasSize(2);
+        assertThat(highlights.get(0))
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("phrase", "chuyển khoản ngay")
+                .containsEntry("category", "urgency")
+                .containsEntry("severity", "danger")
+                .containsEntry("reason", "Thúc ép chuyển tiền ngay lập tức.")
+                .containsEntry("source_role", "ROLE_PSYCHO_TEENCODE");
+        assertThat(highlights.get(1))
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("phrase", "số tài khoản")
+                .containsEntry("category", "financial")
+                .containsEntry("severity", "info")
+                .containsEntry("reason", "Đề cập thông tin tài khoản ngân hàng.")
+                .containsEntry("source_role", "ROLE_CYBER_BANKING");
+    }
 }

@@ -33,6 +33,7 @@ public class AudioRecordingResponse {
     private String scamType;
     private String summary;
     private List<String> evidence;
+    private ScamCheckAiDetails aiDetails;
     private String sttProvider;
     private String sttModel;
     private Double sttLatencyMs;

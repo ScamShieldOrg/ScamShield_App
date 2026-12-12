@@ -5,6 +5,7 @@ import com.be.scamshield.constant.AudioRecordingStatus;
 import com.be.scamshield.dto.request.AudioRecordingUploadMetadata;
 import com.be.scamshield.dto.response.AudioPlaybackUrlResponse;
 import com.be.scamshield.dto.response.AudioRecordingResponse;
+import com.be.scamshield.dto.response.ScamCheckAiDetails;
 import com.be.scamshield.entity.AudioRecording;
 import com.be.scamshield.exception.AudioPayloadTooLargeException;
 import com.be.scamshield.exception.AudioRecordingConflictException;
@@ -148,6 +149,7 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
             GeminiAudioTranscriber.TranscriptionResult stt;
             String transcript;
             VoiceAnalysisLogic.MappedVerdict mapped;
+            ScamCheckAiDetails aiDetails = null;
             double aiLatencyMs = 0.0;
             try {
                 stt = transcriber.transcribe(inspected.tempFile(), inspected.canonicalMimeType());
@@ -167,6 +169,7 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
                     long aiStart = System.nanoTime();
                     ScamCheckAiClient.Result aiResult = aiClient.scan(null, "MESSAGE", classifierInput, meta.forceTier2());
                     aiLatencyMs = Math.round(((System.nanoTime() - aiStart) / 1_000_000.0) * 100.0) / 100.0;
+                    aiDetails = aiResult != null ? aiResult.aiDetails() : null;
                     mapped = VoiceAnalysisLogic.mapAiResult(aiResult, transcript);
                 }
             } catch (RuntimeException analysisEx) {
@@ -176,6 +179,7 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
 
             final double finalAiLatencyMs = aiLatencyMs;
             final String evidenceJson = serializeEvidence(mapped.evidence());
+            final String aiDetailsJson = serializeAiDetails(aiDetails);
             final String finalTranscript = transcript;
             final VoiceAnalysisLogic.MappedVerdict finalMapped = mapped;
             final GeminiAudioTranscriber.TranscriptionResult finalStt = stt;
@@ -199,6 +203,7 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
                     managed.setScamType(finalMapped.scamType());
                     managed.setSummary(finalMapped.summary());
                     managed.setEvidenceJson(evidenceJson);
+                    managed.setAiDetailsJson(aiDetailsJson);
                     managed.setSttProvider(finalStt.provider());
                     managed.setSttModel(finalStt.model());
                     managed.setSttLatencyMs(finalStt.latencyMs());
@@ -331,6 +336,17 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
             String retryKey = storage.buildRetryStorageKey(userId, existing.getId(), inspected.canonicalExtension());
             existing.setStorageKey(retryKey);
             existing.setTranscript(null);
+            existing.setVerdict(null);
+            existing.setRiskScore(null);
+            existing.setTierExecuted(null);
+            existing.setScamType(null);
+            existing.setSummary(null);
+            existing.setEvidenceJson(null);
+            existing.setAiDetailsJson(null);
+            existing.setSttProvider(null);
+            existing.setSttModel(null);
+            existing.setSttLatencyMs(null);
+            existing.setAiLatencyMs(null);
             existing.setOriginalFilename(inspected.originalFilename());
             existing.setMimeType(inspected.canonicalMimeType());
             existing.setSizeBytes(inspected.sizeBytes());
@@ -496,6 +512,26 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
         }
     }
 
+    private String serializeAiDetails(ScamCheckAiDetails aiDetails) {
+        if (aiDetails == null) return null;
+        try {
+            return json.writeValueAsString(aiDetails);
+        } catch (Exception ex) {
+            log.warn("Could not serialize audio aiDetails: errorType={}", ex.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private ScamCheckAiDetails parseAiDetails(String raw) {
+        if (!StringUtils.hasText(raw)) return null;
+        try {
+            return json.readValue(raw, ScamCheckAiDetails.class);
+        } catch (Exception ex) {
+            log.warn("Could not parse persisted audio aiDetails: errorType={}", ex.getClass().getSimpleName());
+            return null;
+        }
+    }
+
     private AudioRecordingResponse toResponse(AudioRecording rec) {
         return AudioRecordingResponse.builder()
                 .recordingId(rec.getId())
@@ -516,6 +552,7 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
                 .scamType(rec.getScamType())
                 .summary(rec.getSummary())
                 .evidence(parseEvidence(rec.getEvidenceJson()))
+                .aiDetails(parseAiDetails(rec.getAiDetailsJson()))
                 .sttProvider(rec.getSttProvider())
                 .sttModel(rec.getSttModel())
                 .sttLatencyMs(rec.getSttLatencyMs())
