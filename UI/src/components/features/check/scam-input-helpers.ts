@@ -359,20 +359,24 @@ const DEFAULT_TIER2_REASONS: Record<Tier2AnnotationKind, string> = {
     "Lưu ý bảo mật: luôn tự kiểm tra qua kênh chính thức và không chia sẻ mã OTP hay mật khẩu.",
 }
 
+function asTrimmedString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : ""
+}
+
 function resolveTier2Kind(
-  severity: string | undefined,
+  severity: unknown,
   riskLevel?: RiskLevel
 ): Tier2AnnotationKind {
   if (riskLevel === "SAFE") return "tier2_info"
-  const normalized = (severity ?? "").trim().toLowerCase()
+  const normalized = asTrimmedString(severity).toLowerCase()
   return TIER2_SEVERITY_TO_KIND[normalized] ?? "tier2_warning"
 }
 
 function resolveTier2Label(
-  category: string | undefined,
+  category: unknown,
   kind: Tier2AnnotationKind
 ): string {
-  const normalized = (category ?? "").trim().toLowerCase()
+  const normalized = asTrimmedString(category).toLowerCase()
   const knownLabel =
     SENSITIVE_CATEGORY_LABELS[normalized as SensitiveHighlightCategory]
   if (kind === "tier2_info") {
@@ -460,19 +464,30 @@ export function buildAnnotatedSegments(
     )
   }
 
-  for (const item of sensitiveHighlights ?? []) {
-    const clean = item?.phrase?.trim() ?? ""
-    if (isSkippedHighlightPhrase(clean)) continue
-    const kind = resolveTier2Kind(item.severity, riskLevel)
-    const label = resolveTier2Label(item.category, kind)
-    const reason = item.reason?.trim() || DEFAULT_TIER2_REASONS[kind]
-    addMatches(
-      new RegExp(escapeRegExp(clean), "gi"),
-      MATCH_PRIORITY[kind],
-      kind,
-      label,
-      reason
-    )
+  if (Array.isArray(sensitiveHighlights)) {
+    for (const item of sensitiveHighlights) {
+      if (!item || typeof item !== "object") continue
+      const clean = asTrimmedString((item as { phrase?: unknown }).phrase)
+      if (isSkippedHighlightPhrase(clean)) continue
+      const kind = resolveTier2Kind(
+        (item as { severity?: unknown }).severity,
+        riskLevel
+      )
+      const label = resolveTier2Label(
+        (item as { category?: unknown }).category,
+        kind
+      )
+      const reason =
+        asTrimmedString((item as { reason?: unknown }).reason) ||
+        DEFAULT_TIER2_REASONS[kind]
+      addMatches(
+        new RegExp(escapeRegExp(clean), "gi"),
+        MATCH_PRIORITY[kind],
+        kind,
+        label,
+        reason
+      )
+    }
   }
 
   const urgencyKeywords = features?.urgency_indicators?.matched_keywords ?? []

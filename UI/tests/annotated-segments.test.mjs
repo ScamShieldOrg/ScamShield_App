@@ -319,3 +319,47 @@ test("buildAnnotatedSegments safely ignores redacted placeholders and single-cha
 
   assert.deepEqual(segments, [{ id: "plain-0", text: raw, kind: "plain" }])
 })
+
+test("buildAnnotatedSegments guards against non-array sensitiveHighlights payloads", () => {
+  const raw = "Vui long nhap ma OTP de xac minh."
+  for (const malformed of [{ phrase: "ma OTP" }, "ma OTP", 42, true]) {
+    const segments = buildAnnotatedSegments(raw, undefined, "DANGEROUS", malformed)
+    assert.deepEqual(segments, [{ id: "plain-0", text: raw, kind: "plain" }])
+  }
+})
+
+test("buildAnnotatedSegments guards against malformed highlight entries and non-string fields", () => {
+  const raw = "Yeu cau chuyen khoan va gui ma OTP ngay."
+  const segments = buildAnnotatedSegments(raw, undefined, "DANGEROUS", [
+    null,
+    undefined,
+    "not-an-object",
+    123,
+    { phrase: 999, severity: "danger", category: "financial", reason: "Numeric phrase" },
+    {
+      phrase: "chuyen khoan",
+      severity: 5,
+      category: { nested: true },
+      reason: ["not", "a", "string"],
+    },
+    {
+      phrase: "ma OTP",
+      severity: "danger",
+      category: "credential",
+      reason: "Khong chia se ma OTP.",
+    },
+  ])
+
+  assert.equal(segments.map((s) => s.text).join(""), raw)
+  const highlighted = segments.filter((s) => s.kind !== "plain")
+  assert.deepEqual(
+    highlighted.map((s) => ({ text: s.text, kind: s.kind })),
+    [
+      { text: "chuyen khoan", kind: "tier2_warning" },
+      { text: "ma OTP", kind: "tier2_danger" },
+    ]
+  )
+  assert.equal(highlighted[0].label, "Từ khóa nhạy cảm")
+  assert.ok(highlighted[0].reason.length > 0)
+  assert.equal(highlighted[1].reason, "Khong chia se ma OTP.")
+})
