@@ -22,6 +22,7 @@ import { authServices } from "@/features/auth/services/auth-services"
 import { toast } from "react-toastify"
 import { GoogleAuthButton } from "@/components/features/auth/google-auth-button"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
+import { BrandLogo } from "@/components/shared/brand-logo"
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -252,14 +253,11 @@ export function LoginForm() {
               <div className="relative z-10 flex flex-col gap-6">
                 {/* Brand */}
                 <div className="flex items-center gap-3">
-                  <div className="flex size-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 shadow-inner backdrop-blur-md">
-                    <ShieldCheck
-                      aria-hidden="true"
-                      size={22}
-                      weight="fill"
-                      className={theme.authPanelAccent}
-                    />
-                  </div>
+                  <BrandLogo
+                    size={44}
+                    priority
+                    className="size-11 drop-shadow-[0_2px_10px_rgba(16,185,129,0.28)]"
+                  />
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-heading text-lg font-bold tracking-tight text-white">

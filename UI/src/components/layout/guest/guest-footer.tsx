@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { ShieldCheck } from "@phosphor-icons/react"
+import { BrandLogo } from "@/components/shared/brand-logo"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import {
   ChromeAmbientOverlay,
@@ -34,14 +34,7 @@ export function GuestFooter() {
           {/* Brand Info */}
           <div className="space-y-3 md:col-span-2">
             <div className="flex items-center gap-2.5">
-              <div
-                className={cn(
-                  "flex size-9 items-center justify-center rounded-lg border shadow-xs transition-colors duration-200",
-                  theme.brandBadge
-                )}
-              >
-                <ShieldCheck aria-hidden="true" size={20} weight="fill" />
-              </div>
+              <BrandLogo size={36} className="size-9" />
               <span className="font-heading text-lg font-bold tracking-[-0.02em] text-foreground">
                 ScamShield Việt Nam
               </span>

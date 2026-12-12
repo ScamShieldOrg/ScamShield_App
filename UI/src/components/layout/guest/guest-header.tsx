@@ -9,19 +9,18 @@ import {
   ArrowUpRight,
   List,
   Moon,
-  ShieldCheck,
   SignIn,
   Sun,
   User as UserIcon,
   UserPlus,
   X,
 } from "@phosphor-icons/react"
+import { BrandLogo } from "@/components/shared/brand-logo"
 import { GUEST_NAV_ITEMS } from "@/config/navigation/guest-nav"
 import { useAuthStore } from "@/store/auth.store"
 import { decodeJwt } from "@/lib/utils/jwtUtil"
 import type { UserRole } from "@/types/user"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
-import { ScamThemePicker } from "@/components/features/check/scam-theme-switcher"
 import {
   ChromeAmbientOverlay,
   useChromePointerGlow,
@@ -115,14 +114,11 @@ export function GuestHeader() {
               aria-label="ScamShield VN"
               className="group inline-flex min-h-10 shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              <div
-                className={cn(
-                  "flex size-9 items-center justify-center rounded-lg border shadow-xs transition-[transform,background-color,color] duration-150 group-hover:scale-[1.03]",
-                  antiScamTheme.brandBadge
-                )}
-              >
-                <ShieldCheck aria-hidden="true" size={20} weight="fill" />
-              </div>
+              <BrandLogo
+                size={36}
+                priority
+                className="size-9 transition-transform duration-150 group-hover:scale-[1.04]"
+              />
               <span className="hidden font-heading text-base font-bold tracking-[-0.02em] whitespace-nowrap text-foreground min-[360px]:inline sm:text-lg">
                 ScamShield VN
               </span>
@@ -215,11 +211,6 @@ export function GuestHeader() {
               </>
             )}
 
-            <ScamThemePicker
-              variant="header-compact"
-              className="hidden sm:block"
-            />
-
             <button
               type="button"
               onClick={() => setTheme(isDark ? "light" : "dark")}
@@ -300,7 +291,6 @@ export function GuestHeader() {
                   )}
                   {colorModeLabel}
                 </button>
-                <ScamThemePicker variant="header-compact" />
               </div>
             </motion.nav>
           )}
