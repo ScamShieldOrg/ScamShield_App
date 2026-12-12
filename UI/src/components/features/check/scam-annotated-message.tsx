@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react"
 import {
   CheckCircle,
   CursorClick,
+  Info,
   LinkSimple,
   Phone,
   WarningCircle,
@@ -14,6 +15,7 @@ import { cn } from "@/lib/utils"
 import type {
   DeterministicFeatures,
   RiskLevel,
+  SensitiveHighlight,
 } from "@/features/check/types/check.types"
 import {
   buildAnnotatedSegments,
@@ -25,63 +27,77 @@ interface ScamAnnotatedMessageProps {
   rawText: string
   features?: DeterministicFeatures
   riskLevel?: RiskLevel
+  sensitiveHighlights?: SensitiveHighlight[]
 }
 
-function getHighlightStyle(kind: Exclude<AnnotationKind, "plain">) {
-  switch (kind) {
-    case "url_danger":
-      return {
-        chip: "border-b-2 border-rose-500/70 bg-rose-500/12 text-rose-900 hover:bg-rose-500/20 dark:bg-rose-500/20 dark:text-rose-200 dark:hover:bg-rose-500/30",
-        activeRing: "ring-2 ring-rose-500/50",
-        card: "border-rose-500/25 bg-rose-500/8 text-rose-950 dark:border-rose-400/25 dark:bg-rose-500/15 dark:text-rose-100",
-        dot: "bg-rose-600 dark:bg-rose-400",
-        Icon: LinkSimple,
-      }
-    case "url_safe":
-      return {
-        chip: "border-b-2 border-emerald-500/70 bg-emerald-500/12 text-emerald-900 hover:bg-emerald-500/20 dark:bg-emerald-500/20 dark:text-emerald-200",
-        activeRing: "ring-2 ring-emerald-500/50",
-        card: "border-emerald-500/25 bg-emerald-500/8 text-emerald-950 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-100",
-        dot: "bg-emerald-600 dark:bg-emerald-400",
-        Icon: CheckCircle,
-      }
-    case "phone_hotline":
-      return {
-        chip: "border-b-2 border-emerald-500/70 bg-emerald-500/12 text-emerald-900 hover:bg-emerald-500/20 dark:bg-emerald-500/20 dark:text-emerald-200",
-        activeRing: "ring-2 ring-emerald-500/50",
-        card: "border-emerald-500/25 bg-emerald-500/8 text-emerald-950 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-100",
-        dot: "bg-emerald-600 dark:bg-emerald-400",
-        Icon: Phone,
-      }
-    case "phone_personal":
-      return {
-        chip: "border-b-2 border-amber-500/80 bg-amber-500/14 text-amber-950 hover:bg-amber-500/24 dark:bg-amber-500/20 dark:text-amber-200",
-        activeRing: "ring-2 ring-amber-500/50",
-        card: "border-amber-500/25 bg-amber-500/10 text-amber-950 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-100",
-        dot: "bg-amber-500 dark:bg-amber-400",
-        Icon: Phone,
-      }
-    case "urgency":
-    case "token_risk":
-    default:
-      return {
-        chip: "border-b-2 border-amber-500/75 bg-amber-500/12 text-amber-950 hover:bg-amber-500/22 dark:bg-amber-500/20 dark:text-amber-200",
-        activeRing: "ring-2 ring-amber-500/50",
-        card: "border-amber-500/25 bg-amber-500/10 text-amber-950 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-100",
-        dot: "bg-amber-500 dark:bg-amber-400",
-        Icon: WarningCircle,
-      }
-  }
+interface HighlightStyle {
+  chip: string
+  activeRing: string
+  card: string
+  dot: string
+  Icon: typeof WarningCircle
+}
+
+const ROSE_PALETTE = {
+  chip: "border-b-2 border-rose-500/70 bg-rose-500/12 text-rose-900 hover:bg-rose-500/20 dark:bg-rose-500/20 dark:text-rose-200 dark:hover:bg-rose-500/30",
+  activeRing: "ring-2 ring-rose-500/50",
+  card: "border-rose-500/25 bg-rose-500/8 text-rose-950 dark:border-rose-400/25 dark:bg-rose-500/15 dark:text-rose-100",
+  dot: "bg-rose-600 dark:bg-rose-400",
+}
+
+const EMERALD_PALETTE = {
+  chip: "border-b-2 border-emerald-500/70 bg-emerald-500/12 text-emerald-900 hover:bg-emerald-500/20 dark:bg-emerald-500/20 dark:text-emerald-200",
+  activeRing: "ring-2 ring-emerald-500/50",
+  card: "border-emerald-500/25 bg-emerald-500/8 text-emerald-950 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-100",
+  dot: "bg-emerald-600 dark:bg-emerald-400",
+}
+
+const AMBER_PALETTE = {
+  chip: "border-b-2 border-amber-500/75 bg-amber-500/12 text-amber-950 hover:bg-amber-500/22 dark:bg-amber-500/20 dark:text-amber-200",
+  activeRing: "ring-2 ring-amber-500/50",
+  card: "border-amber-500/25 bg-amber-500/10 text-amber-950 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-100",
+  dot: "bg-amber-500 dark:bg-amber-400",
+}
+
+const SKY_PALETTE = {
+  chip: "border-b-2 border-sky-500/70 bg-sky-500/12 text-sky-900 hover:bg-sky-500/20 dark:bg-sky-500/20 dark:text-sky-200",
+  activeRing: "ring-2 ring-sky-500/50",
+  card: "border-sky-500/25 bg-sky-500/8 text-sky-950 dark:border-sky-400/25 dark:bg-sky-500/15 dark:text-sky-100",
+  dot: "bg-sky-600 dark:bg-sky-400",
+}
+
+const HIGHLIGHT_STYLES: Record<Exclude<AnnotationKind, "plain">, HighlightStyle> = {
+  url_danger: { ...ROSE_PALETTE, Icon: LinkSimple },
+  url_safe: { ...EMERALD_PALETTE, Icon: CheckCircle },
+  phone_hotline: { ...EMERALD_PALETTE, Icon: Phone },
+  phone_personal: {
+    chip: "border-b-2 border-amber-500/80 bg-amber-500/14 text-amber-950 hover:bg-amber-500/24 dark:bg-amber-500/20 dark:text-amber-200",
+    activeRing: "ring-2 ring-amber-500/50",
+    card: "border-amber-500/25 bg-amber-500/10 text-amber-950 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-100",
+    dot: "bg-amber-500 dark:bg-amber-400",
+    Icon: Phone,
+  },
+  urgency: { ...AMBER_PALETTE, Icon: WarningCircle },
+  token_risk: { ...AMBER_PALETTE, Icon: WarningCircle },
+  tier2_danger: { ...ROSE_PALETTE, Icon: WarningCircle },
+  tier2_warning: { ...AMBER_PALETTE, Icon: WarningCircle },
+  tier2_info: { ...SKY_PALETTE, Icon: Info },
+}
+
+function getHighlightStyle(kind: Exclude<AnnotationKind, "plain">): HighlightStyle {
+  return HIGHLIGHT_STYLES[kind]
 }
 
 export function ScamAnnotatedMessage({
   rawText,
   features,
   riskLevel,
+  sensitiveHighlights,
 }: ScamAnnotatedMessageProps) {
   const segments = useMemo(
-    () => buildAnnotatedSegments(rawText, features, riskLevel),
-    [rawText, features, riskLevel]
+    () =>
+      buildAnnotatedSegments(rawText, features, riskLevel, sensitiveHighlights),
+    [rawText, features, riskLevel, sensitiveHighlights]
   )
 
   const interactiveSegments = useMemo(

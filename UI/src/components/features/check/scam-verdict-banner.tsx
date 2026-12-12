@@ -17,6 +17,7 @@ import type {
   DeterministicFeatures,
   ExecutionProvenance,
   MatchedIndicatorInfo,
+  SensitiveHighlight,
   Verdict,
 } from "@/features/check/types/check.types"
 import { ScamRiskGauge } from "./scam-risk-gauge"
@@ -30,6 +31,7 @@ interface ScamVerdictBannerProps {
   executionTimeMs?: number
   modelName?: string
   features?: DeterministicFeatures
+  sensitiveHighlights?: SensitiveHighlight[]
   targetBank?: string | null
   inputType?: string
   matchedIndicator?: MatchedIndicatorInfo | null
@@ -60,6 +62,7 @@ export function ScamVerdictBanner({
   provenance,
   executionTimeMs,
   features,
+  sensitiveHighlights,
   targetBank,
   inputType = "TEXT",
   matchedIndicator,
@@ -452,6 +455,7 @@ export function ScamVerdictBanner({
               rawText={checkedContent}
               features={features}
               riskLevel={verdict.risk_level}
+              sensitiveHighlights={sensitiveHighlights}
             />
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
