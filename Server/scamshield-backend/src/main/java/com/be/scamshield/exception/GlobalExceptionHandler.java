@@ -82,13 +82,25 @@ public class GlobalExceptionHandler {
                 .body(new BaseResponse<>(false, ex.getMessage(), null));
     }
 
-    @ExceptionHandler(DisputeStorageException.class)
-    public ResponseEntity<BaseResponse<Void>> handleDisputeStorage(DisputeStorageException ex) {
+    @ExceptionHandler({DisputeStorageException.class, AudioStorageException.class})
+    public ResponseEntity<BaseResponse<Void>> handleDisputeStorage(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(new BaseResponse<>(false, ex.getMessage(), null));
     }
 
-    @ExceptionHandler({RegistrationConflictException.class, DisputeConflictException.class, PartnerReviewConflictException.class, AbuseEscalationConflictException.class, PartnerSubmissionConflictException.class, ScamCategoryConflictException.class})
+    @ExceptionHandler(AudioTranscriptionException.class)
+    public ResponseEntity<BaseResponse<Void>> handleAudioTranscription(AudioTranscriptionException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(new BaseResponse<>(false, ex.getMessage(), null));
+    }
+
+    @ExceptionHandler(AudioPayloadTooLargeException.class)
+    public ResponseEntity<BaseResponse<Void>> handleAudioTooLarge(AudioPayloadTooLargeException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(new BaseResponse<>(false, ex.getMessage(), null));
+    }
+
+    @ExceptionHandler({RegistrationConflictException.class, DisputeConflictException.class, PartnerReviewConflictException.class, AbuseEscalationConflictException.class, PartnerSubmissionConflictException.class, ScamCategoryConflictException.class, AudioRecordingConflictException.class})
     public ResponseEntity<BaseResponse<Void>> handleConflict(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new BaseResponse<>(false, ex.getMessage(), null));
     }
@@ -96,7 +108,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<BaseResponse<Void>> handleUploadSize(MaxUploadSizeExceededException ex) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
-                .body(new BaseResponse<>(false, "Tệp không được vượt quá 25MB và request không được vượt quá 80MB", null));
+                .body(new BaseResponse<>(false, "Tệp tải lên vượt quá dung lượng tối đa cho phép", null));
     }
 
     @ExceptionHandler({MissingServletRequestPartException.class, MissingServletRequestParameterException.class, MissingRequestHeaderException.class, HttpMessageNotReadableException.class})
