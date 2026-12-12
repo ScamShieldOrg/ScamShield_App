@@ -13,7 +13,7 @@ spring:
         await-termination-period: 30s
   servlet:
     multipart:
-      max-file-size: 25MB
+      max-file-size: 105MB
       max-request-size: 130MB
 
   # Database Configuration (PostgreSQL / Supabase)
@@ -134,6 +134,8 @@ app:
       endpoint-override: ${SUPABASE_STORAGE_ENDPOINT:${AWS_S3_ENDPOINT_OVERRIDE:}}
       partner-document-bucket-name: ${SUPABASE_PARTNER_DOCUMENT_BUCKET:partner-documents}
       download-url-expiration-seconds: ${PARTNER_DOCUMENT_URL_EXPIRATION_SECONDS:900}
+      audio-folder-prefix: ${AUDIO_STORAGE_FOLDER_PREFIX:audio-recordings}
+      audio-playback-url-expiration-seconds: ${AUDIO_PLAYBACK_URL_EXPIRATION_SECONDS:900}
   otp:
     email-expiration-ms: ${EMAIL_OTP_EXPIRATION_MS:300000}
     phone-expiration-ms: ${PHONE_OTP_EXPIRATION_MS:300000}
@@ -148,3 +150,17 @@ app:
     secret: ${JWT_SECRET}
     expiration-ms: ${JWT_EXPIRATION_MS:3600000}
     refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+  audio:
+    max-file-bytes: ${AUDIO_MAX_FILE_BYTES:100000000}
+    max-duration-seconds: ${AUDIO_MAX_DURATION_SECONDS:3600}
+    max-transcript-chars: ${AUDIO_MAX_TRANSCRIPT_CHARS:250000}
+    max-stt-inline-bytes: ${AUDIO_MAX_STT_INLINE_BYTES:14000000}
+    ffprobe-executable: ${AUDIO_FFPROBE_EXECUTABLE:ffprobe}
+    ffprobe-timeout-seconds: ${AUDIO_FFPROBE_TIMEOUT_SECONDS:15}
+    stt:
+      gemini-api-key: ${GEMINI_API_KEY:}
+      gemini-base-url: ${AUDIO_STT_GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+      timeout-seconds: ${AUDIO_STT_TIMEOUT_SECONDS:45}
+    reconciliation:
+      enabled: ${AUDIO_RECONCILIATION_ENABLED:true}
+      grace-period-minutes: ${AUDIO_RECONCILIATION_GRACE_MINUTES:15}
