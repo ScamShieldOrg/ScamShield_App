@@ -1,3 +1,5 @@
+import { AdminDataCollectorDashboard } from "@/components/features/admin/monitoring/admin-data-collector-dashboard"
+
 export default function AdminMonitoringPage() {
-  return <div>This is admin monitoring page</div>
+  return <AdminDataCollectorDashboard />
 }
