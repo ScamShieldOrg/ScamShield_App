@@ -8,6 +8,11 @@ export const ADMIN_NAV_ITEMS = [
   { title: "Mô hình AI", href: "/admin/thresholds", iconName: "Robot" },
   { title: "Rate Limit", href: "/admin/rate-limits", iconName: "Gauge" },
   {
+    title: "Thu thập dữ liệu",
+    href: "/admin/monitoring",
+    iconName: "Database",
+  },
+  {
     title: "Nhật ký",
     href: "/admin/audit-logs",
     iconName: "ClockCounterClockwise",

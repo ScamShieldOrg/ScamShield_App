@@ -1,0 +1,5 @@
+node_modules/
+.pw-profile/
+output/
+.env
+config/facebook.local.json

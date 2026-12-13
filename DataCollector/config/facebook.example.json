@@ -1,0 +1,10 @@
+{
+  "email": "your-facebook-email-or-phone",
+  "password": "your-facebook-password",
+  "autoRequestJoin": true,
+  "maxPosts": 30,
+  "headed": true,
+  "groupUrls": [
+    "https://www.facebook.com/groups/canhbaoluadao"
+  ]
+}

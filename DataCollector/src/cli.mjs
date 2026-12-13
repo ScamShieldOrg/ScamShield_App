@@ -1,0 +1,274 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { saveRawOutput } from './crawlers/base-crawler.mjs';
+import { crawlTruecaller } from './crawlers/truecaller-crawler.mjs';
+import { crawlVnScamWeb } from './crawlers/vn-scam-web-crawler.mjs';
+import { crawlFacebookGroup } from './crawlers/facebook-group-crawler.mjs';
+import { cleanAndAggregateRecords } from './cleaner/aggregator.mjs';
+import { exportCleanedData } from './exporter/scamshield-exporter.mjs';
+
+function parseArgs(argv) {
+  const positionals = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (token.startsWith('--')) {
+      const key = token.slice(2);
+      const next = argv[i + 1];
+      if (!next || next.startsWith('--')) {
+        flags[key] = true;
+      } else {
+        flags[key] = next;
+        i++;
+      }
+    } else {
+      positionals.push(token);
+    }
+  }
+  return { positionals, flags };
+}
+
+async function readListArg(inlineValue, filePath) {
+  const items = [];
+  if (inlineValue) {
+    items.push(
+      ...String(inlineValue)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
+  }
+  if (filePath) {
+    const raw = await fs.readFile(filePath, 'utf8');
+    items.push(
+      ...raw
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter((s) => s && !s.startsWith('#'))
+    );
+  }
+  return items;
+}
+
+async function loadRawRecordsFromPath(inputPath) {
+  const stat = await fs.stat(inputPath);
+  const files = [];
+  if (stat.isDirectory()) {
+    const entries = await fs.readdir(inputPath);
+    for (const entry of entries) {
+      if (entry.endsWith('.json')) {
+        files.push(path.join(inputPath, entry));
+      }
+    }
+  } else {
+    files.push(inputPath);
+  }
+
+  const all = [];
+  for (const file of files) {
+    const content = await fs.readFile(file, 'utf8');
+    const parsed = JSON.parse(content);
+    if (Array.isArray(parsed)) {
+      all.push(...parsed);
+    }
+  }
+  return all;
+}
+
+async function loadSeenKeys(stateFile, cleanedJsonPath) {
+  const keys = new Set();
+  for (const file of [stateFile, cleanedJsonPath]) {
+    try {
+      const parsed = JSON.parse(await fs.readFile(file, 'utf8'));
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (typeof item === 'string') {
+            keys.add(item);
+          } else if (item?.normalizedPhone) {
+            keys.add(`${item.indicatorType || 'PHONE'}:${item.normalizedPhone}`);
+          }
+        }
+      }
+    } catch {
+      // Ignore missing state file on first run
+    }
+  }
+  return keys;
+}
+
+async function saveSeenKeys(stateFile, existingKeys, newRecords) {
+  const merged = new Set(existingKeys);
+  for (const r of newRecords) {
+    merged.add(`${r.indicatorType || 'PHONE'}:${r.normalizedPhone}`);
+  }
+  await fs.mkdir(path.dirname(stateFile), { recursive: true });
+  await fs.writeFile(stateFile, JSON.stringify([...merged], null, 2), 'utf8');
+}
+
+function printUsage() {
+  console.log(`
+ScamShield DataCollector CLI (Playwright + Vietnamese Scam Cleaner)
+
+Commands:
+  crawl truecaller --phones <list> [--phones-file <path>] [--headed] [--profile ./.pw-profile] [--out output/raw]
+  crawl vn-web [--site chongluadao|tinnhiemmang|checkscam|sodienthoai] [--url <url>] [--queries <list>] [--headed] [--out output/raw]
+  crawl facebook --group-url <url> [--max-posts 25] [--headed] [--profile ./.pw-profile] [--out output/raw]
+  clean --input <rawDirOrFile> [--out output/cleaned] [--require-vn] [--min-signal 20]
+  pipeline --config <sources.json> [--out output]
+
+Examples:
+  node src/cli.mjs crawl truecaller --phones 0912345678,0987654321 --headed
+  node src/cli.mjs crawl vn-web --site checkscam --queries 0912345678
+  node src/cli.mjs crawl facebook --group-url https://www.facebook.com/groups/canhbaoluadao --max-posts 30 --headed
+  node src/cli.mjs clean --input output/raw --out output/cleaned --require-vn
+`);
+}
+
+async function main() {
+  const { positionals, flags } = parseArgs(process.argv.slice(2));
+  const [command, subcommand] = positionals;
+
+  if (!command || flags.help) {
+    printUsage();
+    return;
+  }
+
+  const headed = Boolean(flags.headed);
+  const profileDir = flags.profile || './.pw-profile';
+
+  if (command === 'crawl') {
+    const outDir = flags.out || 'output/raw';
+    let records = [];
+
+    if (subcommand === 'truecaller') {
+      const phones = await readListArg(flags.phones, flags['phones-file']);
+      records = await crawlTruecaller({ phones, headed, profileDir });
+    } else if (subcommand === 'vn-web') {
+      const urls = await readListArg(flags.url || flags.urls, flags['urls-file']);
+      const queries = await readListArg(flags.queries || flags.query, flags['queries-file']);
+      records = await crawlVnScamWeb({
+        site: flags.site || (urls.length > 0 ? 'custom' : 'checkscam'),
+        urls,
+        queries,
+        headed,
+        profileDir: flags.profile || null,
+      });
+    } else if (subcommand === 'facebook') {
+      const fbConfigPath = flags.config || 'config/facebook.local.json';
+      let fbConfig = {};
+      try {
+        fbConfig = JSON.parse(await fs.readFile(fbConfigPath, 'utf8'));
+      } catch {
+        // Optional local credentials config
+      }
+      const cliGroupUrls = await readListArg(flags['group-url'], flags['groups-file']);
+      const groupUrls = cliGroupUrls.length > 0 ? cliGroupUrls : fbConfig.groupUrls || [];
+      const maxPosts = Number(flags['max-posts'] || fbConfig.maxPosts || 25);
+      records = await crawlFacebookGroup({
+        groupUrls,
+        maxPosts,
+        headed: flags.headless ? false : (fbConfig.headed ?? true),
+        profileDir,
+        email: process.env.FB_EMAIL || fbConfig.email || '',
+        password: process.env.FB_PASSWORD || fbConfig.password || '',
+        autoRequestJoin: fbConfig.autoRequestJoin ?? true,
+      });
+    } else {
+      throw new Error(`Unknown crawl target: ${subcommand}`);
+    }
+
+    const savedPath = await saveRawOutput(records, outDir, subcommand);
+    console.log(`[done] Saved ${records.length} raw records to ${savedPath}`);
+    return;
+  }
+
+  if (command === 'clean') {
+    const inputPath = flags.input || 'output/raw';
+    const outDir = flags.out || 'output/cleaned';
+    const stateFile = flags.state || 'output/state/seen_keys.json';
+    const requireVnContext = Boolean(flags['require-vn']);
+    const minSignalScore = Number(flags['min-signal'] || 0);
+    const onlyNew = Boolean(flags['only-new']);
+
+    const previousKeys = await loadSeenKeys(stateFile, path.join(outDir, 'cleaned_scam_phones.json'));
+
+    const rawRecords = await loadRawRecordsFromPath(inputPath);
+    const { records: allRecords, stats } = cleanAndAggregateRecords(rawRecords, {
+      requireVnContext,
+      minSignalScore,
+      previousKeys: previousKeys.size > 0 ? previousKeys : null,
+      onlyNew: false,
+    });
+    const newOnlyRecords = allRecords.filter((r) => r.crawlStatus === 'NEW');
+    const exported = await exportCleanedData(allRecords, outDir);
+    if (onlyNew) {
+      await exportCleanedData(newOnlyRecords, outDir, 'cleaned_scam_phones_new');
+    }
+    await saveSeenKeys(stateFile, previousKeys, allRecords);
+
+    const activeCount = onlyNew ? newOnlyRecords.length : allRecords.length;
+    console.log('[clean] Stats:', JSON.stringify({ ...stats, newOnlyCount: newOnlyRecords.length }));
+    console.log(`[done] Exported ${activeCount} cleaned records (total store: ${allRecords.length}):`);
+    console.log(`  JSON: ${exported.jsonPath}`);
+    console.log(`  CSV : ${exported.csvPath}`);
+    console.log(`  SQL : ${exported.sqlPath}`);
+    return;
+  }
+
+  if (command === 'pipeline') {
+    const configPath = flags.config || 'config/sources.example.json';
+    const outRoot = flags.out || 'output';
+    const rawDir = path.join(outRoot, 'raw');
+    const cleanDir = path.join(outRoot, 'cleaned');
+
+    const config = JSON.parse(await fs.readFile(configPath, 'utf8'));
+    const allRaw = [];
+
+    if (config.truecaller?.phones?.length) {
+      const tc = await crawlTruecaller({
+        phones: config.truecaller.phones,
+        headed: config.truecaller.headed ?? headed,
+        profileDir,
+      });
+      await saveRawOutput(tc, rawDir, 'truecaller');
+      allRaw.push(...tc);
+    }
+
+    if (Array.isArray(config.vnWeb)) {
+      for (const job of config.vnWeb) {
+        const webRows = await crawlVnScamWeb({
+          site: job.site,
+          urls: job.urls || [],
+          queries: job.queries || [],
+          headed: job.headed ?? headed,
+        });
+        await saveRawOutput(webRows, rawDir, job.site || 'vn-web');
+        allRaw.push(...webRows);
+      }
+    }
+
+    if (config.facebook?.groupUrls?.length) {
+      const fb = await crawlFacebookGroup({
+        groupUrls: config.facebook.groupUrls,
+        maxPosts: config.facebook.maxPosts || 25,
+        headed: config.facebook.headed ?? true,
+        profileDir,
+      });
+      await saveRawOutput(fb, rawDir, 'facebook');
+      allRaw.push(...fb);
+    }
+
+    const { records, stats } = cleanAndAggregateRecords(allRaw, config.cleaner || {});
+    const exported = await exportCleanedData(records, cleanDir);
+    console.log('[pipeline] Stats:', JSON.stringify(stats));
+    console.log('[pipeline] Exported:', exported);
+    return;
+  }
+
+  printUsage();
+}
+
+main().catch((err) => {
+  console.error('[error]', err.message);
+  process.exitCode = 1;
+});

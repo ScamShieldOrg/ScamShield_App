@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation"
 import {
   Article,
   ClockCounterClockwise,
+  Database,
   Flag,
   Gauge,
   Robot,
@@ -31,6 +32,7 @@ const icons = {
   Article,
   Robot,
   Gauge,
+  Database,
   ClockCounterClockwise,
 }
 
