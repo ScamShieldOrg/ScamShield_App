@@ -186,6 +186,7 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
             try {
                 AudioRecording finalized = transactions.execute(status -> {
                     AudioRecording managed = loadOwnedUploadingRecord(active.getId(), reservation.reservedVersion());
+                    if (Boolean.TRUE.equals(managed.getResultErased())) throw new IllegalStateException("Analysis removed");
                     if (managed.getCallerNumber() == null && meta.callerNumber() != null) {
                         managed.setCallerNumber(meta.callerNumber());
                     }
@@ -310,6 +311,9 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
         var existingOpt = repository.findLockedByUserIdAndClientRecordingId(userId, meta.clientRecordingId());
         if (existingOpt.isPresent()) {
             AudioRecording existing = existingOpt.get();
+            if (Boolean.TRUE.equals(existing.getResultErased()) && requireAnalysisResult) {
+                throw new AudioRecordingConflictException("Kết quả phân tích đã bị xóa.");
+            }
             boolean sameAudio = Objects.equals(existing.getChecksum(), inspected.sha256Checksum());
             boolean sameTranscript = providedTranscript == null
                     || Objects.equals(existing.getTranscript(), providedTranscript);

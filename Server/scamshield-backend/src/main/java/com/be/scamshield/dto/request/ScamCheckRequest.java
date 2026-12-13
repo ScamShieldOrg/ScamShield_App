@@ -16,4 +16,5 @@ public class ScamCheckRequest {
     @Size(max = 10000, message = "Nội dung kiểm tra không được vượt quá 10.000 ký tự")
     private String content;
     private Boolean forceTier2;
+    private boolean mobileAnalysis;
 }

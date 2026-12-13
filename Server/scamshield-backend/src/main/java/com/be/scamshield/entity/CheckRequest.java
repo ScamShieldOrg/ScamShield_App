@@ -29,6 +29,8 @@ public class CheckRequest {
     @Column(name = "input_type", nullable = false)
     private String inputType;
 
+    private Boolean mobileAnalysis;
+
     @Column(name = "raw_input", columnDefinition = "text")
     private String rawInput;
 

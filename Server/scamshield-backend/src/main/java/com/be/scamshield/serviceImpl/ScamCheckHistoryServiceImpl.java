@@ -1,5 +1,6 @@
 package com.be.scamshield.serviceImpl;
 
+import com.be.scamshield.service.IProtectionService;
 import com.be.scamshield.dto.PaginatedResponse;
 import com.be.scamshield.dto.response.ScamCheckHistoryItemResponse;
 import com.be.scamshield.dto.response.ScamCheckHistoryResponse;
@@ -26,6 +27,7 @@ public class ScamCheckHistoryServiceImpl implements IScamCheckHistoryService {
     private final ScamCheckHistoryRepository scamCheckHistoryRepository;
     private final CheckRequestRepository checkRequestRepository;
     private final Clock applicationClock;
+    private final IProtectionService protectionService;
 
     private static final DateTimeFormatter TIMESTAMP_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy • HH:mm:ss");
 
@@ -94,6 +96,7 @@ public class ScamCheckHistoryServiceImpl implements IScamCheckHistoryService {
     @Transactional
     public void deleteHistoryItems(Long userId, List<Long> ids) {
         if (ids != null && !ids.isEmpty()) {
+            protectionService.removeSyncedMessages(userId, ids);
             checkRequestRepository.softDeleteByIds(userId, ids);
         }
     }

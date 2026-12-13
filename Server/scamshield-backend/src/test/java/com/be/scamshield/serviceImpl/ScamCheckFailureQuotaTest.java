@@ -76,7 +76,7 @@ class ScamCheckFailureQuotaTest {
         } else if (stage == FailureStage.VERDICT_SAVE) {
             when(decisions.decide(any(), anyList(), anyBoolean())).thenReturn(new ScamCheckDecisionService.Decision(
                     CheckVerdict.builder().verdict("UNKNOWN").build(), List.of()));
-            when(checks.findById(1L)).thenAnswer(invocation -> Optional.of(saved.get()));
+            when(checks.findForUpdate(1L)).thenAnswer(invocation -> Optional.of(saved.get()));
             when(verdicts.saveAndFlush(any())).thenThrow(failure);
         }
         var request = new ScamCheckRequest();

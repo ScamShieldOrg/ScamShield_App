@@ -84,7 +84,7 @@ public class ScamCheckServiceImpl implements IScamCheckService {
                 reservation.set(quotas.reserve(owner.user(), owner.guest()));
                 LocalDateTime now = now();
                 return checks.save(CheckRequest.builder().user(owner.user()).guestSession(owner.guest())
-                        .inputType(request.getInputType()).rawInput(input.raw())
+                        .mobileAnalysis(request.isMobileAnalysis()).inputType(request.getInputType()).rawInput(input.raw())
                         .normalizedInput(input.normalized()).maskedInput(input.masked()).inputHash(input.hash())
                         .status("PROCESSING").createdAt(now).retentionExpiresAt(now.plusDays(retentionDays)).build());
             });
@@ -100,7 +100,8 @@ public class ScamCheckServiceImpl implements IScamCheckService {
             var decision = decisions.decide(check, input.candidates(), forceTier2);
             saved = transactions.execute(status -> {
                 LocalDateTime now = now();
-                CheckRequest managedCheck = checks.findById(check.getId()).orElseThrow(this::notFound);
+                CheckRequest managedCheck = checks.findForUpdate(check.getId()).orElseThrow(this::notFound);
+                if ("DELETED".equals(managedCheck.getStatus())) throw notFound();
                 // Link known catalog indicators; checking unverified text must not populate the curated catalog.
                 for (var indicator : decision.knownIndicators()) {
                     var candidate = input.candidates().stream().filter(c -> c.type().equals(indicator.getType().name())
