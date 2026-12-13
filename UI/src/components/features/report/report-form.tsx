@@ -14,7 +14,7 @@ import { Combobox } from "@base-ui/react/combobox"
 import { Select } from "@base-ui/react/select"
 import { dashboardService } from "@/features/dashboard/services/dashboard.service"
 import type { DashboardRegionOption } from "@/features/dashboard/types/dashboard.types"
-import { Suspense, useEffect, useRef, useState } from "react"
+import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { ReportAttachmentPrivacyNotice } from "./report-privacy-notice"
 import { toast } from "react-toastify"
@@ -39,6 +39,7 @@ import { getScamCheckResult } from "@/features/check/services/check.service"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { cn } from "@/lib/utils"
 import { getReportCategories } from "@/features/report/services/report.service"
+import { locateReportProvince } from "@/features/report/services/report-location.service"
 import {
   clearReportPrefill,
   extractTrailingDigits,
@@ -114,6 +115,10 @@ function ReportFormContent({
   const [regionError, setRegionError] = useState("")
   const [regionRevision, setRegionRevision] = useState(0)
   const regionRef = useRef<HTMLInputElement>(null)
+  const regionEditRevision = useRef(0)
+  const didAutoLocateRegion = useRef(false)
+  const [locatingRegion, setLocatingRegion] = useState(false)
+  const [locationError, setLocationError] = useState("")
   const regionCode = regions.find((r) => r.name === regionName)?.code ?? ""
 
   useEffect(() => {
@@ -180,6 +185,46 @@ function ReportFormContent({
   const prefillConsumedRef = useRef(false)
 
   const isBusy = Boolean(isLoading || isSubmitting)
+
+  function changeRegion(name: string) {
+    regionEditRevision.current += 1
+    setLocationError("")
+    setRegionName(name)
+  }
+
+  const fillProvinceFromLocation = useCallback(async () => {
+    setLocatingRegion(true)
+    setLocationError("")
+    const revision = regionEditRevision.current
+
+    try {
+      const region = await locateReportProvince(regions)
+      if (!activeRef.current || revision !== regionEditRevision.current) return
+      if (region) setRegionName(region.name)
+      else setLocationError("Không xác định được tỉnh/thành. Bạn có thể chọn từ danh sách.")
+    } catch (error) {
+      if (activeRef.current && revision === regionEditRevision.current) {
+        const message = error instanceof Error ? error.message : "Không lấy được vị trí."
+        setLocationError(`${message} Bạn có thể chọn tỉnh/thành từ danh sách.`)
+      }
+    } finally {
+      if (activeRef.current) setLocatingRegion(false)
+    }
+  }, [regions])
+
+  useEffect(() => {
+    if (
+      !regions.length ||
+      isBusy ||
+      didAutoLocateRegion.current ||
+      regionEditRevision.current !== 0
+    ) {
+      return
+    }
+
+    didAutoLocateRegion.current = true
+    void fillProvinceFromLocation()
+  }, [fillProvinceFromLocation, isBusy, regions.length])
   const typeWarning =
     threatType === "PHONE" && targetIdentifier.trim() && !isCompleteReportPhone(targetIdentifier)
       ? "Nhập 10 chữ số bắt đầu bằng 0, +84 theo sau bởi 9 chữ số (bỏ số 0 đầu), hoặc tổng đài 1800/1900 theo sau bởi 4–6 chữ số."
@@ -337,7 +382,7 @@ function ReportFormContent({
       setTargetIdentifier("")
       setTargetTouched(false)
       setCategory("")
-      setRegionName("")
+      changeRegion("")
       setDescription("")
       attachmentUpload.clear()
       setIsConfirmed(false)
@@ -503,8 +548,8 @@ function ReportFormContent({
                 items={regions.map((r) => r.name)}
                 value={regionCode ? regionName : null}
                 inputValue={regionName}
-                onInputValueChange={setRegionName}
-                onValueChange={(value) => setRegionName(value ?? "")}
+                onInputValueChange={changeRegion}
+                onValueChange={(value) => changeRegion(value ?? "")}
                 disabled={isBusy || regions.length === 0}
               >
                 <div className="relative">
@@ -551,6 +596,16 @@ function ReportFormContent({
                   </Combobox.Positioner>
                 </Combobox.Portal>
               </Combobox.Root>
+              {locatingRegion && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Đang chờ vị trí từ trình duyệt…
+                </p>
+              )}
+              {locationError && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {locationError}
+                </p>
+              )}
               {hasAttemptedSubmit && !regionCode && (
                 <p id="report-region-error" role="alert" className="text-sm text-destructive">
                   Vui lòng chọn một tỉnh/thành trong danh sách.

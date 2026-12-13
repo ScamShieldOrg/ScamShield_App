@@ -25,7 +25,7 @@ INSERT INTO scam_categories (code, name, description, version, is_active, create
 ('VIEN_THONG', 'Giả Mạo Viễn Thông', 'Giả mạo nhà mạng khóa chiều thuê bao', 1, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval)),
 ('GIA_DANH_NGAN_HANG', 'Mạo danh ngân hàng', 'Giả danh ngân hàng qua SMS Brandname và đường dẫn giả', 1, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP));
 
--- 04. users (22 bản ghi)
+-- 04. users (23 bản ghi)
 INSERT INTO users (full_name, phone_number, email, password_hash, role_id, reputation_rank_id, status, reputation_points, is_phone_verified, created_at, updated_at) VALUES
 ('Nguyễn Văn A', '0987654321', 'nguyenvana@gmail.com', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'REGISTERED_USER'), (SELECT id FROM reputation_ranks WHERE name = 'Tân Binh'), 'ACTIVE', 0, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval)),
 ('Admin ScamShield', '0988888888', 'admin@scamshield.vn', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'ADMINISTRATOR'), (SELECT id FROM reputation_ranks WHERE name = 'Thủ Lĩnh'), 'ACTIVE', 9999, FALSE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval)),
@@ -50,7 +50,84 @@ INSERT INTO users (full_name, phone_number, email, password_hash, role_id, reput
 ('Port Aransas Chamber of Commerce & Tourist Bureau', '0900000107', 'partner+portaransas.org@scamshield.test', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'BUSINESS_PARTNER'), NULL, 'ACTIVE', 0, FALSE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)),
 ('Nar', '0900000104', 'partner+nar.az@scamshield.test', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'BUSINESS_PARTNER'), NULL, 'ACTIVE', 0, FALSE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)),
 ('Ban An Ninh Thông Tin Vietcombank', '0900545413', 'security@vietcombank.com.vn', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'BUSINESS_PARTNER'), NULL, 'ACTIVE', 100, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)),
-('Ban An Ninh Thông Tin Techcombank', '0900588822', 'security@techcombank.com.vn', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'BUSINESS_PARTNER'), NULL, 'ACTIVE', 100, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP));
+('Ban An Ninh Thông Tin Techcombank', '0900588822', 'security@techcombank.com.vn', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'BUSINESS_PARTNER'), NULL, 'ACTIVE', 100, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)),
+('Nguyễn Huy', '0947979716', 'nguyenhuyak781@gmail.com', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'REGISTERED_USER'), (SELECT id FROM reputation_ranks WHERE name = 'Tân Binh'), 'ACTIVE', 0, FALSE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval));
+
+-- Cuộc gọi mẫu cho Nguyễn Huy. Dùng đường dẫn cố định trong bucket audio để tái sử dụng MP3 khi seed lại.
+INSERT INTO audio_recordings (
+    id, user_id, client_recording_id, storage_key, original_filename, mime_type,
+    size_bytes, duration_seconds, checksum, status, transcript, call_direction,
+    call_started_at, verdict, risk_score, tier_executed, scam_type, summary,
+    evidence_json, ai_details_json, created_at, updated_at, version
+)
+SELECT gen_random_uuid(), u.id, 'mock-delivery-scam-vi',
+       'audio-recordings/25/delivery-scam-vi.mp3', 'delivery-scam-vi.mp3', 'audio/mpeg',
+       218733, 27, 'b1aecd535a161c06354c5fbdbae4644758d0ebae9370018dc7b2550c0497cdb1',
+       'READY',
+       $transcript$Người gọi: Em gọi báo đơn hàng của anh đang bị giữ. Anh cần chuyển phí xử lý ngay để nhận bưu kiện.
+Người nhận: Tôi chưa thấy khoản phí này trên ứng dụng. Anh có thể cho tôi kiểm tra lại không?
+Người gọi: Nếu anh không thanh toán trong năm phút, đơn sẽ bị hủy. Em sẽ gửi một đường dẫn qua tin nhắn.
+Người nhận: Tôi sẽ không mở đường dẫn hay chuyển tiền. Tôi sẽ kiểm tra đơn trên ứng dụng chính thức.$transcript$,
+       'INCOMING', CURRENT_TIMESTAMP - INTERVAL '1 hour', 'SCAM_RISK', 90.0, 2,
+       'Giả mạo đơn vị giao hàng',
+       'Người gọi đòi chuyển phí để nhận bưu kiện, dọa hủy đơn trong năm phút và nói sẽ gửi đường dẫn qua SMS.',
+       '["Yêu cầu chuyển phí xử lý bưu kiện", "Gây áp lực thanh toán trong năm phút", "Dụ mở đường dẫn qua SMS"]',
+       $ai$
+       {
+         "scanId": "mock-delivery-scam-vi",
+         "tierExecuted": 2,
+         "verdict": {
+           "riskLevel": "SCAM_RISK",
+           "riskScore": 90,
+           "scamType": "Giả mạo đơn vị giao hàng",
+           "confidence": 0.93,
+           "summary": "Người gọi đòi chuyển phí để nhận bưu kiện, dọa hủy đơn trong năm phút và nói sẽ gửi đường dẫn qua SMS."
+         },
+         "radarMetrics": {
+           "urgency": 95,
+           "authority_impersonation": 80,
+           "financial_lure": 90,
+           "suspicious_channel": 80,
+           "data_harvesting": 15
+         },
+         "recommendations": [
+           "Kiểm tra trạng thái đơn hàng trên ứng dụng chính thức.",
+           "Tránh chuyển phí hoặc mở đường dẫn do người gọi gửi."
+         ],
+         "councilAudit": {
+           "consensusRatio": "3/3",
+           "leadModel": "Mock",
+           "earlyExit": false,
+           "defenderIntervened": false,
+           "agents": [
+             {"role": "ROLE_PSYCHO_TEENCODE", "verdict": "SCAM_RISK", "score": 90},
+             {"role": "ROLE_TECH_FORENSICS", "verdict": "SCAM_RISK", "score": 85},
+             {"role": "ROLE_FINANCIAL_FRAUD", "verdict": "SCAM_RISK", "score": 95}
+           ]
+         },
+         "councilDeliberation": {
+           "consensus_ratio": "3/3",
+           "sensitive_highlights": [
+             {
+               "phrase": "Nếu anh không thanh toán trong năm phút, đơn sẽ bị hủy.",
+               "category": "urgency",
+               "severity": "danger",
+               "reason": "Đặt thời hạn ngắn và dọa hủy đơn để thúc ép thanh toán.",
+               "source_role": "ROLE_PSYCHO_TEENCODE"
+             }
+           ]
+         }
+       }
+       $ai$,
+       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0
+FROM users u
+WHERE u.email = 'nguyenhuyak781@gmail.com'
+ON CONFLICT (user_id, client_recording_id) DO UPDATE
+SET storage_key = EXCLUDED.storage_key,
+    ai_details_json = EXCLUDED.ai_details_json,
+    updated_at = EXCLUDED.updated_at
+WHERE audio_recordings.storage_key IS DISTINCT FROM EXCLUDED.storage_key
+   OR audio_recordings.ai_details_json IS DISTINCT FROM EXCLUDED.ai_details_json;
 
 -- 05. refresh_tokens (1 bản ghi)
 INSERT INTO refresh_tokens (user_id, token_hash, created_at, expires_at) VALUES
