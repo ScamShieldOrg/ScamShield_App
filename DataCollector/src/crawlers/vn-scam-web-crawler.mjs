@@ -112,7 +112,7 @@ export async function crawlVnScamWeb({
         source: sourceName,
         sourceUrl,
         phone,
-        isSpam: true,
+        isSpam: Boolean(preset?.isBlacklistTable),
         spamReports: 1,
         description: text.slice(0, 600),
         collectedAt: new Date().toISOString(),

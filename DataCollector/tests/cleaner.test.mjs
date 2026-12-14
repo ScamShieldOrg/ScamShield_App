@@ -9,6 +9,7 @@ import {
   detectCarrier,
   extractVnPhonesFromText,
   formatDisplayPhone,
+  isVnHotline,
   normalizeVnPhone,
 } from '../src/cleaner/phone-normalizer.mjs';
 import { classifyVnScamContext } from '../src/cleaner/vn-scam-classifier.mjs';
@@ -166,8 +167,96 @@ test('Playwright crawlVnScamWeb extracts phone numbers from a live local HTML pa
     });
     assert.equal(crawled.length, 1);
     assert.equal(crawled[0].phone, '0987654321');
+    assert.equal(crawled[0].isSpam, false);
     assert.match(crawled[0].description, /Viettel/i);
   } finally {
     server.close();
+  }
+});
+
+test('extractVnPhonesFromText consistently matches spaced 1800/1900 hotlines and detects them via isVnHotline', () => {
+  const text = 'Liên hệ tổng đài 1900 545 413 hoặc 1800 588 822 và 1900 1234';
+  assert.deepEqual(extractVnPhonesFromText(text), ['1900545413', '1800588822', '19001234']);
+  assert.equal(isVnHotline('1900545413'), true);
+  assert.equal(isVnHotline('1800588822'), true);
+  assert.equal(isVnHotline('0987654321'), false);
+});
+
+test('P0 guards: reject official 1800/1900 hotline references, enforce minSignalScore, and guard SQL against whitelist_entries', async () => {
+  const raw = [
+    {
+      source: 'facebook_group',
+      sourceUrl: 'https://facebook.com/groups/demo/posts/1',
+      phone: null,
+      isSpam: false,
+      spamReports: 1,
+      postText:
+        'Cảnh báo số 0987.654.321 giả danh ngân hàng Vietcombank đòi OTP. Gọi tổng đài chính thức 1900 545 413 hoặc 1800 588 822 để xác minh!',
+      collectedAt: '2026-12-13T10:00:00Z',
+    },
+    {
+      source: 'tinnhiemmang.vn',
+      sourceUrl: 'https://tinnhiemmang.vn/canh-bao-1',
+      phone: null,
+      isSpam: false,
+      spamReports: 1,
+      description: 'Cảnh báo mạo danh ngân hàng Vietcombank từ số 0987654321 đòi mã OTP. Chỉ liên hệ tổng đài 1900 545413.',
+      collectedAt: '2026-12-13T11:00:00Z',
+    },
+    {
+      source: 'facebook_group',
+      sourceUrl: 'https://facebook.com/groups/demo/posts/2',
+      phone: '18001061',
+      isSpam: false,
+      spamReports: 1,
+      postText: 'Cho em hỏi số tổng đài bảo hành điện máy 1800 1061 có làm việc cuối tuần không ạ?',
+      collectedAt: '2026-12-13T12:00:00Z',
+    },
+    {
+      source: 'facebook_group',
+      sourceUrl: 'https://facebook.com/groups/demo/posts/3',
+      phone: '19009998',
+      isSpam: false,
+      spamReports: 5,
+      postText: 'Cảnh báo lừa đảo 1900 9998 gọi mạo danh ngân hàng Vietcombank đòi mã OTP!',
+      collectedAt: '2026-12-13T13:00:00Z',
+    },
+  ];
+
+  const { records, stats } = cleanAndAggregateRecords(raw, {
+    requireVnContext: true,
+    minSignalScore: 20,
+  });
+
+  // Official hotline mentions (1900545413 x2 + 1800588822 x1) are rejected; benign post (18001061) is rejected by minSignalScore
+  assert.equal(stats.rejectedLowSignal, 1);
+  assert.equal(stats.rejectedOfficialHotline, 3);
+
+  const phones = records.map((r) => r.normalizedPhone);
+  assert.ok(phones.includes('0987654321'));
+  assert.ok(!phones.includes('1900545413'));
+  assert.ok(!phones.includes('1800588822'));
+  assert.ok(!phones.includes('18001061'));
+
+  // Bare 1900 hotline without "tổng đài/hotline" context is kept ONLY as NEEDS_MANUAL_VERIFY
+  const bareHotline = records.find((r) => r.normalizedPhone === '19009998');
+  assert.ok(bareHotline);
+  assert.equal(bareHotline.isHotline, true);
+  assert.equal(bareHotline.requiresManualReview, true);
+  assert.equal(bareHotline.verdict, 'NEEDS_MANUAL_VERIFY');
+
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'scamshield-p0-export-'));
+  try {
+    const exported = await exportCleanedData(records, tmpDir);
+    const sqlContent = await fs.readFile(exported.sqlPath, 'utf8');
+
+    // Scammer mobile number gets confirmed_indicators INSERT with VERIFIED whitelist guard
+    assert.match(sqlContent, /INSERT INTO confirmed_indicators[\s\S]*0987654321/);
+    assert.match(sqlContent, /NOT EXISTS \(SELECT 1 FROM whitelist_entries we WHERE we\.indicator_id = i\.id AND we\.verification_status = 'VERIFIED'\)/);
+
+    // 19009998 hotline is NEVER auto-inserted into confirmed_indicators
+    assert.doesNotMatch(sqlContent, /INSERT INTO confirmed_indicators[\s\S]*normalized_value = '19009998'/);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });

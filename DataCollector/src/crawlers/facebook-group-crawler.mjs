@@ -237,7 +237,7 @@ export async function crawlFacebookGroup({
             source: 'facebook_group',
             sourceUrl: post.permalink || groupUrl,
             phone,
-            isSpam: true,
+            isSpam: false,
             spamReports: 1,
             postText: post.text.slice(0, 1500),
             collectedAt: new Date().toISOString(),

@@ -1,5 +1,33 @@
-import { detectCarrier, extractVnPhonesFromText, formatDisplayPhone, normalizeVnPhone } from './phone-normalizer.mjs';
+import {
+  detectCarrier,
+  extractVnPhonesFromText,
+  formatDisplayPhone,
+  isVnHotline,
+  normalizeVnPhone,
+} from './phone-normalizer.mjs';
 import { classifyVnScamContext } from './vn-scam-classifier.mjs';
+
+const OFFICIAL_HOTLINE_CONTEXT_REGEX =
+  /(?:tổng\s*đài|hotline|cskh|chăm\s*sóc\s*khách\s*hàng|đường\s*dây\s*nóng|số\s*chính\s*thức|kênh\s*chính\s*thức|liên\s*hệ\s*(?:ngân\s*hàng|nhà\s*mạng|bảo\s*hành|hỗ\s*trợ)|gọi\s*(?:lên|tới|đến|vào)\s*(?:tổng\s*đài|hotline|ngân\s*hàng|nhà\s*mạng)|xác\s*minh\s*(?:qua|tại|lại))/i;
+
+/**
+ * Check whether a 1800/1900 hotline appears in text as an official support/reference contact
+ * rather than as a reported scammer number.
+ */
+function isOfficialHotlineContext(normalizedPhone, text) {
+  if (!normalizedPhone || !text) return false;
+  const pattern = new RegExp(normalizedPhone.split('').join('[\\s.\\-()]*'), 'g');
+  let match;
+  while ((match = pattern.exec(text)) !== null) {
+    const start = Math.max(0, match.index - 100);
+    const end = Math.min(text.length, match.index + match[0].length + 40);
+    const windowText = text.slice(start, end);
+    if (OFFICIAL_HOTLINE_CONTEXT_REGEX.test(windowText)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * Clean, filter, deduplicate, and aggregate raw crawled records into canonical Vietnamese scam phone entries.
@@ -9,6 +37,7 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
     requireVnContext = false,
     minSignalScore = 0,
     minSpamReports = 0,
+    excludeOfficialHotlines = true,
     previousKeys = null,
     onlyNew = false,
     now = new Date(),
@@ -21,6 +50,7 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
     rejectedInvalidPhone: 0,
     rejectedNonVnContext: 0,
     rejectedLowSignal: 0,
+    rejectedOfficialHotline: 0,
     skippedSeenBefore: 0,
     uniquePhones: 0,
   };
@@ -49,6 +79,7 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
           normalizedValue: normalizedUrl,
           displayValue: normalizedUrl,
           carrier: 'Domain/URL',
+          isHotline: false,
         });
       }
     } else {
@@ -69,6 +100,7 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
           normalizedValue: phone,
           displayValue: formatDisplayPhone(phone),
           carrier: detectCarrier(phone),
+          isHotline: isVnHotline(phone),
         });
       }
     }
@@ -101,6 +133,15 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
     const reportedAt = raw.reportedAt || raw.postedAt || extractVnDateFromText(combinedText) || null;
 
     for (const candidate of candidates) {
+      if (
+        excludeOfficialHotlines &&
+        candidate.isHotline &&
+        isOfficialHotlineContext(candidate.normalizedValue, combinedText)
+      ) {
+        stats.rejectedOfficialHotline++;
+        continue;
+      }
+
       stats.extractedRecords++;
       const existing = byPhone.get(candidate.key);
       const snippet = buildEvidenceSnippet(raw, combinedText);
@@ -112,6 +153,7 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
           normalizedPhone: candidate.normalizedValue,
           displayPhone: candidate.displayValue,
           carrier: candidate.carrier,
+          isHotline: candidate.isHotline,
           sources: new Set([raw.source || 'unknown']),
           sourceUrls: new Set(raw.sourceUrl ? [raw.sourceUrl] : []),
           labels: new Set(raw.callerName || raw.label ? [raw.callerName || raw.label] : []),
@@ -158,14 +200,25 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
       continue;
     }
 
+    const isHotline = Boolean(entry.isHotline);
+    const verdict = isHotline
+      ? 'NEEDS_MANUAL_VERIFY'
+      : riskScore >= 70
+        ? 'SCAM'
+        : riskScore >= 40
+          ? 'SUSPICIOUS'
+          : 'SPAM';
+
     cleaned.push({
       indicatorType: entry.indicatorType || 'PHONE',
       normalizedPhone: entry.normalizedPhone,
       displayPhone: entry.displayPhone,
       carrier: entry.carrier,
+      isHotline,
+      requiresManualReview: isHotline,
       primaryCategory,
       riskScore,
-      verdict: riskScore >= 70 ? 'SCAM' : riskScore >= 40 ? 'SUSPICIOUS' : 'SPAM',
+      verdict,
       freshness,
       ageDays,
       crawlStatus,

@@ -3,3 +3,4 @@ node_modules/
 output/
 .env
 config/facebook.local.json
+debug.log

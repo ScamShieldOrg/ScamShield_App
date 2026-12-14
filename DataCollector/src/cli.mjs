@@ -105,6 +105,14 @@ async function saveSeenKeys(stateFile, existingKeys, newRecords) {
   await fs.writeFile(stateFile, JSON.stringify([...merged], null, 2), 'utf8');
 }
 
+async function loadFacebookConfig(configPath = 'config/facebook.local.json') {
+  try {
+    return JSON.parse(await fs.readFile(configPath, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
 function printUsage() {
   console.log(`
 ScamShield DataCollector CLI (Playwright + Vietnamese Scam Cleaner)
@@ -155,12 +163,7 @@ async function main() {
       });
     } else if (subcommand === 'facebook') {
       const fbConfigPath = flags.config || 'config/facebook.local.json';
-      let fbConfig = {};
-      try {
-        fbConfig = JSON.parse(await fs.readFile(fbConfigPath, 'utf8'));
-      } catch {
-        // Optional local credentials config
-      }
+      const fbConfig = await loadFacebookConfig(fbConfigPath);
       const cliGroupUrls = await readListArg(flags['group-url'], flags['groups-file']);
       const groupUrls = cliGroupUrls.length > 0 ? cliGroupUrls : fbConfig.groupUrls || [];
       const maxPosts = Number(flags['max-posts'] || fbConfig.maxPosts || 25);
@@ -247,19 +250,36 @@ async function main() {
       }
     }
 
-    if (config.facebook?.groupUrls?.length) {
+    const fbLocalConfig = await loadFacebookConfig(flags['fb-config'] || 'config/facebook.local.json');
+    const fbGroupUrls = config.facebook?.groupUrls?.length ? config.facebook.groupUrls : fbLocalConfig.groupUrls || [];
+    if (fbGroupUrls.length) {
       const fb = await crawlFacebookGroup({
-        groupUrls: config.facebook.groupUrls,
-        maxPosts: config.facebook.maxPosts || 25,
-        headed: config.facebook.headed ?? true,
+        groupUrls: fbGroupUrls,
+        maxPosts: config.facebook?.maxPosts || fbLocalConfig.maxPosts || 25,
+        headed: flags.headless ? false : (config.facebook?.headed ?? fbLocalConfig.headed ?? true),
         profileDir,
+        email: process.env.FB_EMAIL || config.facebook?.email || fbLocalConfig.email || '',
+        password: process.env.FB_PASSWORD || config.facebook?.password || fbLocalConfig.password || '',
+        autoRequestJoin: config.facebook?.autoRequestJoin ?? fbLocalConfig.autoRequestJoin ?? true,
       });
       await saveRawOutput(fb, rawDir, 'facebook');
       allRaw.push(...fb);
     }
 
-    const { records, stats } = cleanAndAggregateRecords(allRaw, config.cleaner || {});
+    const stateFile = flags.state || path.join(outRoot, 'state', 'seen_keys.json');
+    const previousKeys = await loadSeenKeys(stateFile, path.join(cleanDir, 'cleaned_scam_phones.json'));
+    const onlyNew = Boolean(flags['only-new']);
+    const { records, stats } = cleanAndAggregateRecords(allRaw, {
+      ...(config.cleaner || {}),
+      previousKeys: previousKeys.size > 0 ? previousKeys : null,
+      onlyNew: false,
+    });
     const exported = await exportCleanedData(records, cleanDir);
+    if (onlyNew) {
+      const newOnlyRecords = records.filter((r) => r.crawlStatus === 'NEW');
+      await exportCleanedData(newOnlyRecords, cleanDir, 'cleaned_scam_phones_new');
+    }
+    await saveSeenKeys(stateFile, previousKeys, records);
     console.log('[pipeline] Stats:', JSON.stringify(stats));
     console.log('[pipeline] Exported:', exported);
     return;

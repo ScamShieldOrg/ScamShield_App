@@ -20,7 +20,14 @@ const MOBILE_PREFIXES = {
   '087': 'iTelecom', '055': 'Wintel',
 };
 
-const PHONE_CANDIDATE_REGEX = /(?:\+?84|0)(?:[\s.\-()]*\d){8,10}|\b1[89]00[\s.\-]*\d{4,6}\b/g;
+const PHONE_CANDIDATE_REGEX = /(?:\+?84|0)(?:[\s.\-()]*\d){8,10}|\b1[89]00(?:[\s.\-]*\d){4,6}\b/g;
+
+/**
+ * Return true if the normalized number is a Vietnamese 1800/1900 hotline.
+ */
+export function isVnHotline(normalized) {
+  return Boolean(normalized && /^1[89]00\d{4,6}$/.test(normalized));
+}
 
 /**
  * Normalize a single raw phone string to canonical Vietnamese format.

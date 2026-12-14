@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isVnHotline } from '../cleaner/phone-normalizer.mjs';
 
 /**
  * Export cleaned scam records into JSON, UTF-8 BOM CSV (for manual Excel review),
@@ -33,6 +34,8 @@ function toCsv(records) {
     'normalizedPhone',
     'displayPhone',
     'carrier',
+    'isHotline',
+    'requiresManualReview',
     'primaryCategory',
     'verdict',
     'freshness',
@@ -58,6 +61,8 @@ function toCsv(records) {
         r.normalizedPhone,
         r.displayPhone,
         r.carrier,
+        Boolean(r.isHotline),
+        Boolean(r.requiresManualReview),
         r.primaryCategory,
         r.verdict,
         r.freshness || 'UNKNOWN',
@@ -110,7 +115,14 @@ function toScamShieldSql(records) {
       ''
     );
 
-    if (r.verdict === 'SCAM' || r.riskScore >= 70) {
+    const isHotline = Boolean(r.isHotline) || (indicatorType === 'PHONE' && isVnHotline(r.normalizedPhone));
+    const canAutoConfirm =
+      !isHotline &&
+      !r.requiresManualReview &&
+      r.verdict !== 'NEEDS_MANUAL_VERIFY' &&
+      (r.verdict === 'SCAM' || r.riskScore >= 70);
+
+    if (canAutoConfirm) {
       lines.push(
         `INSERT INTO confirmed_indicators (indicator_id, category_id, status, confirmed_by, confirmed_at, public_reason, public_evidence_summary, version)`,
         `SELECT i.id, c.id, 'ACTIVE', u.id, NOW(), '${reason}', '${summary}', 0`,
@@ -118,7 +130,8 @@ function toScamShieldSql(records) {
         `CROSS JOIN (SELECT id FROM users WHERE email = 'admin@scamshield.vn' LIMIT 1) u`,
         `LEFT JOIN scam_categories c ON c.code = '${categoryCode}'`,
         `WHERE i.type = '${indicatorType}' AND i.normalized_value = '${phone}'`,
-        `  AND NOT EXISTS (SELECT 1 FROM confirmed_indicators ci WHERE ci.indicator_id = i.id);`,
+        `  AND NOT EXISTS (SELECT 1 FROM confirmed_indicators ci WHERE ci.indicator_id = i.id)`,
+        `  AND NOT EXISTS (SELECT 1 FROM whitelist_entries we WHERE we.indicator_id = i.id AND we.verification_status = 'VERIFIED');`,
         ''
       );
     }
