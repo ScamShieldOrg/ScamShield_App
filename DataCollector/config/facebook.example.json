@@ -2,6 +2,10 @@
   "email": "your-facebook-email-or-phone",
   "password": "your-facebook-password",
   "autoRequestJoin": true,
+  "includeComments": true,
+  "maxCommentsPerPost": 10,
+  "enableOcr": true,
+  "maxImagesPerPost": 3,
   "maxPosts": 30,
   "headed": true,
   "groupUrls": [

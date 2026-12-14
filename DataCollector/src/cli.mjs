@@ -120,9 +120,9 @@ ScamShield DataCollector CLI (Playwright + Vietnamese Scam Cleaner)
 Commands:
   crawl truecaller --phones <list> [--phones-file <path>] [--headed] [--profile ./.pw-profile] [--out output/raw]
   crawl vn-web [--site chongluadao|tinnhiemmang|checkscam|sodienthoai] [--url <url>] [--queries <list>] [--headed] [--out output/raw]
-  crawl facebook --group-url <url> [--max-posts 25] [--headed] [--profile ./.pw-profile] [--out output/raw]
+  crawl facebook --group-url <url> [--max-posts 25] [--headed] [--no-comments] [--max-comments 10] [--no-ocr] [--ocr-all] [--max-images 3] [--profile ./.pw-profile] [--out output/raw]
   clean --input <rawDirOrFile> [--out output/cleaned] [--require-vn] [--min-signal 20] [--keep-victims] [--only-new]
-  pipeline --config <sources.json> [--out output]
+  pipeline --config <sources.json> [--out output] [--only-new]
 
 Examples:
   node src/cli.mjs crawl truecaller --phones 0912345678,0987654321 --headed
@@ -175,6 +175,11 @@ async function main() {
         email: process.env.FB_EMAIL || fbConfig.email || '',
         password: process.env.FB_PASSWORD || fbConfig.password || '',
         autoRequestJoin: fbConfig.autoRequestJoin ?? true,
+        includeComments: flags['no-comments'] ? false : (fbConfig.includeComments ?? true),
+        maxCommentsPerPost: Number(flags['max-comments'] || fbConfig.maxCommentsPerPost || 10),
+        enableOcr: flags['no-ocr'] ? false : (fbConfig.enableOcr ?? true),
+        ocrAllImages: Boolean(flags['ocr-all'] ?? fbConfig.ocrAllImages ?? false),
+        maxImagesPerPost: Number(flags['max-images'] || fbConfig.maxImagesPerPost || 3),
       });
     } else {
       throw new Error(`Unknown crawl target: ${subcommand}`);
@@ -262,6 +267,17 @@ async function main() {
         email: process.env.FB_EMAIL || config.facebook?.email || fbLocalConfig.email || '',
         password: process.env.FB_PASSWORD || config.facebook?.password || fbLocalConfig.password || '',
         autoRequestJoin: config.facebook?.autoRequestJoin ?? fbLocalConfig.autoRequestJoin ?? true,
+        includeComments: flags['no-comments']
+          ? false
+          : (config.facebook?.includeComments ?? fbLocalConfig.includeComments ?? true),
+        maxCommentsPerPost: Number(
+          flags['max-comments'] || config.facebook?.maxCommentsPerPost || fbLocalConfig.maxCommentsPerPost || 10
+        ),
+        enableOcr: flags['no-ocr'] ? false : (config.facebook?.enableOcr ?? fbLocalConfig.enableOcr ?? true),
+        ocrAllImages: Boolean(flags['ocr-all'] ?? config.facebook?.ocrAllImages ?? fbLocalConfig.ocrAllImages ?? false),
+        maxImagesPerPost: Number(
+          flags['max-images'] || config.facebook?.maxImagesPerPost || fbLocalConfig.maxImagesPerPost || 3
+        ),
       });
       await saveRawOutput(fb, rawDir, 'facebook');
       allRaw.push(...fb);
