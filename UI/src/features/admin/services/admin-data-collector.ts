@@ -6,6 +6,7 @@ export interface CollectedIndicatorPreview {
   normalizedValue: string
   displayValue: string
   primaryCategory: string
+  primaryCategoryName?: string
   verdict: string
   freshness: string
   ageDays: number | null
@@ -13,6 +14,7 @@ export interface CollectedIndicatorPreview {
   reportedAt: string | null
   riskScore: number
   sources: string[]
+  extractedFrom?: string[]
   sourceUrls: string[]
   evidenceSummary: string
 }
@@ -35,7 +37,66 @@ export interface DataCollectorRunPayload {
   runCrawler: boolean
   site: string
   maxPages: number
+  facebookGroupUrl?: string
+  maxPosts?: number
   onlyNew: boolean
+}
+
+export type CommunityImportMode = "STAGING_QUEUE" | "DIRECT_CONFIRM"
+
+export type CommunityImportOutcome =
+  | "QUEUED_PENDING"
+  | "CONFIRMED_ACTIVE"
+  | "SKIPPED_WHITELISTED"
+  | "SKIPPED_ALREADY_CONFIRMED"
+  | "SKIPPED_DUPLICATE_PENDING"
+  | "SKIPPED_INVALID_OR_REJECTED_ROLE"
+
+export interface CommunityImportRecordPayload {
+  indicatorType?: string
+  normalizedPhone: string
+  displayPhone?: string
+  carrier?: string
+  isHotline?: boolean
+  phoneRole?: string
+  requiresManualReview?: boolean
+  primaryCategory?: string
+  riskScore?: number
+  verdict?: string
+  totalReports?: number
+  sources?: string[]
+  extractedFrom?: string[]
+  sourceUrls?: string[]
+  labels?: string[]
+  evidenceSummary?: string
+}
+
+export interface CommunityImportRequestPayload {
+  mode: CommunityImportMode
+  importReason?: string
+  records: CommunityImportRecordPayload[]
+}
+
+export interface CommunityImportItemResult {
+  indicatorType: string
+  normalizedValue: string
+  outcome: CommunityImportOutcome
+  indicatorId: number | null
+  reportId: number | null
+  confirmedIndicatorId: number | null
+  message: string
+}
+
+export interface CommunityImportResponse {
+  mode: CommunityImportMode
+  totalReceived: number
+  queuedForReview: number
+  confirmedDirectly: number
+  skippedWhitelisted: number
+  skippedAlreadyConfirmed: number
+  skippedDuplicatePending: number
+  skippedInvalidOrRejectedRole: number
+  items: CommunityImportItemResult[]
 }
 
 interface ApiResponse<T> {
@@ -92,5 +153,48 @@ export const adminDataCollector = {
         payload
       )
     )
+  },
+
+  async importCommunityJson(
+    payload: CommunityImportRequestPayload
+  ): Promise<CommunityImportResponse> {
+    const batchSize = 200
+    const summary: CommunityImportResponse = {
+      mode: payload.mode,
+      totalReceived: 0,
+      queuedForReview: 0,
+      confirmedDirectly: 0,
+      skippedWhitelisted: 0,
+      skippedAlreadyConfirmed: 0,
+      skippedDuplicatePending: 0,
+      skippedInvalidOrRejectedRole: 0,
+      items: [],
+    }
+
+    for (let i = 0; i < payload.records.length; i += batchSize) {
+      const chunk = payload.records.slice(i, i + batchSize)
+      const part = await unwrap(
+        authorizeApi.post<ApiResponse<CommunityImportResponse>>(
+          "/api/admin/community-imports",
+          {
+            mode: payload.mode,
+            ...(payload.importReason?.trim()
+              ? { importReason: payload.importReason.trim() }
+              : {}),
+            records: chunk,
+          }
+        )
+      )
+      summary.totalReceived += part.totalReceived
+      summary.queuedForReview += part.queuedForReview
+      summary.confirmedDirectly += part.confirmedDirectly
+      summary.skippedWhitelisted += part.skippedWhitelisted
+      summary.skippedAlreadyConfirmed += part.skippedAlreadyConfirmed
+      summary.skippedDuplicatePending += part.skippedDuplicatePending
+      summary.skippedInvalidOrRejectedRole += part.skippedInvalidOrRejectedRole
+      summary.items.push(...(part.items ?? []))
+    }
+
+    return summary
   },
 }

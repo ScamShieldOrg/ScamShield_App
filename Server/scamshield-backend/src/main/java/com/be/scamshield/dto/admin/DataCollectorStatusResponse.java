@@ -34,6 +34,7 @@ public class DataCollectorStatusResponse {
         private String normalizedValue;
         private String displayValue;
         private String primaryCategory;
+        private String primaryCategoryName;
         private String verdict;
         private String freshness;
         private Integer ageDays;
@@ -41,6 +42,7 @@ public class DataCollectorStatusResponse {
         private String reportedAt;
         private int riskScore;
         private List<String> sources;
+        private List<String> extractedFrom;
         private List<String> sourceUrls;
         private String evidenceSummary;
     }

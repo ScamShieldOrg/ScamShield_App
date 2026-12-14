@@ -11,6 +11,7 @@ import {
 import { cn } from "@/lib/utils"
 import { AccountRoleBadge, AccountStatusBadge } from "./account-badges"
 import { AccountDetailDialog } from "./account-detail-dialog"
+import { CommunityImportDialog } from "./monitoring/community-import-dialog"
 
 export function AdminAccountsDashboard() {
   const [search, setSearch] = useState("")
@@ -76,34 +77,37 @@ export function AdminAccountsDashboard() {
             {result?.flaggedAccountsCount ?? "—"} tài khoản cần kiểm tra
           </p>
         </div>
-        <div className="relative w-full sm:w-64">
-          <MagnifyingGlass
-            size={16}
-            className="pointer-events-none absolute top-3 left-3 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <label htmlFor="admin-account-search" className="sr-only">
-            Tìm tài khoản theo tên, email hoặc mã
-          </label>
-          <input
-            id="admin-account-search"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Tìm tên, email..."
-            className="h-10 w-full rounded-lg border border-input bg-card pr-10 pl-9 text-xs placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none"
-          />
-          {search && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Xóa tìm kiếm"
-              onClick={() => setSearch("")}
-              className="absolute top-1 right-1"
-            >
-              <X size={14} />
-            </Button>
-          )}
+        <div className="flex flex-wrap items-center gap-3">
+          <CommunityImportDialog />
+          <div className="relative w-full sm:w-64">
+            <MagnifyingGlass
+              size={16}
+              className="pointer-events-none absolute top-3 left-3 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <label htmlFor="admin-account-search" className="sr-only">
+              Tìm tài khoản theo tên, email hoặc mã
+            </label>
+            <input
+              id="admin-account-search"
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Tìm tên, email..."
+              className="h-10 w-full rounded-lg border border-input bg-card pr-10 pl-9 text-xs placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+            />
+            {search && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Xóa tìm kiếm"
+                onClick={() => setSearch("")}
+                className="absolute top-1 right-1"
+              >
+                <X size={14} />
+              </Button>
+            )}
+          </div>
         </div>
       </div>
       <div className="overflow-hidden rounded-xl border border-border bg-card">

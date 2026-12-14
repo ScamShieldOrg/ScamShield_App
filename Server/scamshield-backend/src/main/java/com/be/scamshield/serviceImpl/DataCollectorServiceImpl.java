@@ -34,7 +34,10 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -138,18 +141,31 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
         crawlCmd.add(nodeExecutable);
         crawlCmd.add("src/cli.mjs");
         crawlCmd.add("crawl");
-        crawlCmd.add("vn-web");
-        crawlCmd.add("--site");
-        crawlCmd.add(site);
 
-        if ("tinnhiemmang-blacklist".equals(site)) {
-            String urls = IntStream.rangeClosed(1, pages)
-                    .mapToObj(p -> "https://tinnhiemmang.vn/website-lua-dao?page=" + p)
-                    .collect(Collectors.joining(","));
-            crawlCmd.add("--url");
-            crawlCmd.add(urls);
+        if ("facebook".equalsIgnoreCase(site)) {
+            int maxPosts = Math.max(1, Math.min(100, req.getMaxPosts() > 0 ? req.getMaxPosts() : 25));
+            crawlCmd.add("facebook");
+            crawlCmd.add("--max-posts");
+            crawlCmd.add(String.valueOf(maxPosts));
+            if (req.getFacebookGroupUrl() != null && !req.getFacebookGroupUrl().isBlank()) {
+                crawlCmd.add("--group-url");
+                crawlCmd.add(req.getFacebookGroupUrl().trim());
+            }
+            execCommand(collectorDir, crawlCmd, 180);
+        } else {
+            crawlCmd.add("vn-web");
+            crawlCmd.add("--site");
+            crawlCmd.add(site);
+
+            if ("tinnhiemmang-blacklist".equals(site)) {
+                String urls = IntStream.rangeClosed(1, pages)
+                        .mapToObj(p -> "https://tinnhiemmang.vn/website-lua-dao?page=" + p)
+                        .collect(Collectors.joining(","));
+                crawlCmd.add("--url");
+                crawlCmd.add(urls);
+            }
+            execCommand(collectorDir, crawlCmd, 90);
         }
-        execCommand(collectorDir, crawlCmd, 90);
 
         List<String> cleanCmd = new ArrayList<>();
         cleanCmd.add(nodeExecutable);
@@ -297,6 +313,7 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
     }
 
     private List<CollectedIndicatorPreview> readCleanedPreviews(int limit) {
+        Map<String, String> taxonomyNames = loadTaxonomyCategoryNames();
         return readCleanedFile(resolveCollectorDir()).stream()
                 .limit(limit)
                 .map(r -> CollectedIndicatorPreview.builder()
@@ -304,6 +321,7 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
                         .normalizedValue(r.getNormalizedPhone())
                         .displayValue(r.getDisplayPhone())
                         .primaryCategory(r.getPrimaryCategory())
+                        .primaryCategoryName(resolveCategoryDisplayName(r.getPrimaryCategory(), taxonomyNames))
                         .verdict(r.getVerdict())
                         .freshness(r.getFreshness())
                         .ageDays(r.getAgeDays())
@@ -311,10 +329,44 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
                         .reportedAt(r.getReportedAt())
                         .riskScore(r.getRiskScore())
                         .sources(r.getSources())
+                        .extractedFrom(r.getExtractedFrom())
                         .sourceUrls(r.getSourceUrls())
                         .evidenceSummary(r.getEvidenceSummary())
                         .build())
                 .toList();
+    }
+
+    private Map<String, String> loadTaxonomyCategoryNames() {
+        Map<String, String> map = new HashMap<>();
+        try {
+            for (ScamCategory cat : scamCategoryRepository.findAll()) {
+                if (cat.getCode() != null && cat.getName() != null) {
+                    map.put(cat.getCode().toUpperCase(Locale.ROOT), cat.getName());
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("[DataCollector] Could not load taxonomy category names: {}", ex.getMessage());
+        }
+        return map;
+    }
+
+    private String resolveCategoryDisplayName(String code, Map<String, String> taxonomyNames) {
+        if (code == null || code.isBlank()) {
+            return "Lừa đảo / Spam khác";
+        }
+        String key = code.trim().toUpperCase(Locale.ROOT);
+        if (taxonomyNames.containsKey(key)) {
+            return taxonomyNames.get(key);
+        }
+        return switch (key) {
+            case "GIA_DANH_CQCN" -> "Giả danh cơ quan chức năng";
+            case "GIA_DANH_NGAN_HANG" -> "Mạo danh ngân hàng";
+            case "VIEN_THONG" -> "Giả mạo viễn thông";
+            case "VIEC_LAM" -> "Lừa đảo việc làm, CTV";
+            case "TRUNG_THUONG" -> "Lừa đảo trúng thưởng";
+            case "OTHER_SPAM" -> "Lừa đảo / Spam khác";
+            default -> code;
+        };
     }
 
     private record ImportSummary(int insertedCount, int skippedCount) {}
@@ -333,6 +385,7 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
         private String reportedAt;
         private int riskScore;
         private List<String> sources;
+        private List<String> extractedFrom;
         private List<String> sourceUrls;
         private String evidenceSummary;
     }
