@@ -194,8 +194,12 @@ public class ProtectionServiceImpl implements IProtectionService {
         boolean valid = switch (c.group()) {
             case BLOCK -> c.key().matches("[+]?[0-9]{1,32}") && value.isEmpty();
             case WATCH -> c.key().length() <= 40 && value.isEmpty();
-            case SETTINGS -> !c.deleted() && Set.of("calls","sms","zalo").contains(c.key())
-                    && Set.of("0","1").contains(value);
+            case SETTINGS -> !c.deleted() && (
+                    (Set.of("calls","sms","zalo","callAutoBlock","smsAutoUnwatch").contains(c.key())
+                        && Set.of("0","1").contains(value))
+                    || ("smsNotifyInterval".equals(c.key())
+                        && Set.of("0","60","240","480","1440").contains(value))
+            );
             case TTL -> !c.deleted() && c.key().equals("days") && value.matches("[1-9]|[12][0-9]|30");
             case CALL -> c.key().matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
             case MESSAGE -> c.key().matches("[1-9][0-9]{0,17}") &&

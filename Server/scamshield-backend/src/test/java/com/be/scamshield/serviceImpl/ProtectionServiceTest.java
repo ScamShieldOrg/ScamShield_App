@@ -95,4 +95,20 @@ class ProtectionServiceTest {
         assertThrows(BadRequestException.class, () -> ProtectionServiceImpl.validate(
             new Change(UUID.randomUUID(),Group.WATCH,"ABC",now+300001,false,null,null),now));
     }
+
+    @Test void validatesNewSettingsKeys() {
+        for (String key : List.of("callAutoBlock","smsAutoUnwatch")) {
+            for (String v : List.of("0","1"))
+                ProtectionServiceImpl.validate(new Change(UUID.randomUUID(),Group.SETTINGS,key,now,false,v,null),now);
+            assertThrows(BadRequestException.class, () -> ProtectionServiceImpl.validate(
+                new Change(UUID.randomUUID(),Group.SETTINGS,key,now,false,"2",null),now));
+            assertThrows(BadRequestException.class, () -> ProtectionServiceImpl.validate(
+                new Change(UUID.randomUUID(),Group.SETTINGS,key,now,true,null,null),now));
+        }
+        for (String v : List.of("0","60","240","480","1440"))
+            ProtectionServiceImpl.validate(new Change(UUID.randomUUID(),Group.SETTINGS,"smsNotifyInterval",now,false,v,null),now);
+        for (String v : List.of("","30","120","9999"))
+            assertThrows(BadRequestException.class, () -> ProtectionServiceImpl.validate(
+                new Change(UUID.randomUUID(),Group.SETTINGS,"smsNotifyInterval",now,false,v,null),now));
+    }
 }
