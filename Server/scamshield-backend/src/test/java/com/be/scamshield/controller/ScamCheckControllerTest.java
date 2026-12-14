@@ -1,5 +1,8 @@
 package com.be.scamshield.controller;
 
+import com.be.scamshield.dto.ProtectionSync;
+import java.util.List;
+import java.util.UUID;
 import com.be.scamshield.constant.WhitelistVerificationStatus;
 import com.be.scamshield.constant.IndicatorType;
 
@@ -234,6 +237,66 @@ class ScamCheckControllerTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk()));
         assertThat(result.path("verdict").asText()).isEqualTo("SCAM_RISK");
         assertThat(result.path("decidedByStage").asText()).isEqualTo("BLACKLIST");
+    }
+
+    @Test
+    void protectionSyncIsScopedAndErasesOnlyResults() throws Exception {
+        var principal = user(UserPrincipal.create(owner));
+        String source = "sample private message for retention";
+        var check = data(mvc.perform(post("/api/scam-checks").with(principal)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                        Map.of("inputType","MESSAGE","content",source,"mobileAnalysis",true))))
+                .andExpect(status().isOk()));
+        long id = check.path("checkId").asLong();
+        String url = "/api/me/protection/changes";
+        long now = System.currentTimeMillis();
+        var change = new ProtectionSync.Change(UUID.randomUUID(),
+                ProtectionSync.Group.MESSAGE, Long.toString(id), now, false, "SMS:BANK", now);
+        String body = json.writeValueAsString(Map.of("changes",List.of(change)));
+        for (int i=0;i<2;i++) {
+            mvc.perform(post(url).with(principal).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].revision").value(1))
+                    .andExpect(jsonPath("$.data.items[0].result.verdict").isNotEmpty());
+        }
+        mvc.perform(get(url).with(user(UserPrincipal.create(account()))).param("group","MESSAGE"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
+        var feed = data(mvc.perform(get(url).with(principal).param("group","MESSAGE")).andExpect(status().isOk()));
+        assertThat(feed.toString()).doesNotContain(source);
+        var removal = new ProtectionSync.Change(UUID.randomUUID(),
+                change.group(),change.key(),now+1,true,null,null);
+        mvc.perform(post(url).with(principal).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("changes",List.of(removal)))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].change.deleted").value(true));
+        em.flush();
+        em.clear();
+        assertThat(checks.findById(id).orElseThrow().getRawInput()).isEqualTo(source);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM check_verdicts WHERE check_request_id=?",Long.class,id)).isZero();
+    }
+
+    @Test
+    void twoDevicesConvergeAfterDelayedWriteAndPaginatedRestore() throws Exception {
+        var principal = user(UserPrincipal.create(owner));
+        String url = "/api/me/protection/changes";
+        long now = System.currentTimeMillis();
+        var group = ProtectionSync.Group.BLOCK;
+        var older = new ProtectionSync.Change(UUID.randomUUID(),
+                group,"0912345678",now-600000,false,null,null);
+        var newer = new ProtectionSync.Change(UUID.randomUUID(),
+                group,older.key(),now-300000,true,null,null);
+        var other = new ProtectionSync.Change(UUID.randomUUID(),
+                group,"0987654321",now,false,null,null);
+        mvc.perform(post(url).with(principal).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("changes",List.of(newer,other)))))
+                .andExpect(status().isOk());
+        mvc.perform(post(url).with(principal).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("changes",List.of(older)))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].change.deleted").value(true));
+        mvc.perform(get(url).with(principal).param("group","BLOCK").param("limit","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.hasMore").value(true))
+                .andExpect(jsonPath("$.data.cursor").value(1));
+        mvc.perform(get(url).with(principal).param("group","BLOCK").param("cursor","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.hasMore").value(false))
+                .andExpect(jsonPath("$.data.items[0].change.key").value(other.key()));
     }
 
     private User account() {

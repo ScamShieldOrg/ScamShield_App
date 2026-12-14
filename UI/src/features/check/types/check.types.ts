@@ -72,12 +72,31 @@ export interface SpecialistVote {
   model_used?: string
 }
 
+export type SensitiveHighlightCategory =
+  | "urgency"
+  | "financial"
+  | "credential"
+  | "impersonation"
+  | "link_or_contact"
+  | "manipulation"
+
+export type SensitiveHighlightSeverity = "danger" | "warning" | "info"
+
+export interface SensitiveHighlight {
+  phrase: string
+  category: SensitiveHighlightCategory | string
+  severity: SensitiveHighlightSeverity | string
+  reason: string
+  source_role?: string
+}
+
 export interface CouncilDeliberation {
   cyber_banking_specialist?: SpecialistVote
   psycho_teencode_specialist?: SpecialistVote
   public_defender?: SpecialistVote
   final_synthesis?: string
   consensus_ratio?: string
+  sensitive_highlights?: SensitiveHighlight[]
 }
 
 export interface MatchedIndicatorInfo {

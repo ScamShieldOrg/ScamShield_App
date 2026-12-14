@@ -3,6 +3,7 @@ package com.be.scamshield.controller;
 import com.be.scamshield.constant.AudioRecordingStatus;
 import com.be.scamshield.dto.response.AudioPlaybackUrlResponse;
 import com.be.scamshield.dto.response.AudioRecordingResponse;
+import com.be.scamshield.dto.response.ScamCheckAiDetails;
 import com.be.scamshield.exception.AudioPayloadTooLargeException;
 import com.be.scamshield.exception.AudioRecordingConflictException;
 import com.be.scamshield.exception.GlobalExceptionHandler;
@@ -23,8 +24,10 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -127,5 +130,42 @@ class AudioRecordingControllerTest {
         when(service.getById(null, recId)).thenThrow(new UnauthorizedException("Chưa đăng nhập"));
         mvc.perform(get("/api/audio/recordings/" + recId))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void getByIdSerializesStructuredAiDetailsAndSensitiveHighlights() throws Exception {
+        UUID recId = UUID.randomUUID();
+        var aiDetails = new ScamCheckAiDetails(
+                "SC-CTRL-1", "2026-12-12T06:00:00Z", 2,
+                new ScamCheckAiDetails.AiVerdict("SCAM_RISK", BigDecimal.valueOf(92), "Giả mạo công an", BigDecimal.valueOf(0.95), "Cảnh báo."),
+                null, List.of("Cúp máy ngay."),
+                new ScamCheckAiDetails.CouncilAudit("2/3", "gpt-6.1-sol", false, true, List.of()),
+                Map.of(
+                        "consensus_ratio", "2/3",
+                        "sensitive_highlights", List.of(Map.of(
+                                "phrase", "chuyển khoản ngay",
+                                "category", "urgency",
+                                "severity", "danger",
+                                "reason", "Thúc ép chuyển tiền ngay lập tức.",
+                                "source_role", "ROLE_PSYCHO_TEENCODE"
+                        ))
+                ),
+                null
+        );
+        when(service.getById(42L, recId)).thenReturn(AudioRecordingResponse.builder()
+                .recordingId(recId)
+                .clientRecordingId("rec-hl-1")
+                .status(AudioRecordingStatus.READY)
+                .verdict("SCAM_RISK")
+                .evidence(List.of("chuyển khoản ngay"))
+                .aiDetails(aiDetails)
+                .build());
+
+        mvc.perform(get("/api/audio/recordings/" + recId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.aiDetails.scanId").value("SC-CTRL-1"))
+                .andExpect(jsonPath("$.data.aiDetails.councilAudit.consensusRatio").value("2/3"))
+                .andExpect(jsonPath("$.data.aiDetails.councilDeliberation.sensitive_highlights[0].phrase").value("chuyển khoản ngay"))
+                .andExpect(jsonPath("$.data.aiDetails.councilDeliberation.sensitive_highlights[0].severity").value("danger"));
     }
 }

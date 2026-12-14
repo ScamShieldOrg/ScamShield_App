@@ -10,6 +10,7 @@ import {
 } from "@/features/check/services/check.service"
 import type { ScamCheckResult } from "@/features/check/types/scam-check.types"
 import { ScamVerdictBanner } from "@/components/features/check/scam-verdict-banner"
+import { ScamAnnotatedMessage } from "@/components/features/check/scam-annotated-message"
 import { ScamEvidenceCard } from "@/components/features/check/scam-evidence-card"
 import { ScamActionBar } from "@/components/features/check/scam-action-bar"
 import { ScamErrorCallout } from "@/components/features/check/scam-error-callout"
@@ -128,6 +129,10 @@ export function UserHistoryDetail({
 
   const checkedContent = result?.checkedContent?.trim()
   const normalizedInputType = (result?.inputType || "").toUpperCase()
+  const isTextCheck =
+    normalizedInputType !== "PHONE" &&
+    normalizedInputType !== "URL" &&
+    normalizedInputType !== "BANK_ACCOUNT"
 
   return (
     <MotionConfig reducedMotion="user">
@@ -215,13 +220,25 @@ export function UserHistoryDetail({
               </h2>
             </header>
             <div className="px-4 py-4 sm:px-6 sm:py-5">
-              <div className="max-w-[70ch] space-y-2 text-base leading-relaxed wrap-anywhere text-foreground">
-                {checkedContent
-                  .split(/\r?\n\s*\r?\n|\r?\n(?=\s*(?:[·•*-]\s|https?:\/\/))|(?<=[.!?:])\r?\n/)
-                  .map((line, index) => (
-                    <p key={index}>{line}</p>
-                  ))}
-              </div>
+              {isTextCheck && scanResponse ? (
+                <ScamAnnotatedMessage
+                  key={scanResponse.scan_id}
+                  rawText={checkedContent}
+                  features={scanResponse.deterministic_features}
+                  riskLevel={scanResponse.verdict.risk_level}
+                  sensitiveHighlights={
+                    scanResponse.council_deliberation?.sensitive_highlights
+                  }
+                />
+              ) : (
+                <div className="max-w-[70ch] space-y-2 text-base leading-relaxed wrap-anywhere text-foreground">
+                  {checkedContent
+                    .split(/\r?\n\s*\r?\n|\r?\n(?=\s*(?:[·•*-]\s|https?:\/\/))|(?<=[.!?:])\r?\n/)
+                    .map((line, index) => (
+                      <p key={index}>{line}</p>
+                    ))}
+                </div>
+              )}
             </div>
           </section>
         )}

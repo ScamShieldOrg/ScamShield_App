@@ -1,5 +1,8 @@
 package com.be.scamshield.repository;
 
+import java.util.Optional;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import com.be.scamshield.entity.CheckRequest;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -13,6 +16,10 @@ import java.time.LocalDateTime;
 
 @Repository
 public interface CheckRequestRepository extends JpaRepository<CheckRequest, Long>, JpaSpecificationExecutor<CheckRequest> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM CheckRequest c WHERE c.id = ?1")
+    Optional<CheckRequest> findForUpdate(Long id);
 
     @Query("SELECT COUNT(c) FROM CheckRequest c WHERE c.user.id = :userId AND (c.status IS NULL OR c.status <> 'DELETED')")
     long countTotalByUserId(@Param("userId") Long userId);

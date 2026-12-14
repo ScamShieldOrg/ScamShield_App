@@ -89,6 +89,8 @@ public class AudioRecording {
     @Column(name = "verdict", length = 24)
     private String verdict;
 
+    private Boolean resultErased;
+
     @Column(name = "risk_score")
     private Double riskScore;
 
@@ -103,6 +105,9 @@ public class AudioRecording {
 
     @Column(name = "evidence_json", columnDefinition = "TEXT")
     private String evidenceJson;
+
+    @Column(name = "ai_details_json", columnDefinition = "TEXT")
+    private String aiDetailsJson;
 
     @Column(name = "stt_provider", length = 32)
     private String sttProvider;

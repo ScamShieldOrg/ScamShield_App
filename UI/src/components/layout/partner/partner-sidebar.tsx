@@ -11,8 +11,8 @@ import {
   WarningOctagon,
   Gear,
   SignOut,
-  ShieldWarning,
 } from "@phosphor-icons/react"
+import { BrandLogo } from "@/components/shared/brand-logo"
 import {
   PARTNER_NAV_ITEMS,
   getActivePartnerNavItem,
@@ -63,9 +63,7 @@ export function PartnerSidebar({
       <div className="px-4 pt-4">
         {closeButton && <div className="flex justify-end">{closeButton}</div>}
         <div className="flex items-center gap-2">
-          <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
-            <ShieldWarning size={17} weight="fill" />
-          </div>
+          <BrandLogo size={34} priority className="size-8.5" />
           <div className="leading-tight">
             <div className="text-lg font-bold tracking-tight">ScamShield</div>
             <div className="text-[10px] font-bold tracking-wide text-[#545d7c] dark:text-slate-400">

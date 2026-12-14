@@ -86,9 +86,9 @@ export function DisputeEvidenceSection({
         </div>
         <p className="text-[11px] leading-relaxed text-violet-800 dark:text-violet-300">
           Nhằm tuân thủ nguyên tắc{" "}
-          <strong>Tối thiểu hóa dữ liệu (Data Minimization)</strong>, Quý khách
-          vui lòng <strong>chủ động che mờ (mask/redact)</strong> các trường dữ
-          liệu định danh cá nhân nhạy cảm trước khi tải lên (gồm:{" "}
+          <strong>tối thiểu hóa dữ liệu</strong>, quý khách vui lòng{" "}
+          <strong>chủ động che mờ</strong> các thông tin định danh cá nhân nhạy
+          cảm trước khi tải lên (gồm:{" "}
           <em>
             Số CCCD/CMND – chỉ để lộ 3–4 số cuối, ngày tháng năm sinh cụ thể,
             ảnh chân dung, địa chỉ nhà chi tiết
@@ -124,14 +124,10 @@ export function DisputeEvidenceSection({
               MobiFone (chế độ bảo mật tự động ẩn một phần thông tin định danh).
             </p>
             <p>
-              •{" "}
-              <strong>
-                Chứng minh không tham gia lừa đảo (Caller ID Spoofing)
-              </strong>
-              : Hợp đồng thuê bao viễn thông, hoặc bản kê chi tiết cước cuộc gọi
-              đi (CDR) từ app nhà mạng để chứng minh số thuê bao không phát sinh
-              các cuộc gọi rác / lừa đảo bị tố cáo (bị kẻ xấu làm giả số hiển
-              thị).
+              • <strong>Đối chiếu khi số hiển thị bị giả mạo</strong>: Hợp đồng
+              thuê bao viễn thông hoặc bản kê chi tiết cước cuộc gọi đi từ ứng
+              dụng nhà mạng để đối chiếu với các cuộc gọi rác hoặc lừa đảo bị tố
+              cáo.
             </p>
           </div>
         )}
@@ -141,13 +137,13 @@ export function DisputeEvidenceSection({
               • <strong>Xác thực kỹ thuật (Ưu tiên – Không cần giấy tờ)</strong>
               : Ảnh chụp cấu hình bản ghi <strong>DNS TXT</strong> của tên miền
               (chứa mã xác thực khiếu nại do chủ sở hữu tự cấu hình), hoặc văn
-              bản xác nhận quyền quản trị tên miền từ Registrar.
+              bản xác nhận quyền quản trị tên miền từ nhà đăng ký tên miền.
             </p>
             <p>
               • <strong>Sở hữu tên miền hợp pháp</strong>: Giấy chứng nhận quyền
               sử dụng tên miền từ VNNIC (đối với tên miền <code>.vn</code>) hoặc
-              Registrar quốc tế (kèm hóa đơn gia hạn, đã che mờ thông tin cá
-              nhân của người đại diện).
+              nhà đăng ký tên miền quốc tế (kèm hóa đơn gia hạn, đã che mờ thông
+              tin cá nhân của người đại diện).
             </p>
             <p>
               •{" "}
@@ -168,15 +164,15 @@ export function DisputeEvidenceSection({
         {indicatorType === "BANK_ACCOUNT" && (
           <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
             • Hợp đồng mở tài khoản ngân hàng chính chủ, xác nhận số dư hoặc ảnh
-            chụp thẻ/app ngân hàng chính chủ trùng khớp họ tên người nộp (đã che
-            mờ số CCCD chi tiết).
+            chụp thẻ hoặc ứng dụng ngân hàng chính chủ trùng khớp họ tên người
+            nộp (đã che mờ số CCCD chi tiết).
           </p>
         )}
         {indicatorType === "BRANDNAME" && (
           <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-            • Hợp đồng dịch vụ tin nhắn SMS Brandname ký với nhà mạng viễn thông
-            hoặc Giấy chứng nhận đăng ký tên định danh do Cục An toàn thông tin
-            (Bộ TT&TT) cấp.
+            • Hợp đồng dịch vụ tin nhắn có tên định danh ký với nhà mạng viễn
+            thông hoặc Giấy chứng nhận đăng ký tên định danh do Cục An toàn thông
+            tin (Bộ TT&TT) cấp.
           </p>
         )}
       </div>

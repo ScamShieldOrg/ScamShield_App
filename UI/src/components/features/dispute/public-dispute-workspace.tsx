@@ -51,14 +51,14 @@ const INDICATOR_TYPES: {
   {
     type: "PHONE",
     label: "Số điện thoại",
-    sublabel: "Hotline, số di động chính chủ",
+    sublabel: "Số tổng đài hoặc số di động chính chủ",
     placeholder: "Ví dụ: 0912443882 hoặc +84912443882",
     icon: Phone,
   },
   {
     type: "URL",
-    label: "Website / Tên miền",
-    sublabel: "Domain, website doanh nghiệp",
+    label: "Trang web / Tên miền",
+    sublabel: "Tên miền hoặc trang web doanh nghiệp",
     placeholder: "Ví dụ: domain-chinhhang.vn hoặc https://tencongty.com",
     icon: Globe,
   },
@@ -395,7 +395,7 @@ export function PublicDisputeWorkspace() {
           Khiếu nại gắn nhãn nhầm không cần tài khoản
         </h1>
         <p className="mx-auto max-w-2xl text-sm text-slate-600 dark:text-slate-400">
-          Chủ sở hữu số điện thoại, tên miền/website hoặc tài khoản bị gắn cảnh
+          Chủ sở hữu số điện thoại, tên miền hoặc tài khoản bị gắn cảnh
           báo nhầm trên danh sách công khai có thể gửi bằng chứng xác minh chính
           chủ trực tiếp tại đây. Kết quả thẩm định sẽ được gửi về email liên hệ
           và tra cứu công khai qua mã hồ sơ.
@@ -542,7 +542,8 @@ export function PublicDisputeWorkspace() {
                 <Info weight="fill" className="mt-0.5 shrink-0 text-base text-blue-600" />
                 <div className="space-y-1">
                   <p className="font-semibold">
-                    Chỉ áp dụng cho chỉ số đang nằm trong Danh sách cảnh báo công khai (Active Blacklist).
+                    Chỉ áp dụng cho chỉ số đang nằm trong danh sách cảnh báo
+                    công khai.
                   </p>
                   <p className="text-blue-800/90 dark:text-blue-300/90">
                     Nếu bạn đã có tài khoản ScamShield, bạn có thể{" "}
@@ -903,8 +904,8 @@ export function PublicDisputeWorkspace() {
                     >
                       <ShieldCheck weight="fill" />
                       {trackingResult.blacklistStatus === "RETRACTED"
-                        ? "Đã gỡ khỏi Blacklist"
-                        : "Đang trên Blacklist"}
+                        ? "Đã gỡ khỏi danh sách cảnh báo"
+                        : "Đang trong danh sách cảnh báo"}
                     </span>
                   )}
                 </div>

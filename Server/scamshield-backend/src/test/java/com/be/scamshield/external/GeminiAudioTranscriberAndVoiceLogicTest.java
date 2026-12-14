@@ -14,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -225,5 +226,118 @@ class GeminiAudioTranscriberAndVoiceLogicTest {
 
         var nullAi = VoiceAnalysisLogic.mapAiResult(null, "A: Alo");
         assertThat(nullAi.tierExecuted()).isEqualTo(0);
+    }
+
+    @Test
+    void voiceAnalysisLogicKeepsLowRiskCallsSafeWhenTier2ReturnsInfoHighlights() {
+        String bankSupportCall = "A: Tổng đài hỗ trợ kiểm tra số tài khoản, anh tuyệt đối không chia sẻ mã OTP cho bất kỳ ai nhé.\nB: Cảm ơn em.";
+        Map<String, Object> deliberation = Map.of(
+                "consensus_ratio", "3/3",
+                "sensitive_highlights", List.of(
+                        Map.of(
+                                "phrase", "mã OTP",
+                                "category", "credential",
+                                "severity", "info",
+                                "reason", "Nhân viên nhắc khách hàng không chia sẻ mã OTP.",
+                                "source_role", "ROLE_PUBLIC_DEFENDER"
+                        ),
+                        Map.of(
+                                "phrase", "số tài khoản",
+                                "category", "financial",
+                                "severity", "INFO",
+                                "reason", "Ngữ cảnh tra soát hỗ trợ hợp lệ.",
+                                "source_role", "ROLE_CYBER_BANKING"
+                        )
+                )
+        );
+        var tier2LowRisk = new ScamCheckAiClient.Result(
+                "LOW_RISK", "LLM", BigDecimal.valueOf(0.94),
+                "Cuộc gọi hỗ trợ hợp lệ, nhắc nhở bảo mật.", "An toàn.", null, "SC-LOW-2",
+                new ScamCheckAiDetails(
+                        "SC-LOW-2", "2026-12-12T00:00:00Z", 2,
+                        new ScamCheckAiDetails.AiVerdict("LOW_RISK", BigDecimal.valueOf(8), "Không phải lừa đảo", BigDecimal.valueOf(0.94), "Hợp lệ."),
+                        null, List.of(), null, deliberation, null
+                )
+        );
+
+        var mappedWithSingleCue = VoiceAnalysisLogic.mapAiResult(tier2LowRisk, bankSupportCall);
+        assertThat(mappedWithSingleCue.verdict()).isEqualTo("LOW_RISK");
+        assertThat(mappedWithSingleCue.evidence()).containsExactly("mã otp");
+        assertThat(mappedWithSingleCue.evidence()).doesNotContain("số tài khoản", "mã OTP");
+
+        String noCueCall = "A: Anh kiểm tra giúp em số tài khoản nhận lương và hạn mức chuyển tiền hôm nay nhé.\nB: Để anh xem.";
+        Map<String, Object> noCueDeliberation = Map.of(
+                "sensitive_highlights", List.of(
+                        Map.of("phrase", "số tài khoản", "category", "financial", "severity", "info", "reason", "Trao đổi thông thường", "source_role", "ROLE_CYBER_BANKING"),
+                        Map.of("phrase", "hạn mức chuyển tiền", "category", "financial", "severity", "warning", "reason", "Lưu ý giao dịch", "source_role", "ROLE_CYBER_BANKING")
+                )
+        );
+        var tier2LowRiskNoCue = new ScamCheckAiClient.Result(
+                "LOW_RISK", "LLM", BigDecimal.valueOf(0.92),
+                "Cuộc gọi bình thường.", "An toàn.", null, "SC-LOW-3",
+                new ScamCheckAiDetails(
+                        "SC-LOW-3", "2026-12-12T00:00:00Z", 2,
+                        new ScamCheckAiDetails.AiVerdict("LOW_RISK", BigDecimal.valueOf(10), "Không phải lừa đảo", BigDecimal.valueOf(0.92), "Bình thường."),
+                        null, List.of(), null, noCueDeliberation, null
+                )
+        );
+        var mappedNoCue = VoiceAnalysisLogic.mapAiResult(tier2LowRiskNoCue, noCueCall);
+        assertThat(mappedNoCue.verdict()).isEqualTo("LOW_RISK");
+        assertThat(mappedNoCue.evidence()).isEmpty();
+    }
+
+    @Test
+    void voiceAnalysisLogicMergesVerbatimRiskyTier2HighlightsForScamAndUnknownCallsOnly() {
+        String scamTranscript = "A: Tôi là công an điều tra, anh Chuyển khoản ngay và kết bạn Zalo riêng để bảo mật hồ sơ.\nB: Để tôi kiểm tra lại.";
+        Map<String, Object> scamDeliberation = Map.of(
+                "sensitive_highlights", List.of(
+                        Map.of("phrase", "Chuyển khoản ngay", "category", "urgency", "severity", "danger", "reason", "Thúc ép chuyển tiền.", "source_role", "ROLE_PSYCHO_TEENCODE"),
+                        Map.of("phrase", "kết bạn Zalo riêng", "category", "link_or_contact", "severity", "warning", "reason", "Kéo sang kênh liên hệ không chính thức.", "source_role", "ROLE_CYBER_BANKING"),
+                        Map.of("phrase", "bảo mật hồ sơ", "category", "manipulation", "severity", "danger", "reason", "Cô lập nạn nhân.", "source_role", "ROLE_PSYCHO_TEENCODE"),
+                        Map.of("phrase", "cụm từ AI tự bịa không có trong thoại", "category", "impersonation", "severity", "danger", "reason", "Hallucination.", "source_role", "ROLE_CYBER_BANKING"),
+                        Map.of("phrase", "kiểm tra lại", "category", "manipulation", "severity", "info", "reason", "Phản hồi thông thường.", "source_role", "ROLE_PUBLIC_DEFENDER")
+                )
+        );
+        var tier2Scam = new ScamCheckAiClient.Result(
+                "SCAM_RISK", "LLM", BigDecimal.valueOf(0.97),
+                "Giả mạo công an yêu cầu chuyển khoản.", "Cúp máy ngay.", null, "SC-SCAM-2",
+                new ScamCheckAiDetails(
+                        "SC-SCAM-2", "2026-12-12T00:00:00Z", 2,
+                        new ScamCheckAiDetails.AiVerdict("SCAM_RISK", BigDecimal.valueOf(96), "Giả mạo công an", BigDecimal.valueOf(0.97), "Giả mạo công an."),
+                        null, List.of(), null, scamDeliberation, null
+                )
+        );
+
+        var mappedScam = VoiceAnalysisLogic.mapAiResult(tier2Scam, scamTranscript);
+        assertThat(mappedScam.verdict()).isEqualTo("SCAM_RISK");
+        assertThat(mappedScam.evidence()).containsExactly(
+                "công an",
+                "chuyển khoản ngay",
+                "kết bạn Zalo riêng",
+                "bảo mật hồ sơ"
+        );
+
+        String unknownTranscript = "A: Anh gửi ảnh CCCD qua Telegram riêng để bên em hỗ trợ hồ sơ nhanh hơn nhé.\nB: Để tôi suy nghĩ.";
+        Map<String, Object> unknownDeliberation = Map.of(
+                "sensitive_highlights", List.of(
+                        Map.of("phrase", "gửi ảnh CCCD", "category", "credential", "severity", "warning", "reason", "Yêu cầu giấy tờ định danh.", "source_role", "ROLE_CYBER_BANKING"),
+                        Map.of("phrase", "Telegram riêng", "category", "link_or_contact", "severity", "warning", "reason", "Chuyển sang kênh nhắn tin riêng.", "source_role", "ROLE_PSYCHO_TEENCODE"),
+                        Map.of("phrase", "không tồn tại trong hội thoại", "category", "urgency", "severity", "danger", "reason", "Hallucination.", "source_role", "ROLE_CYBER_BANKING"),
+                        Map.of("phrase", "hỗ trợ hồ sơ", "category", "manipulation", "severity", "info", "reason", "Ngữ cảnh chung.", "source_role", "ROLE_PUBLIC_DEFENDER")
+                )
+        );
+        var tier2Unknown = new ScamCheckAiClient.Result(
+                "UNKNOWN", "LLM", BigDecimal.valueOf(0.58),
+                "Cần xác minh danh tính người gọi.", "Không gửi giấy tờ tùy thân.", "AI_UNCERTAIN", "SC-UNK-2",
+                new ScamCheckAiDetails(
+                        "SC-UNK-2", "2026-12-12T00:00:00Z", 2,
+                        new ScamCheckAiDetails.AiVerdict("UNKNOWN", null, "Chưa phân loại", BigDecimal.valueOf(0.58), "Cần xác minh."),
+                        null, List.of(), null, unknownDeliberation, null
+                )
+        );
+
+        var mappedUnknown = VoiceAnalysisLogic.mapAiResult(tier2Unknown, unknownTranscript);
+        assertThat(mappedUnknown.verdict()).isEqualTo("UNKNOWN");
+        assertThat(mappedUnknown.evidence()).containsExactly("gửi ảnh CCCD", "Telegram riêng");
     }
 }

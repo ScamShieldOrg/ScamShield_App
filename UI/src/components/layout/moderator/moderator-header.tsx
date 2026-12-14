@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ShieldCheck, Bell, SignOut } from "@phosphor-icons/react"
+import { Bell, SignOut } from "@phosphor-icons/react"
+import { BrandLogo } from "@/components/shared/brand-logo"
 import { useLogout } from "@/hooks/use-logout"
 import { authServices } from "@/features/auth/services/auth-services"
 import { useAuthStore } from "@/store/auth.store"
@@ -50,9 +51,7 @@ export function ModeratorHeader({ className = "" }: ModeratorHeaderProps) {
         <div className="flex items-center gap-8">
           {/* Brand Logo */}
           <Link href="/moderator" className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-slate-950 text-emerald-400 shadow-sm dark:bg-emerald-500 dark:text-slate-950">
-              <ShieldCheck size={22} weight="fill" />
-            </div>
+            <BrandLogo size={36} priority className="size-9" />
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white">

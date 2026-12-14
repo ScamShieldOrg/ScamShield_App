@@ -49,7 +49,7 @@ const INDICATOR_TYPES: {
   {
     type: "PHONE",
     label: "Số điện thoại",
-    sublabel: "Hotline, số di động chính chủ",
+    sublabel: "Số tổng đài hoặc số di động chính chủ",
     placeholder: "Ví dụ: 0912348899 hoặc +84912348899",
     icon: Phone,
   },
@@ -62,15 +62,15 @@ const INDICATOR_TYPES: {
   },
   {
     type: "URL",
-    label: "Website / Tên miền",
-    sublabel: "Domain, website doanh nghiệp",
+    label: "Trang web / Tên miền",
+    sublabel: "Tên miền hoặc trang web doanh nghiệp",
     placeholder: "Ví dụ: domain-chinhhang.vn hoặc https://tencongty.com",
     icon: Globe,
   },
   {
     type: "BRANDNAME",
-    label: "SMS Brandname",
-    sublabel: "Tên thương hiệu gửi tin SMS",
+    label: "Tên định danh tin nhắn",
+    sublabel: "Tên thương hiệu hiển thị khi gửi tin nhắn",
     placeholder: "Ví dụ: VIETINBANK, SHOPEE, LAZADA...",
     icon: Tag,
   },
@@ -374,13 +374,12 @@ export function DisputeSubmissionForm({
           <div className="space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
             <p className="text-sm font-bold text-slate-900 dark:text-white">
               Quy định về đối tượng và phạm vi tiếp nhận khiếu nại minh oan
-              (Dispute):
             </p>
             <p>
-              Hệ thống chỉ tiếp nhận khiếu nại cho các chỉ số (SĐT, Website,
-              STK, Brandname) đang bị gắn cờ trong danh sách đen (Blacklist). Hồ
-              sơ sẽ được Hội đồng chuyên gia đối soát với cơ quan chức năng
-              (A05/NCSC, Cục Viễn thông, VNNIC, Ngân hàng) trong tối đa 48 giờ.
+              Hệ thống chỉ tiếp nhận khiếu nại cho các chỉ số đang có trong
+              danh sách cảnh báo công khai. Hồ sơ sẽ được Hội đồng chuyên gia
+              đối soát với cơ quan chức năng (A05/NCSC, Cục Viễn thông, VNNIC,
+              Ngân hàng) trong tối đa 48 giờ.
             </p>
           </div>
         </div>
@@ -397,8 +396,8 @@ export function DisputeSubmissionForm({
                 STK.
               </li>
               <li>
-                Doanh nghiệp có website chính chủ bị đối tượng xấu mạo danh lừa
-                đảo.
+                Doanh nghiệp có trang web chính chủ bị đối tượng xấu mạo danh
+                lừa đảo.
               </li>
               <li>
                 Cá nhân/tổ chức có đầy đủ giấy tờ chứng minh quyền sở hữu hợp
@@ -514,8 +513,8 @@ export function DisputeSubmissionForm({
               />
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Backend sẽ đối chiếu giá trị này với cơ sở dữ liệu Blacklist đang
-              hiệu lực.
+              Hệ thống sẽ đối chiếu giá trị này với danh sách cảnh báo công
+              khai đang có hiệu lực.
             </p>
           </div>
 
@@ -577,7 +576,7 @@ export function DisputeSubmissionForm({
             maxLength={10000}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="Mô tả chi tiết nguyên nhân chỉ số bị nhầm lẫn, hoàn cảnh phát sinh (ví dụ: bị đối tượng xấu mạo danh, hotline CSKH chính thống, giấy phép cung cấp dịch vụ viễn thông...)"
+            placeholder="Mô tả chi tiết nguyên nhân chỉ số bị nhầm lẫn, hoàn cảnh phát sinh (ví dụ: bị đối tượng xấu mạo danh, số tổng đài chăm sóc khách hàng chính thức, giấy phép cung cấp dịch vụ viễn thông...)"
             className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-3 text-sm leading-relaxed font-medium text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
           />
           <div className="flex items-center justify-between text-[11px] text-slate-400">
@@ -619,9 +618,8 @@ export function DisputeSubmissionForm({
               </strong>
             </p>
             <p className="text-[11px] text-slate-600 dark:text-slate-400">
-              Tôi xác nhận đã chủ động che mờ (mask/redact) các dữ liệu định
-              danh cá nhân nhạy cảm (số CCCD, ngày sinh, địa chỉ nhà) theo đúng
-              quy định tại{" "}
+              Tôi xác nhận đã chủ động che mờ các dữ liệu định danh cá nhân
+              nhạy cảm (số CCCD, ngày sinh, địa chỉ nhà) theo đúng quy định tại{" "}
               <strong>
                 Nghị định 147/2024/NĐ-CP & Nghị định 163/2024/NĐ-CP
               </strong>
