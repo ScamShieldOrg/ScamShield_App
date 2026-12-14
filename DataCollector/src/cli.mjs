@@ -121,7 +121,7 @@ Commands:
   crawl truecaller --phones <list> [--phones-file <path>] [--headed] [--profile ./.pw-profile] [--out output/raw]
   crawl vn-web [--site chongluadao|tinnhiemmang|checkscam|sodienthoai] [--url <url>] [--queries <list>] [--headed] [--out output/raw]
   crawl facebook --group-url <url> [--max-posts 25] [--headed] [--profile ./.pw-profile] [--out output/raw]
-  clean --input <rawDirOrFile> [--out output/cleaned] [--require-vn] [--min-signal 20]
+  clean --input <rawDirOrFile> [--out output/cleaned] [--require-vn] [--min-signal 20] [--keep-victims] [--only-new]
   pipeline --config <sources.json> [--out output]
 
 Examples:
@@ -199,6 +199,7 @@ async function main() {
     const { records: allRecords, stats } = cleanAndAggregateRecords(rawRecords, {
       requireVnContext,
       minSignalScore,
+      excludeVictimPhones: !flags['keep-victims'],
       previousKeys: previousKeys.size > 0 ? previousKeys : null,
       onlyNew: false,
     });

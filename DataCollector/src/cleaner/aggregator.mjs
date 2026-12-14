@@ -5,29 +5,8 @@ import {
   isVnHotline,
   normalizeVnPhone,
 } from './phone-normalizer.mjs';
+import { classifyPhoneRoleInText } from './phone-role-classifier.mjs';
 import { classifyVnScamContext } from './vn-scam-classifier.mjs';
-
-const OFFICIAL_HOTLINE_CONTEXT_REGEX =
-  /(?:tổng\s*đài|hotline|cskh|chăm\s*sóc\s*khách\s*hàng|đường\s*dây\s*nóng|số\s*chính\s*thức|kênh\s*chính\s*thức|liên\s*hệ\s*(?:ngân\s*hàng|nhà\s*mạng|bảo\s*hành|hỗ\s*trợ)|gọi\s*(?:lên|tới|đến|vào)\s*(?:tổng\s*đài|hotline|ngân\s*hàng|nhà\s*mạng)|xác\s*minh\s*(?:qua|tại|lại))/i;
-
-/**
- * Check whether a 1800/1900 hotline appears in text as an official support/reference contact
- * rather than as a reported scammer number.
- */
-function isOfficialHotlineContext(normalizedPhone, text) {
-  if (!normalizedPhone || !text) return false;
-  const pattern = new RegExp(normalizedPhone.split('').join('[\\s.\\-()]*'), 'g');
-  let match;
-  while ((match = pattern.exec(text)) !== null) {
-    const start = Math.max(0, match.index - 100);
-    const end = Math.min(text.length, match.index + match[0].length + 40);
-    const windowText = text.slice(start, end);
-    if (OFFICIAL_HOTLINE_CONTEXT_REGEX.test(windowText)) {
-      return true;
-    }
-  }
-  return false;
-}
 
 /**
  * Clean, filter, deduplicate, and aggregate raw crawled records into canonical Vietnamese scam phone entries.
@@ -38,6 +17,7 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
     minSignalScore = 0,
     minSpamReports = 0,
     excludeOfficialHotlines = true,
+    excludeVictimPhones = true,
     previousKeys = null,
     onlyNew = false,
     now = new Date(),
@@ -51,6 +31,7 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
     rejectedNonVnContext: 0,
     rejectedLowSignal: 0,
     rejectedOfficialHotline: 0,
+    rejectedVictimPhone: 0,
     skippedSeenBefore: 0,
     uniquePhones: 0,
   };
@@ -62,6 +43,7 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
       raw.category,
       raw.description,
       raw.postText,
+      raw.ocrText,
       ...(Array.isArray(raw.comments) ? raw.comments : []),
       ...(Array.isArray(raw.tags) ? raw.tags : []),
     ]
@@ -132,19 +114,60 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
     const seenAt = raw.collectedAt || raw.postedAt || now.toISOString();
     const reportedAt = raw.reportedAt || raw.postedAt || extractVnDateFromText(combinedText) || null;
 
-    for (const candidate of candidates) {
-      if (
-        excludeOfficialHotlines &&
-        candidate.isHotline &&
-        isOfficialHotlineContext(candidate.normalizedValue, combinedText)
-      ) {
+    // Count distinct phone numbers actually mentioned in text to detect multi-phone ambiguity
+    const phonesMentionedInText = extractVnPhonesFromText(combinedText);
+    const isMultiPhoneText = phonesMentionedInText.length > 1;
+
+    // Evaluate per-phone role before inserting into aggregated map
+    const evaluatedCandidates = candidates.map((candidate) => {
+      if (candidate.indicatorType === 'URL') {
+        return { candidate, role: 'SCAMMER_CANDIDATE', roleReason: 'url_indicator' };
+      }
+
+      // For comment-extracted records, inspect the comment text first so post-body clauses don't bleed in
+      let roleResult;
+      if (raw.extractedFrom === 'comment' && raw.description) {
+        roleResult = classifyPhoneRoleInText(candidate.normalizedValue, raw.description, {
+          isHotline: candidate.isHotline,
+        });
+        if (roleResult.reason === 'phone_not_in_text') {
+          roleResult = classifyPhoneRoleInText(candidate.normalizedValue, combinedText, {
+            isHotline: candidate.isHotline,
+          });
+        }
+      } else {
+        roleResult = classifyPhoneRoleInText(candidate.normalizedValue, combinedText, {
+          isHotline: candidate.isHotline,
+        });
+      }
+
+      let resolvedRole = roleResult.role;
+      // Structured single-phone records (e.g. Truecaller lookup where phone is in `raw.phone`, not repeated in text)
+      if (roleResult.reason === 'phone_not_in_text' && candidates.length === 1 && !isMultiPhoneText) {
+        resolvedRole = isExplicitSpam || classification.scamSignalScore >= 20 ? 'SCAMMER_CANDIDATE' : 'UNCLEAR';
+      }
+
+      return { candidate, role: resolvedRole, roleReason: roleResult.reason };
+    });
+
+    const hasExplicitScammerInRecord = evaluatedCandidates.some((item) => item.role === 'SCAMMER_CANDIDATE');
+
+    for (const { candidate, role } of evaluatedCandidates) {
+      if (excludeOfficialHotlines && role === 'OFFICIAL_HOTLINE') {
         stats.rejectedOfficialHotline++;
+        continue;
+      }
+
+      if (excludeVictimPhones && role === 'VICTIM') {
+        stats.rejectedVictimPhone++;
         continue;
       }
 
       stats.extractedRecords++;
       const existing = byPhone.get(candidate.key);
       const snippet = buildEvidenceSnippet(raw, combinedText);
+      const ambiguousInMultiPhone = isMultiPhoneText && role === 'UNCLEAR' && hasExplicitScammerInRecord;
+      const extractionOrigin = raw.extractedFrom || 'record';
 
       if (!existing) {
         byPhone.set(candidate.key, {
@@ -154,6 +177,9 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
           displayPhone: candidate.displayValue,
           carrier: candidate.carrier,
           isHotline: candidate.isHotline,
+          roles: new Set([role]),
+          hadAmbiguousMultiPhoneContext: ambiguousInMultiPhone,
+          extractedFrom: new Set([extractionOrigin]),
           sources: new Set([raw.source || 'unknown']),
           sourceUrls: new Set(raw.sourceUrl ? [raw.sourceUrl] : []),
           labels: new Set(raw.callerName || raw.label ? [raw.callerName || raw.label] : []),
@@ -167,6 +193,9 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
           maxSignalScore: classification.scamSignalScore,
         });
       } else {
+        existing.roles.add(role);
+        existing.extractedFrom.add(extractionOrigin);
+        if (ambiguousInMultiPhone) existing.hadAmbiguousMultiPhoneContext = true;
         existing.sources.add(raw.source || 'unknown');
         if (raw.sourceUrl) existing.sourceUrls.add(raw.sourceUrl);
         if (raw.callerName || raw.label) existing.labels.add(raw.callerName || raw.label);
@@ -201,7 +230,11 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
     }
 
     const isHotline = Boolean(entry.isHotline);
-    const verdict = isHotline
+    const phoneRole = entry.roles.has('SCAMMER_CANDIDATE') ? 'SCAMMER_CANDIDATE' : 'UNCLEAR';
+    const requiresManualReview =
+      isHotline || (entry.indicatorType !== 'URL' && phoneRole === 'UNCLEAR' && entry.hadAmbiguousMultiPhoneContext);
+
+    const verdict = requiresManualReview
       ? 'NEEDS_MANUAL_VERIFY'
       : riskScore >= 70
         ? 'SCAM'
@@ -215,7 +248,8 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
       displayPhone: entry.displayPhone,
       carrier: entry.carrier,
       isHotline,
-      requiresManualReview: isHotline,
+      phoneRole,
+      requiresManualReview,
       primaryCategory,
       riskScore,
       verdict,
@@ -225,6 +259,7 @@ export function cleanAndAggregateRecords(rawRecords, options = {}) {
       reportedAt: entry.latestReportedAt,
       totalReports: entry.totalReports,
       sources: [...entry.sources],
+      extractedFrom: [...entry.extractedFrom],
       sourceUrls: [...entry.sourceUrls],
       labels: [...entry.labels],
       matchedKeywords: [...entry.matchedKeywords],
