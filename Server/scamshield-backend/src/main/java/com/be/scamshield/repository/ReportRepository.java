@@ -22,6 +22,8 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
     Optional<Report> findFirstByReporterUser_IdAndIndicator_IdInAndStatusInOrderByIdDesc(
             Long reporterId, List<Long> indicatorIds, List<ReportStatus> statuses);
 
+    boolean existsByIndicator_IdAndStatusIn(Long indicatorId, List<ReportStatus> statuses);
+
     List<Report> findByReporterUser_IdAndIndicator_IdInAndStatusOrderByIdDesc(
             Long reporterId, List<Long> indicatorIds, ReportStatus status);
 

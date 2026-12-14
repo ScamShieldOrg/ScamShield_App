@@ -6,6 +6,7 @@ import { crawlVnScamWeb } from './crawlers/vn-scam-web-crawler.mjs';
 import { crawlFacebookGroup } from './crawlers/facebook-group-crawler.mjs';
 import { cleanAndAggregateRecords } from './cleaner/aggregator.mjs';
 import { exportCleanedData } from './exporter/scamshield-exporter.mjs';
+import { importCleanedToScamShield } from './exporter/api-importer.mjs';
 
 function parseArgs(argv) {
   const positionals = [];
@@ -122,6 +123,7 @@ Commands:
   crawl vn-web [--site chongluadao|tinnhiemmang|checkscam|sodienthoai] [--url <url>] [--queries <list>] [--headed] [--out output/raw]
   crawl facebook --group-url <url> [--max-posts 25] [--headed] [--no-comments] [--max-comments 10] [--no-ocr] [--ocr-all] [--max-images 3] [--profile ./.pw-profile] [--out output/raw]
   clean --input <rawDirOrFile> [--out output/cleaned] [--require-vn] [--min-signal 20] [--keep-victims] [--only-new]
+  import --input <cleanedJsonPath> [--api-url http://localhost:8080] [--token <adminJwt>] [--mode STAGING_QUEUE|DIRECT_CONFIRM] [--reason "..."]
   pipeline --config <sources.json> [--out output] [--only-new]
 
 Examples:
@@ -221,6 +223,38 @@ async function main() {
     console.log(`  JSON: ${exported.jsonPath}`);
     console.log(`  CSV : ${exported.csvPath}`);
     console.log(`  SQL : ${exported.sqlPath}`);
+    return;
+  }
+
+  if (command === 'import') {
+    const inputFile = flags.input || 'output/cleaned/cleaned_scam_phones.json';
+    const rawJson = JSON.parse(await fs.readFile(inputFile, 'utf8'));
+    if (!Array.isArray(rawJson)) {
+      throw new Error(`Expected JSON array in ${inputFile}`);
+    }
+    const mode = String(flags.mode || 'STAGING_QUEUE').toUpperCase();
+    const result = await importCleanedToScamShield({
+      records: rawJson,
+      apiUrl: flags['api-url'] || process.env.SCAMSHIELD_API_URL || 'http://localhost:8080',
+      token: flags.token || process.env.SCAMSHIELD_ADMIN_TOKEN || '',
+      mode,
+      importReason: flags.reason || '',
+      batchSize: Number(flags['batch-size'] || 100),
+    });
+    console.log(
+      '[import] Summary:',
+      JSON.stringify({
+        mode: result.mode,
+        batches: result.batches,
+        totalReceived: result.totalReceived,
+        queuedForReview: result.queuedForReview,
+        confirmedDirectly: result.confirmedDirectly,
+        skippedWhitelisted: result.skippedWhitelisted,
+        skippedAlreadyConfirmed: result.skippedAlreadyConfirmed,
+        skippedDuplicatePending: result.skippedDuplicatePending,
+        skippedInvalidOrRejectedRole: result.skippedInvalidOrRejectedRole,
+      })
+    );
     return;
   }
 
