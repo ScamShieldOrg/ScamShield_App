@@ -2,21 +2,25 @@ import axios from "axios"
 import { authorizeApi } from "@/lib/api/instance"
 
 export interface CollectedIndicatorPreview {
+  signalId?: number | null
   indicatorType: string
   normalizedValue: string
   displayValue: string
   primaryCategory: string
   primaryCategoryName?: string
   verdict: string
-  freshness: string
-  ageDays: number | null
-  crawlStatus: string
+  freshness?: string
+  ageDays?: number | null
+  crawlStatus?: string
   reportedAt: string | null
   riskScore: number
   sources: string[]
   extractedFrom?: string[]
   sourceUrls: string[]
   evidenceSummary: string
+  blacklistStatus?: string
+  ragSyncStatus?: string
+  ragSyncedAt?: string | null
 }
 
 export interface DataCollectorStatus {
@@ -30,7 +34,26 @@ export interface DataCollectorStatus {
   lastInsertedCount: number
   lastSkippedExistingCount: number
   totalCleanedFileRecords: number
+  ragSyncedCount?: number
+  totalSignalsCount?: number
   recentItems: CollectedIndicatorPreview[]
+}
+
+export interface CommunitySignalActionItemResult {
+  signalId: number
+  normalizedValue: string | null
+  status: string
+  reportId: number | null
+  ragSyncStatus: string | null
+  message: string
+}
+
+export interface CommunitySignalActionResponse {
+  totalRequested: number
+  succeeded: number
+  skipped: number
+  failed: number
+  items: CommunitySignalActionItemResult[]
 }
 
 export interface DataCollectorRunPayload {
@@ -151,6 +174,36 @@ export const adminDataCollector = {
       authorizeApi.post<ApiResponse<DataCollectorStatus>>(
         "/api/admin/data-collector/run",
         payload
+      )
+    )
+  },
+
+  promoteSignals(
+    signalIds: number[],
+    reason?: string
+  ): Promise<CommunitySignalActionResponse> {
+    return unwrap(
+      authorizeApi.post<ApiResponse<CommunitySignalActionResponse>>(
+        "/api/admin/data-collector/signals/promote",
+        {
+          signalIds,
+          ...(reason?.trim() ? { reason: reason.trim() } : {}),
+        }
+      )
+    )
+  },
+
+  syncSignalsToRag(
+    signalIds: number[],
+    reason?: string
+  ): Promise<CommunitySignalActionResponse> {
+    return unwrap(
+      authorizeApi.post<ApiResponse<CommunitySignalActionResponse>>(
+        "/api/admin/data-collector/signals/sync-rag",
+        {
+          signalIds,
+          ...(reason?.trim() ? { reason: reason.trim() } : {}),
+        }
       )
     )
   },

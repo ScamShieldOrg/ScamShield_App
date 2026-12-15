@@ -11,7 +11,6 @@ import {
 import { cn } from "@/lib/utils"
 import { AccountRoleBadge, AccountStatusBadge } from "./account-badges"
 import { AccountDetailDialog } from "./account-detail-dialog"
-import { CommunityImportDialog } from "./monitoring/community-import-dialog"
 
 export function AdminAccountsDashboard() {
   const [search, setSearch] = useState("")
@@ -77,9 +76,7 @@ export function AdminAccountsDashboard() {
             {result?.flaggedAccountsCount ?? "—"} tài khoản cần kiểm tra
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <CommunityImportDialog />
-          <div className="relative w-full sm:w-64">
+        <div className="relative w-full sm:w-64">
             <MagnifyingGlass
               size={16}
               className="pointer-events-none absolute top-3 left-3 text-muted-foreground"
@@ -108,7 +105,6 @@ export function AdminAccountsDashboard() {
               </Button>
             )}
           </div>
-        </div>
       </div>
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         <div

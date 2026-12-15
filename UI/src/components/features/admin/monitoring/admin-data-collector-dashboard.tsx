@@ -3,11 +3,14 @@
 import { useEffect, useMemo, useState } from "react"
 import {
   ArrowClockwise,
+  Brain,
   Clock,
   Database,
+  PaperPlaneRight,
   Play,
   ShieldCheck,
 } from "@phosphor-icons/react"
+import { toast } from "react-toastify"
 import {
   adminDataCollector,
   type CollectedIndicatorPreview,
@@ -123,10 +126,53 @@ function formatCronToVietnamese(cron?: string): string {
   return "Hằng tuần vào Chủ Nhật lúc 02:00 (GMT+7)"
 }
 
+function getBlacklistStatusBadge(status?: string) {
+  switch ((status || "UNVERIFIED").toUpperCase()) {
+    case "CONFIRMED":
+      return {
+        label: "Đã Blacklist",
+        className: "border-red-200 bg-red-50 text-red-700",
+      }
+    case "QUEUED_REPORT":
+      return {
+        label: "Chờ WF-02",
+        className: "border-amber-200 bg-amber-50 text-amber-800",
+      }
+    default:
+      return {
+        label: "Chưa duyệt",
+        className: "border-slate-200 bg-slate-50 text-slate-600",
+      }
+  }
+}
+
+function getRagStatusBadge(status?: string) {
+  switch ((status || "NOT_SYNCED").toUpperCase()) {
+    case "SYNCED":
+      return {
+        label: "Đã nạp RAG",
+        className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+      }
+    case "FAILED":
+      return {
+        label: "Lỗi RAG",
+        className: "border-rose-200 bg-rose-50 text-rose-700",
+      }
+    default:
+      return {
+        label: "Chưa nạp RAG",
+        className: "border-slate-200 bg-slate-50 text-slate-500",
+      }
+  }
+}
+
 export function AdminDataCollectorDashboard() {
   const [status, setStatus] = useState<DataCollectorStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [runningManual, setRunningManual] = useState(false)
+  const [promoting, setPromoting] = useState(false)
+  const [syncingRag, setSyncingRag] = useState(false)
+  const [selectedSignalIds, setSelectedSignalIds] = useState<number[]>([])
   const [error, setError] = useState<string | null>(null)
 
   const [site, setSite] = useState("tinnhiemmang-blacklist")
@@ -232,6 +278,102 @@ export function AdminDataCollectorDashboard() {
     if (sourceFilter === "ALL") return recentItems
     return recentItems.filter((item) => classifySourceKey(item) === sourceFilter)
   }, [recentItems, sourceFilter])
+
+  const selectableIds = useMemo(
+    () =>
+      filteredItems
+        .map((item) => item.signalId)
+        .filter((id): id is number => typeof id === "number"),
+    [filteredItems]
+  )
+
+  const allSelectableChecked =
+    selectableIds.length > 0 &&
+    selectableIds.every((id) => selectedSignalIds.includes(id))
+
+  function toggleSelectAll() {
+    if (allSelectableChecked) {
+      setSelectedSignalIds((prev) =>
+        prev.filter((id) => !selectableIds.includes(id))
+      )
+    } else {
+      setSelectedSignalIds((prev) =>
+        Array.from(new Set([...prev, ...selectableIds]))
+      )
+    }
+  }
+
+  function toggleSelectRow(signalId: number) {
+    setSelectedSignalIds((prev) =>
+      prev.includes(signalId)
+        ? prev.filter((id) => id !== signalId)
+        : [...prev, signalId]
+    )
+  }
+
+  async function handlePromoteSelected() {
+    if (selectedSignalIds.length === 0) return
+    setPromoting(true)
+    setError(null)
+    try {
+      const res = await adminDataCollector.promoteSignals(selectedSignalIds)
+      if (res.succeeded > 0) {
+        toast.success(
+          `Đã đẩy ${res.succeeded}/${res.totalRequested} tín hiệu vào hàng chờ kiểm duyệt WF-02.`
+        )
+      } else {
+        toast.info(
+          `Không có báo cáo mới được tạo (${res.skipped} bỏ qua, ${res.failed} lỗi).`
+        )
+      }
+      setSelectedSignalIds([])
+      await loadStatus()
+    } catch (cause: unknown) {
+      const message =
+        cause instanceof Error
+          ? cause.message
+          : "Không thể đẩy tín hiệu vào hàng chờ kiểm duyệt."
+      setError(message)
+      toast.error(message)
+    } finally {
+      setPromoting(false)
+    }
+  }
+
+  async function handleSyncRagSelected() {
+    if (selectedSignalIds.length === 0) return
+    setSyncingRag(true)
+    setError(null)
+    try {
+      const res = await adminDataCollector.syncSignalsToRag(selectedSignalIds)
+      if (res.succeeded > 0 && res.failed === 0) {
+        toast.success(
+          `Đã ẩn PII và nạp ${res.succeeded} kịch bản vào AI RAG (pgvector).`
+        )
+      } else if (res.succeeded > 0) {
+        toast.warning(
+          `Đồng bộ AI RAG: ${res.succeeded} thành công, ${res.failed} thất bại.`
+        )
+      } else {
+        const firstReason = res.items?.[0]?.message
+        toast.error(
+          firstReason ||
+            `Đồng bộ AI RAG thất bại (${res.failed}/${res.totalRequested}).`
+        )
+      }
+      setSelectedSignalIds([])
+      await loadStatus()
+    } catch (cause: unknown) {
+      const message =
+        cause instanceof Error
+          ? cause.message
+          : "Không thể đồng bộ dữ liệu sang AI RAG."
+      setError(message)
+      toast.error(message)
+    } finally {
+      setSyncingRag(false)
+    }
+  }
 
   const sourceFilterOptions: { key: SourceFilterKey; label: string }[] = [
     { key: "ALL", label: "Tất cả" },
@@ -384,14 +526,14 @@ export function AdminDataCollectorDashboard() {
         )}
       </div>
 
-      {/* Thẻ trạng thái Cron & Chống trùng */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      {/* Thẻ trạng thái Cron, Đồng bộ & Tri thức AI RAG */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
             <Clock className="h-4 w-4 text-sky-600" />
             Lịch Cron tự động
           </div>
-          <div className="mt-2 text-lg font-semibold text-slate-900">
+          <div className="mt-2 text-base font-semibold text-slate-900">
             {status?.cronEnabled ? "Đang bật" : "Đang tắt"} ·{" "}
             {formatCronToVietnamese(status?.cronExpression)}
           </div>
@@ -404,7 +546,7 @@ export function AdminDataCollectorDashboard() {
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            Kết quả đồng bộ (Chỉ lấy mới)
+            Kết quả đồng bộ gần nhất
           </div>
           <div className="mt-2 text-lg font-semibold text-slate-900">
             +{status?.lastInsertedCount ?? 0} mới /{" "}
@@ -418,13 +560,26 @@ export function AdminDataCollectorDashboard() {
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
             <Database className="h-4 w-4 text-violet-600" />
-            Kho dữ liệu đã làm sạch
+            Kho tín hiệu cộng đồng
           </div>
           <div className="mt-2 text-lg font-semibold text-slate-900">
-            {status?.totalCleanedFileRecords ?? 0} bản ghi
+            {status?.totalSignalsCount ?? status?.totalCleanedFileRecords ?? 0} bản ghi
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Đã lọc ngữ cảnh VN &amp; chuẩn hóa theo schema ScamShield
+            File JSON sạch: {status?.totalCleanedFileRecords ?? 0} bản ghi
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
+            <Brain className="h-4 w-4 text-indigo-600" />
+            Tri thức AI (RAG / pgvector)
+          </div>
+          <div className="mt-2 text-lg font-semibold text-slate-900">
+            {status?.ragSyncedCount ?? 0} / {status?.totalSignalsCount ?? 0}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Kịch bản đã ẩn PII và đồng bộ vào AI RAG
           </p>
         </div>
       </div>
@@ -432,9 +587,14 @@ export function AdminDataCollectorDashboard() {
       {/* Bảng dữ liệu vừa thu thập */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-sm font-semibold text-slate-900">
-            Dữ liệu cộng đồng mới nhất (Top 30 bản ghi)
-          </h2>
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Dữ liệu cộng đồng mới nhất (Top 30 bản ghi)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Chọn bản ghi để đẩy sang hàng chờ kiểm duyệt Blacklist (WF-02) hoặc nạp tri thức kịch bản vào AI RAG.
+            </p>
+          </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {sourceFilterOptions.map((opt) => {
@@ -458,28 +618,77 @@ export function AdminDataCollectorDashboard() {
           </div>
         </div>
 
+        {selectedSignalIds.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-200 bg-indigo-50/70 px-4 py-2.5">
+            <div className="flex items-center gap-2 text-xs font-medium text-indigo-950">
+              <span>Đã chọn {selectedSignalIds.length} tín hiệu</span>
+              <button
+                type="button"
+                onClick={() => setSelectedSignalIds([])}
+                className="text-indigo-700 underline hover:text-indigo-900"
+              >
+                Bỏ chọn
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handlePromoteSelected()}
+                disabled={promoting || syncingRag}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+              >
+                <PaperPlaneRight className="h-3.5 w-3.5" />
+                {promoting
+                  ? "Đang đẩy WF-02..."
+                  : "Đưa vào hàng chờ Blacklist (WF-02)"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSyncRagSelected()}
+                disabled={promoting || syncingRag}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+              >
+                <Brain className="h-3.5 w-3.5" />
+                {syncingRag
+                  ? "Đang nạp AI RAG..."
+                  : "Nạp vào AI RAG (pgvector)"}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div>
           <table className="w-full table-fixed divide-y divide-slate-200 text-left text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
               <tr>
-                <th className="w-16 px-3 py-3">Loại</th>
+                <th className="w-10 px-3 py-3 text-center">
+                  <input
+                    type="checkbox"
+                    aria-label="Chọn tất cả tín hiệu"
+                    checked={allSelectableChecked}
+                    disabled={selectableIds.length === 0}
+                    onChange={toggleSelectAll}
+                    className="h-4 w-4 rounded border-slate-300"
+                  />
+                </th>
                 <th className="w-[21%] px-3 py-3">Giá trị</th>
-                <th className="w-[18%] px-3 py-3">Phân loại</th>
+                <th className="w-[15%] px-3 py-3">Phân loại</th>
                 <th className="w-24 px-3 py-3">Ngày đăng tin</th>
-                <th className="w-[18%] px-3 py-3">Nguồn / Bài viết</th>
+                <th className="w-[16%] px-3 py-3">Nguồn / Bài viết</th>
+                <th className="w-[15%] px-3 py-3">Đồng bộ</th>
                 <th className="px-3 py-3">Tóm tắt bằng chứng</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                     Đang tải dữ liệu...
                   </td>
                 </tr>
               ) : filteredItems.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                     {sourceFilter === "ALL"
                       ? 'Chưa có dữ liệu sạch. Bấm "Chạy thu thập ngay" để bắt đầu.'
                       : "Chưa có bản ghi nào thuộc nguồn đã chọn trong Top 30 gần nhất."}
@@ -489,20 +698,46 @@ export function AdminDataCollectorDashboard() {
                 filteredItems.map((item) => {
                   const sourceKey = classifySourceKey(item)
                   const badge = getSourceBadge(sourceKey, item.sources?.[0])
+                  const blBadge = getBlacklistStatusBadge(item.blacklistStatus)
+                  const ragBadge = getRagStatusBadge(item.ragSyncStatus)
                   const extractedTags = (item.extractedFrom ?? [])
                     .map((origin) => EXTRACTED_FROM_LABELS[origin])
                     .filter(Boolean)
+                  const isSelectable = typeof item.signalId === "number"
+                  const isChecked =
+                    isSelectable && selectedSignalIds.includes(item.signalId!)
 
                   return (
                     <tr
-                      key={`${item.indicatorType}-${item.normalizedValue}`}
-                      className="align-top hover:bg-slate-50"
+                      key={`${item.signalId ?? "file"}-${item.indicatorType}-${item.normalizedValue}`}
+                      className={`align-top hover:bg-slate-50 ${
+                        isChecked ? "bg-indigo-50/40" : ""
+                      }`}
                     >
-                      <td className="px-3 py-3 font-mono text-xs text-slate-600">
-                        {item.indicatorType}
+                      <td className="px-3 py-3 text-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`Chọn ${item.displayValue}`}
+                          checked={isChecked}
+                          disabled={!isSelectable}
+                          title={
+                            isSelectable
+                              ? "Chọn tín hiệu để đồng bộ"
+                              : 'Bấm "Chạy thu thập ngay" để lưu bản ghi vào cơ sở dữ liệu trước khi chọn'
+                          }
+                          onChange={() =>
+                            isSelectable && toggleSelectRow(item.signalId!)
+                          }
+                          className="h-4 w-4 rounded border-slate-300 disabled:opacity-40"
+                        />
                       </td>
-                      <td className="px-3 py-3 font-medium break-all text-slate-900">
-                        {item.displayValue}
+                      <td className="px-3 py-3">
+                        <span className="mb-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                          {item.indicatorType}
+                        </span>
+                        <div className="font-medium break-all text-slate-900">
+                          {item.displayValue}
+                        </div>
                       </td>
                       <td
                         title={item.primaryCategory}
@@ -535,6 +770,20 @@ export function AdminDataCollectorDashboard() {
                               Mở bài gốc ↗
                             </a>
                           )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-xs">
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${blBadge.className}`}
+                          >
+                            {blBadge.label}
+                          </span>
+                          <span
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${ragBadge.className}`}
+                          >
+                            {ragBadge.label}
+                          </span>
                         </div>
                       </td>
                       <td
