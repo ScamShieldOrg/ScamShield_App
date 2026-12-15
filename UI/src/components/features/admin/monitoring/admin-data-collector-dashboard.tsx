@@ -4,11 +4,14 @@ import { useEffect, useMemo, useState } from "react"
 import {
   ArrowClockwise,
   Brain,
+  CaretLeft,
+  CaretRight,
   Clock,
   Database,
   PaperPlaneRight,
   Play,
   ShieldCheck,
+  SpinnerGap,
 } from "@phosphor-icons/react"
 import { toast } from "react-toastify"
 import {
@@ -16,7 +19,6 @@ import {
   type CollectedIndicatorPreview,
   type DataCollectorStatus,
 } from "@/features/admin/services/admin-data-collector"
-import { CommunityImportDialog } from "./community-import-dialog"
 
 const CATEGORY_LABELS_VI: Record<string, string> = {
   GIA_DANH_CQCN: "Giả danh cơ quan chức năng",
@@ -30,10 +32,26 @@ const CATEGORY_LABELS_VI: Record<string, string> = {
 const EXTRACTED_FROM_LABELS: Record<string, string> = {
   post_text: "Bài viết",
   comment: "Bình luận",
-  image_ocr: "OCR ảnh",
+  image_ocr: "Ảnh chụp",
 }
 
-type SourceFilterKey = "ALL" | "FACEBOOK" | "TINNHIEMMANG" | "CHONGLUADAO" | "OTHER"
+type SourceFilterKey = "ALL" | "FACEBOOK" | "TINNHIEMMANG" | "CHONGLUADAO"
+type ClassifiedSource = "FACEBOOK" | "TINNHIEMMANG" | "CHONGLUADAO" | "OTHER"
+
+const SITE_LABELS: Record<string, string> = {
+  "tinnhiemmang-blacklist": "Tín Nhiệm Mạng (Danh sách cảnh báo)",
+  tinnhiemmang: "Tín Nhiệm Mạng (Tin cảnh báo)",
+  chongluadao: "Chống Lừa Đảo (chongluadao.vn)",
+  facebook: "Hội nhóm Facebook (Cảnh báo lừa đảo)",
+}
+
+const PAGE_SIZE = 15
+
+function formatElapsedTime(totalSeconds: number): string {
+  const mins = Math.floor(totalSeconds / 60)
+  const secs = totalSeconds % 60
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+}
 
 function getCategoryVietnameseLabel(item: CollectedIndicatorPreview): string {
   if (item.primaryCategoryName?.trim()) {
@@ -43,7 +61,7 @@ function getCategoryVietnameseLabel(item: CollectedIndicatorPreview): string {
   return CATEGORY_LABELS_VI[code] ?? (code || "Lừa đảo / Spam khác")
 }
 
-function classifySourceKey(item: CollectedIndicatorPreview): Exclude<SourceFilterKey, "ALL"> {
+function classifySourceKey(item: CollectedIndicatorPreview): ClassifiedSource {
   const joined = [
     ...(item.sources ?? []),
     ...(item.sourceUrls ?? []),
@@ -56,7 +74,7 @@ function classifySourceKey(item: CollectedIndicatorPreview): Exclude<SourceFilte
   return "OTHER"
 }
 
-function getSourceBadge(sourceKey: Exclude<SourceFilterKey, "ALL">, rawSource?: string) {
+function getSourceBadge(sourceKey: ClassifiedSource, rawSource?: string) {
   switch (sourceKey) {
     case "FACEBOOK":
       return {
@@ -130,12 +148,12 @@ function getBlacklistStatusBadge(status?: string) {
   switch ((status || "UNVERIFIED").toUpperCase()) {
     case "CONFIRMED":
       return {
-        label: "Đã Blacklist",
+        label: "Đã vào Danh sách đen",
         className: "border-red-200 bg-red-50 text-red-700",
       }
     case "QUEUED_REPORT":
       return {
-        label: "Chờ WF-02",
+        label: "Chờ kiểm duyệt",
         className: "border-amber-200 bg-amber-50 text-amber-800",
       }
     default:
@@ -150,17 +168,17 @@ function getRagStatusBadge(status?: string) {
   switch ((status || "NOT_SYNCED").toUpperCase()) {
     case "SYNCED":
       return {
-        label: "Đã nạp RAG",
+        label: "Đã nạp AI",
         className: "border-emerald-200 bg-emerald-50 text-emerald-700",
       }
     case "FAILED":
       return {
-        label: "Lỗi RAG",
+        label: "Lỗi nạp AI",
         className: "border-rose-200 bg-rose-50 text-rose-700",
       }
     default:
       return {
-        label: "Chưa nạp RAG",
+        label: "Chưa nạp AI",
         className: "border-slate-200 bg-slate-50 text-slate-500",
       }
   }
@@ -182,8 +200,11 @@ export function AdminDataCollectorDashboard() {
   const [runCrawler, setRunCrawler] = useState(true)
   const [onlyNew, setOnlyNew] = useState(true)
   const [sourceFilter, setSourceFilter] = useState<SourceFilterKey>("ALL")
+  const [currentPage, setCurrentPage] = useState(1)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
 
   const isFacebookSource = site === "facebook"
+  const isCollecting = runningManual || Boolean(status?.running)
 
   async function loadStatus() {
     setLoading(true)
@@ -227,7 +248,50 @@ export function AdminDataCollectorDashboard() {
     }
   }, [])
 
+  useEffect(() => {
+    if (!isCollecting) return
+    const timer = window.setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1)
+    }, 1000)
+    return () => {
+      window.clearInterval(timer)
+    }
+  }, [isCollecting])
+
+  useEffect(() => {
+    if (!status?.running || runningManual) return
+    let active = true
+    const poller = window.setInterval(() => {
+      adminDataCollector
+        .getStatus()
+        .then((data) => {
+          if (!active) return
+          setStatus(data)
+          if (!data.running) {
+            setElapsedSeconds(0)
+            if (data.lastInsertedCount > 0) {
+              toast.success(
+                `Đã thu thập thêm ${data.lastInsertedCount} bản ghi mới (bỏ qua ${data.lastSkippedExistingCount} bản ghi đã có).`
+              )
+            } else {
+              toast.info(
+                `Hoàn tất quét nguồn — không có thêm bản ghi mới (bỏ qua ${data.lastSkippedExistingCount} bản ghi đã có).`
+              )
+            }
+          }
+        })
+        .catch(() => {
+          // Ignore transient poll errors; user can still click Refresh manually.
+        })
+    }, 3000)
+    return () => {
+      active = false
+      window.clearInterval(poller)
+    }
+  }, [status?.running, runningManual])
+
   async function handleRunManual() {
+    setElapsedSeconds(0)
     setRunningManual(true)
     setError(null)
     try {
@@ -244,14 +308,27 @@ export function AdminDataCollectorDashboard() {
         onlyNew,
       })
       setStatus(updated)
+      setCurrentPage(1)
+      if (updated.lastInsertedCount > 0) {
+        toast.success(
+          `Đã thu thập và cập nhật ${updated.lastInsertedCount} bản ghi mới (bỏ qua ${updated.lastSkippedExistingCount} bản ghi đã có).`
+        )
+      } else {
+        toast.info(
+          `Hoàn tất kiểm tra nguồn — không có thêm bản ghi mới (bỏ qua ${updated.lastSkippedExistingCount} bản ghi đã có).`
+        )
+      }
     } catch (cause: unknown) {
-      setError(
+      const message =
         cause instanceof Error
           ? cause.message
-          : "Chạy DataCollector thất bại."
-      )
+          : "Thu thập dữ liệu thất bại. Vui lòng thử lại."
+      setError(message)
+      toast.error(message)
+      void loadStatus()
     } finally {
       setRunningManual(false)
+      setElapsedSeconds(0)
     }
   }
 
@@ -266,10 +343,12 @@ export function AdminDataCollectorDashboard() {
       FACEBOOK: 0,
       TINNHIEMMANG: 0,
       CHONGLUADAO: 0,
-      OTHER: 0,
     }
     for (const item of recentItems) {
-      counts[classifySourceKey(item)]++
+      const key = classifySourceKey(item)
+      if (key !== "OTHER") {
+        counts[key]++
+      }
     }
     return counts
   }, [recentItems])
@@ -279,12 +358,19 @@ export function AdminDataCollectorDashboard() {
     return recentItems.filter((item) => classifySourceKey(item) === sourceFilter)
   }, [recentItems, sourceFilter])
 
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedItems = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE
+    return filteredItems.slice(start, start + PAGE_SIZE)
+  }, [filteredItems, safePage])
+
   const selectableIds = useMemo(
     () =>
-      filteredItems
+      paginatedItems
         .map((item) => item.signalId)
         .filter((id): id is number => typeof id === "number"),
-    [filteredItems]
+    [paginatedItems]
   )
 
   const allSelectableChecked =
@@ -319,11 +405,11 @@ export function AdminDataCollectorDashboard() {
       const res = await adminDataCollector.promoteSignals(selectedSignalIds)
       if (res.succeeded > 0) {
         toast.success(
-          `Đã đẩy ${res.succeeded}/${res.totalRequested} tín hiệu vào hàng chờ kiểm duyệt WF-02.`
+          `Đã chuyển ${res.succeeded}/${res.totalRequested} bản ghi sang hàng chờ kiểm duyệt.`
         )
       } else {
         toast.info(
-          `Không có báo cáo mới được tạo (${res.skipped} bỏ qua, ${res.failed} lỗi).`
+          `Không có bản ghi mới nào được chuyển (${res.skipped} bỏ qua, ${res.failed} lỗi).`
         )
       }
       setSelectedSignalIds([])
@@ -348,17 +434,17 @@ export function AdminDataCollectorDashboard() {
       const res = await adminDataCollector.syncSignalsToRag(selectedSignalIds)
       if (res.succeeded > 0 && res.failed === 0) {
         toast.success(
-          `Đã ẩn PII và nạp ${res.succeeded} kịch bản vào AI RAG (pgvector).`
+          `Đã nạp ${res.succeeded} kịch bản (đã ẩn thông tin cá nhân) vào kho dữ liệu AI.`
         )
       } else if (res.succeeded > 0) {
         toast.warning(
-          `Đồng bộ AI RAG: ${res.succeeded} thành công, ${res.failed} thất bại.`
+          `Đồng bộ dữ liệu AI: ${res.succeeded} thành công, ${res.failed} thất bại.`
         )
       } else {
         const firstReason = res.items?.[0]?.message
         toast.error(
           firstReason ||
-            `Đồng bộ AI RAG thất bại (${res.failed}/${res.totalRequested}).`
+            `Đồng bộ dữ liệu AI thất bại (${res.failed}/${res.totalRequested}).`
         )
       }
       setSelectedSignalIds([])
@@ -380,33 +466,27 @@ export function AdminDataCollectorDashboard() {
     { key: "FACEBOOK", label: "Facebook" },
     { key: "TINNHIEMMANG", label: "Tín Nhiệm Mạng" },
     { key: "CHONGLUADAO", label: "Chống Lừa Đảo" },
-    { key: "OTHER", label: "Nguồn khác" },
   ]
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Thu thập Dữ liệu Cộng đồng (Playwright DataCollector)
+            Thu thập Dữ liệu Cộng đồng
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Cào tự động theo lịch Cron hoặc bấm chạy thủ công để đồng bộ dữ liệu
-            lừa đảo mới (tự động bỏ qua dữ liệu đã lấy từ các lần trước).
+            Thu thập dữ liệu tự động định kì hoặc thu thập thủ công để đồng bộ
+            dữ liệu lừa đảo mới
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <CommunityImportDialog
-            onImported={() => void loadStatus()}
-            buttonClassName="h-9 border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
-          />
-
+        <div className="flex shrink-0 flex-nowrap items-center gap-2">
           <button
             type="button"
             onClick={() => void loadStatus()}
             disabled={loading || runningManual}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <ArrowClockwise className="h-4 w-4" />
             Làm mới
@@ -416,10 +496,12 @@ export function AdminDataCollectorDashboard() {
             type="button"
             onClick={() => void handleRunManual()}
             disabled={runningManual || Boolean(status?.running)}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
           >
             <Play className="h-4 w-4" weight="fill" />
-            {runningManual ? "Đang cào & nạp..." : "Chạy thu thập ngay (Chỉ lấy mới)"}
+            {runningManual || status?.running
+              ? "Đang thu thập..."
+              : "Chạy thu thập ngay"}
           </button>
         </div>
       </div>
@@ -430,7 +512,7 @@ export function AdminDataCollectorDashboard() {
         </div>
       )}
 
-      {/* Cấu hình chạy thủ công cho Demo */}
+      {/* Cấu hình thu thập thủ công */}
       <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           <label className="block text-sm">
@@ -441,9 +523,9 @@ export function AdminDataCollectorDashboard() {
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
             >
               <option value="tinnhiemmang-blacklist">
-                Tín Nhiệm Mạng (Blacklist)
+                Tín Nhiệm Mạng (Danh sách cảnh báo)
               </option>
-              <option value="tinnhiemmang">Tín Nhiệm Mạng (Cảnh báo)</option>
+              <option value="tinnhiemmang">Tín Nhiệm Mạng (Tin cảnh báo)</option>
               <option value="chongluadao">Chống Lừa Đảo (chongluadao.vn)</option>
               <option value="facebook">
                 Hội nhóm Facebook (Cảnh báo lừa đảo)
@@ -488,7 +570,7 @@ export function AdminDataCollectorDashboard() {
               onChange={(e) => setRunCrawler(e.target.checked)}
               className="h-4 w-4 rounded border-slate-300"
             />
-            Chạy Playwright cào mới
+            Quét mới từ trang nguồn
           </label>
 
           <label className="flex items-center gap-2 pt-6 text-sm font-medium text-slate-700">
@@ -498,7 +580,7 @@ export function AdminDataCollectorDashboard() {
               onChange={(e) => setOnlyNew(e.target.checked)}
               className="h-4 w-4 rounded border-slate-300"
             />
-            Chỉ lấy dữ liệu mới (bỏ qua cũ)
+            Chỉ lấy tin mới (bỏ qua tin đã có)
           </label>
         </div>
 
@@ -506,105 +588,96 @@ export function AdminDataCollectorDashboard() {
           <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-3">
             <label className="block text-sm">
               <span className="font-medium text-blue-900">
-                URL nhóm Facebook cần thu thập (tùy chọn)
+                Đường dẫn nhóm Facebook cần thu thập (tùy chọn)
               </span>
               <input
                 type="url"
                 value={facebookGroupUrl}
                 onChange={(e) => setFacebookGroupUrl(e.target.value)}
-                placeholder="https://www.facebook.com/groups/canhbaoluadao (để trống sẽ dùng danh sách trong config/facebook.local.json)"
+                placeholder="https://www.facebook.com/groups/canhbaoluadao (để trống để dùng danh sách nhóm mặc định)"
                 className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
               />
             </label>
             <p className="mt-1.5 text-xs text-blue-800">
-              Crawler Facebook tự động bấm &quot;Xem thêm&quot;, mở rộng bình
-              luận, chạy OCR ảnh chụp (nếu cài Tesseract) và sử dụng phiên đăng
-              nhập đã lưu trong <code className="font-mono">.pw-profile</code>{" "}
-              hoặc <code className="font-mono">config/facebook.local.json</code>.
+              Hệ thống sẽ tự động mở rộng bài viết, bình luận và đọc thông tin
+              từ ảnh chụp (nếu có) bằng phiên đăng nhập đã cấu hình sẵn.
             </p>
           </div>
         )}
       </div>
 
-      {/* Thẻ trạng thái Cron, Đồng bộ & Tri thức AI RAG */}
+      {/* Thẻ tổng quan thu thập & đồng bộ */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
             <Clock className="h-4 w-4 text-sky-600" />
-            Lịch Cron tự động
+            Lịch thu thập tự động
           </div>
           <div className="mt-2 text-base font-semibold text-slate-900">
             {status?.cronEnabled ? "Đang bật" : "Đang tắt"} ·{" "}
             {formatCronToVietnamese(status?.cronExpression)}
           </div>
-          <p className="mt-1 text-xs text-slate-500">
-            Lần gần nhất: {status?.lastTriggerType ?? "NONE"} —{" "}
-            {status?.lastRunStatus ?? "IDLE"}
-          </p>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            Kết quả đồng bộ gần nhất
+            Lần thu thập gần nhất
           </div>
           <div className="mt-2 text-lg font-semibold text-slate-900">
             +{status?.lastInsertedCount ?? 0} mới /{" "}
             {status?.lastSkippedExistingCount ?? 0} đã bỏ qua
           </div>
-          <p className="mt-1 truncate text-xs text-slate-500">
-            {status?.lastMessage ?? "Sẵn sàng chạy"}
-          </p>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
             <Database className="h-4 w-4 text-violet-600" />
-            Kho tín hiệu cộng đồng
+            Tổng dữ liệu cộng đồng
           </div>
           <div className="mt-2 text-lg font-semibold text-slate-900">
-            {status?.totalSignalsCount ?? status?.totalCleanedFileRecords ?? 0} bản ghi
+            {status?.totalSignalsCount ?? status?.totalCleanedFileRecords ?? 0}{" "}
+            bản ghi
           </div>
-          <p className="mt-1 text-xs text-slate-500">
-            File JSON sạch: {status?.totalCleanedFileRecords ?? 0} bản ghi
-          </p>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
             <Brain className="h-4 w-4 text-indigo-600" />
-            Tri thức AI (RAG / pgvector)
+            Dữ liệu hỗ trợ AI
           </div>
           <div className="mt-2 text-lg font-semibold text-slate-900">
-            {status?.ragSyncedCount ?? 0} / {status?.totalSignalsCount ?? 0}
+            {status?.ragSyncedCount ?? 0} / {status?.totalSignalsCount ?? 0} bản
+            ghi
           </div>
-          <p className="mt-1 text-xs text-slate-500">
-            Kịch bản đã ẩn PII và đồng bộ vào AI RAG
-          </p>
         </div>
       </div>
 
       {/* Bảng dữ liệu vừa thu thập */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
             <h2 className="text-sm font-semibold text-slate-900">
-              Dữ liệu cộng đồng mới nhất (Top 30 bản ghi)
+              Dữ liệu cộng đồng mới nhất ({filteredItems.length} bản ghi)
             </h2>
             <p className="text-xs text-slate-500">
-              Chọn bản ghi để đẩy sang hàng chờ kiểm duyệt Blacklist (WF-02) hoặc nạp tri thức kịch bản vào AI RAG.
+              Chọn bản ghi để chuyển sang hàng chờ kiểm duyệt Danh sách đen hoặc
+              bổ sung vào kho dữ liệu hỗ trợ AI.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto">
             {sourceFilterOptions.map((opt) => {
               const active = sourceFilter === opt.key
               return (
                 <button
                   key={opt.key}
                   type="button"
-                  onClick={() => setSourceFilter(opt.key)}
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  onClick={() => {
+                    setSourceFilter(opt.key)
+                    setCurrentPage(1)
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
                     active
                       ? "border-slate-900 bg-slate-900 text-white"
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -621,7 +694,7 @@ export function AdminDataCollectorDashboard() {
         {selectedSignalIds.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-200 bg-indigo-50/70 px-4 py-2.5">
             <div className="flex items-center gap-2 text-xs font-medium text-indigo-950">
-              <span>Đã chọn {selectedSignalIds.length} tín hiệu</span>
+              <span>Đã chọn {selectedSignalIds.length} bản ghi</span>
               <button
                 type="button"
                 onClick={() => setSelectedSignalIds([])}
@@ -639,8 +712,8 @@ export function AdminDataCollectorDashboard() {
               >
                 <PaperPlaneRight className="h-3.5 w-3.5" />
                 {promoting
-                  ? "Đang đẩy WF-02..."
-                  : "Đưa vào hàng chờ Blacklist (WF-02)"}
+                  ? "Đang chuyển duyệt..."
+                  : "Chuyển sang hàng chờ kiểm duyệt"}
               </button>
               <button
                 type="button"
@@ -649,9 +722,7 @@ export function AdminDataCollectorDashboard() {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
               >
                 <Brain className="h-3.5 w-3.5" />
-                {syncingRag
-                  ? "Đang nạp AI RAG..."
-                  : "Nạp vào AI RAG (pgvector)"}
+                {syncingRag ? "Đang nạp dữ liệu AI..." : "Nạp vào kho dữ liệu AI"}
               </button>
             </div>
           </div>
@@ -690,12 +761,12 @@ export function AdminDataCollectorDashboard() {
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                     {sourceFilter === "ALL"
-                      ? 'Chưa có dữ liệu sạch. Bấm "Chạy thu thập ngay" để bắt đầu.'
-                      : "Chưa có bản ghi nào thuộc nguồn đã chọn trong Top 30 gần nhất."}
+                      ? 'Chưa có dữ liệu. Bấm "Chạy thu thập ngay" để bắt đầu.'
+                      : "Chưa có bản ghi nào thuộc nguồn đã chọn."}
                   </td>
                 </tr>
               ) : (
-                filteredItems.map((item) => {
+                paginatedItems.map((item) => {
                   const sourceKey = classifySourceKey(item)
                   const badge = getSourceBadge(sourceKey, item.sources?.[0])
                   const blBadge = getBlacklistStatusBadge(item.blacklistStatus)
@@ -801,7 +872,123 @@ export function AdminDataCollectorDashboard() {
             </tbody>
           </table>
         </div>
+
+        {!loading && filteredItems.length > PAGE_SIZE && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/60 px-4 py-2.5 text-xs text-slate-600">
+            <span>
+              Hiển thị{" "}
+              <strong className="text-slate-900">
+                {(safePage - 1) * PAGE_SIZE + 1}–
+                {Math.min(safePage * PAGE_SIZE, filteredItems.length)}
+              </strong>{" "}
+              / <strong className="text-slate-900">{filteredItems.length}</strong>{" "}
+              bản ghi
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={safePage <= 1}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                <CaretLeft className="h-3.5 w-3.5" />
+                Trước
+              </button>
+              <span className="font-medium text-slate-800">
+                Trang {safePage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safePage >= totalPages}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                Sau
+                <CaretRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
+
+      {isCollecting && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="collector-loading-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <SpinnerGap className="h-5 w-5 animate-spin" weight="bold" />
+              </div>
+              <div className="min-w-0">
+                <h3
+                  id="collector-loading-title"
+                  className="text-base font-semibold text-slate-900"
+                >
+                  Đang thu thập dữ liệu cộng đồng...
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Nguồn đang quét:{" "}
+                  <span className="font-medium text-slate-900">
+                    {SITE_LABELS[site] ?? site}
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+                  style={{
+                    width: `${Math.min(92, Math.max(12, Math.round((elapsedSeconds / (isFacebookSource ? 120 : 60)) * 100)))}%`,
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>
+                  Thời gian đã chờ:{" "}
+                  <strong className="font-mono text-slate-800">
+                    {formatElapsedTime(elapsedSeconds)}
+                  </strong>
+                </span>
+                <span>
+                  {isFacebookSource
+                    ? "Ước tính: 1–3 phút"
+                    : "Ước tính: 15–90 giây"}
+                </span>
+              </div>
+            </div>
+
+            <ul className="space-y-1.5 rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs text-slate-600">
+              <li className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                <span>
+                  {runCrawler
+                    ? "Đang truy cập trang nguồn và trích xuất danh sách cảnh báo"
+                    : "Đang đọc bộ dữ liệu đã thu thập gần nhất"}
+                </span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                <span>
+                  Lọc trùng lặp, kiểm tra Danh sách trắng và chuẩn hóa phân loại
+                </span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+                <span>
+                  Tự động đóng và cập nhật bảng ngay khi hoàn tất (kể cả khi
+                  không có thêm bản ghi mới)
+                </span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -59,7 +59,7 @@ function getBlacklistStatusBadge(status: string) {
       }
     case "QUEUED_REPORT":
       return {
-        label: "Đang chờ kiểm duyệt (WF-02)",
+        label: "Đang chờ kiểm duyệt",
         className:
           "border-amber-500/30 bg-amber-500/15 text-amber-900 dark:text-amber-200",
       }

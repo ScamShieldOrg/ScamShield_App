@@ -54,7 +54,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -259,8 +261,14 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "updatedAt", "id"));
         Page<CommunitySignal> resultPage = communitySignalRepository.findAll(spec, pageable);
         Map<String, String> taxonomyNames = loadTaxonomyCategoryNames();
+        Map<Long, CommunitySignalBlacklistStatus> liveStatuses =
+                resolveLiveBlacklistStatuses(resultPage.getContent());
 
-        Page<CommunityFeedItemResponse> mapped = resultPage.map(s -> toPublicResponse(s, taxonomyNames));
+        Page<CommunityFeedItemResponse> mapped = resultPage.map(s -> toPublicResponse(
+                s,
+                taxonomyNames,
+                liveStatuses.getOrDefault(s.getId(), s.getBlacklistStatus())
+        ));
         return PaginatedResponse.buildPaginatedResponse(mapped);
     }
 
@@ -500,8 +508,11 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
     @Transactional(readOnly = true)
     public List<CollectedIndicatorPreview> getRecentPreviews(int limit) {
         Map<String, String> taxonomyNames = loadTaxonomyCategoryNames();
-        return communitySignalRepository.findTop30ByOrderByUpdatedAtDescIdDesc().stream()
+        List<CommunitySignal> signals = communitySignalRepository.findTop200ByOrderByUpdatedAtDescIdDesc().stream()
                 .limit(Math.max(1, limit))
+                .toList();
+        Map<Long, CommunitySignalBlacklistStatus> liveStatuses = resolveLiveBlacklistStatuses(signals);
+        return signals.stream()
                 .map(s -> CollectedIndicatorPreview.builder()
                         .signalId(s.getId())
                         .indicatorType(s.getIndicatorType().name())
@@ -518,7 +529,7 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
                                 ? List.of(s.getSourceUrl())
                                 : Collections.emptyList())
                         .evidenceSummary(s.getEvidenceSummary())
-                        .blacklistStatus(s.getBlacklistStatus().name())
+                        .blacklistStatus(liveStatuses.getOrDefault(s.getId(), s.getBlacklistStatus()).name())
                         .ragSyncStatus(s.getRagSyncStatus().name())
                         .ragSyncedAt(s.getRagSyncedAt())
                         .build())
@@ -610,7 +621,62 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
         );
     }
 
-    private CommunityFeedItemResponse toPublicResponse(CommunitySignal s, Map<String, String> taxonomyNames) {
+    private Map<Long, CommunitySignalBlacklistStatus> resolveLiveBlacklistStatuses(List<CommunitySignal> signals) {
+        Map<Long, CommunitySignalBlacklistStatus> result = new HashMap<>();
+        if (signals == null || signals.isEmpty()) {
+            return result;
+        }
+
+        Map<IndicatorType, Set<String>> valuesByType = new EnumMap<>(IndicatorType.class);
+        for (CommunitySignal s : signals) {
+            if (s.getIndicatorType() != null && s.getNormalizedValue() != null) {
+                valuesByType.computeIfAbsent(s.getIndicatorType(), k -> new HashSet<>())
+                        .add(s.getNormalizedValue());
+            }
+        }
+
+        Map<String, Long> indicatorIdByKey = new HashMap<>();
+        for (Map.Entry<IndicatorType, Set<String>> entry : valuesByType.entrySet()) {
+            List<Indicator> found = indicatorRepository.findByTypeAndNormalizedValueInOrderByIdAsc(
+                    entry.getKey(), entry.getValue());
+            if (found != null) {
+                for (Indicator ind : found) {
+                    indicatorIdByKey.putIfAbsent(ind.getType().name() + ":" + ind.getNormalizedValue(), ind.getId());
+                }
+            }
+        }
+
+        Set<Long> activeConfirmedIds = Collections.emptySet();
+        Set<Long> openReportIds = Collections.emptySet();
+        if (!indicatorIdByKey.isEmpty()) {
+            Set<Long> allIndicatorIds = new HashSet<>(indicatorIdByKey.values());
+            Set<Long> confirmed = confirmedIndicatorRepository.findActiveIndicatorIds(allIndicatorIds);
+            activeConfirmedIds = confirmed != null ? confirmed : Collections.emptySet();
+            Set<Long> openReports = reportRepository.findIndicatorIdsWithReportStatusIn(allIndicatorIds, OPEN_REPORT_STATUSES);
+            openReportIds = openReports != null ? openReports : Collections.emptySet();
+        }
+
+        for (CommunitySignal s : signals) {
+            if (s.getId() == null) {
+                continue;
+            }
+            Long indicatorId = indicatorIdByKey.get(s.getIndicatorType().name() + ":" + s.getNormalizedValue());
+            if (indicatorId != null && activeConfirmedIds.contains(indicatorId)) {
+                result.put(s.getId(), CommunitySignalBlacklistStatus.CONFIRMED);
+            } else if (indicatorId != null && openReportIds.contains(indicatorId)) {
+                result.put(s.getId(), CommunitySignalBlacklistStatus.QUEUED_REPORT);
+            } else {
+                result.put(s.getId(), CommunitySignalBlacklistStatus.UNVERIFIED);
+            }
+        }
+        return result;
+    }
+
+    private CommunityFeedItemResponse toPublicResponse(
+            CommunitySignal s,
+            Map<String, String> taxonomyNames,
+            CommunitySignalBlacklistStatus liveBlacklistStatus
+    ) {
         return CommunityFeedItemResponse.builder()
                 .id(s.getId())
                 .indicatorType(s.getIndicatorType().name())
@@ -625,7 +691,7 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
                 .extractedFrom(splitCsv(s.getExtractedFrom()))
                 .verdict(s.getVerdict())
                 .riskScore(s.getRiskScore())
-                .blacklistStatus(s.getBlacklistStatus().name())
+                .blacklistStatus(liveBlacklistStatus.name())
                 .updatedAt(s.getUpdatedAt())
                 .build();
     }

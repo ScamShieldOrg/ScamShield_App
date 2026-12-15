@@ -173,7 +173,8 @@ export const adminDataCollector = {
     return unwrap(
       authorizeApi.post<ApiResponse<DataCollectorStatus>>(
         "/api/admin/data-collector/run",
-        payload
+        payload,
+        { timeout: 210_000 }
       )
     )
   },

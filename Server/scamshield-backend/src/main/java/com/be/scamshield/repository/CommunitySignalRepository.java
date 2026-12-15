@@ -22,7 +22,7 @@ public interface CommunitySignalRepository
             Collection<String> normalizedValues
     );
 
-    List<CommunitySignal> findTop30ByOrderByUpdatedAtDescIdDesc();
+    List<CommunitySignal> findTop200ByOrderByUpdatedAtDescIdDesc();
 
     long countByRagSyncStatus(RagSyncStatus ragSyncStatus);
 }

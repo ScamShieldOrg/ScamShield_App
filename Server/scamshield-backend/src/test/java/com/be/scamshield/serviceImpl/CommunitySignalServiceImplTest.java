@@ -263,4 +263,39 @@ class CommunitySignalServiceImplTest {
         assertThat(signal.getRagSyncStatus()).isEqualTo(RagSyncStatus.FAILED);
         assertThat(signal.getRagLastError()).contains("AI Service");
     }
+
+    @Test
+    void getRecentPreviewsReflectsLiveConfirmedStatusAfterModeratorApproval() {
+        CommunitySignal signal = CommunitySignal.builder()
+                .id(15L)
+                .indicatorType(IndicatorType.URL)
+                .normalizedValue("evnspcs.com")
+                .displayValue("evnspcs.com")
+                .categoryCode("OTHER_SPAM")
+                .sourceName("tinnhiemmang")
+                .blacklistStatus(CommunitySignalBlacklistStatus.QUEUED_REPORT)
+                .ragSyncStatus(RagSyncStatus.NOT_SYNCED)
+                .createdAt(LocalDateTime.now(fixedClock))
+                .updatedAt(LocalDateTime.now(fixedClock))
+                .build();
+        Indicator indicator = Indicator.builder()
+                .id(300L)
+                .type(IndicatorType.URL)
+                .normalizedValue("evnspcs.com")
+                .build();
+
+        when(scamCategoryRepository.findAll()).thenReturn(List.of());
+        when(communitySignalRepository.findTop200ByOrderByUpdatedAtDescIdDesc()).thenReturn(List.of(signal));
+        when(indicatorRepository.findByTypeAndNormalizedValueInOrderByIdAsc(eq(IndicatorType.URL), any()))
+                .thenReturn(List.of(indicator));
+        when(confirmedIndicatorRepository.findActiveIndicatorIds(any()))
+                .thenReturn(java.util.Set.of(300L));
+        when(reportRepository.findIndicatorIdsWithReportStatusIn(any(), any()))
+                .thenReturn(java.util.Set.of());
+
+        var previews = service.getRecentPreviews(200);
+
+        assertThat(previews).hasSize(1);
+        assertThat(previews.getFirst().getBlacklistStatus()).isEqualTo("CONFIRMED");
+    }
 }

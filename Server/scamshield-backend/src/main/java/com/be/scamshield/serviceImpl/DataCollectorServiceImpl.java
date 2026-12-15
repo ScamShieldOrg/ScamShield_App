@@ -4,6 +4,7 @@ import com.be.scamshield.dto.admin.DataCollectorRunRequest;
 import com.be.scamshield.dto.admin.DataCollectorStatusResponse;
 import com.be.scamshield.dto.admin.DataCollectorStatusResponse.CollectedIndicatorPreview;
 import com.be.scamshield.entity.ScamCategory;
+import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.repository.ScamCategorieRepository;
 import com.be.scamshield.service.ICommunitySignalService;
 import com.be.scamshield.service.ICommunitySignalService.CleanedSignalInput;
@@ -73,8 +74,8 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
         long totalSignals = communitySignalService.countTotalSignals();
         long ragSynced = communitySignalService.countRagSynced();
         List<CollectedIndicatorPreview> previews = totalSignals > 0
-                ? communitySignalService.getRecentPreviews(30)
-                : readCleanedPreviews(30);
+                ? communitySignalService.getRecentPreviews(200)
+                : readCleanedPreviews(200);
         return DataCollectorStatusResponse.builder()
                 .cronEnabled(cronEnabled)
                 .cronExpression(cronExpression)
@@ -96,7 +97,7 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
     @Transactional
     public DataCollectorStatusResponse triggerRun(DataCollectorRunRequest request, String triggerType, Long actorUserId) {
         if (!running.compareAndSet(false, true)) {
-            throw new IllegalStateException("DataCollector đang chạy ở một tiến trình khác. Vui lòng đợi hoàn tất.");
+            throw new BadRequestException("Đang có tiến trình thu thập khác chạy. Vui lòng đợi hoàn tất.");
         }
 
         try {
@@ -121,14 +122,37 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
             );
             log.info("[DataCollector] {}", lastMessage);
             return getStatus();
-        } catch (Exception ex) {
+        } catch (BadRequestException ex) {
             lastRunStatus = "FAILED";
-            lastMessage = "Lỗi chạy DataCollector: " + ex.getMessage();
-            log.error("[DataCollector] {}", lastMessage, ex);
-            throw new IllegalStateException(lastMessage, ex);
+            lastMessage = ex.getMessage();
+            log.warn("[DataCollector] {}", lastMessage);
+            throw ex;
+        } catch (Exception ex) {
+            String friendlyMessage = toFriendlyErrorMessage(ex.getMessage());
+            lastRunStatus = "FAILED";
+            lastMessage = friendlyMessage;
+            log.error("[DataCollector] Raw error: {}", ex.getMessage(), ex);
+            throw new BadRequestException(friendlyMessage);
         } finally {
             running.set(false);
         }
+    }
+
+    private String toFriendlyErrorMessage(String raw) {
+        String lower = raw == null ? "" : raw.toLowerCase(Locale.ROOT);
+        if (lower.contains("requires login")
+                || lower.contains("login or verification")
+                || lower.contains("human verification")
+                || lower.contains("manual login")) {
+            return "Nguồn Facebook yêu cầu đăng nhập hoặc xác minh. Vui lòng đăng nhập lưu phiên 1 lần trong DataCollector (.pw-profile) trước khi thu thập.";
+        }
+        if (lower.contains("vượt quá thời gian chờ") || lower.contains("timed out") || lower.contains("timeout")) {
+            return "Quá thời gian chờ phản hồi từ trang nguồn. Vui lòng thử lại hoặc giảm số trang/bài viết.";
+        }
+        if (lower.contains("cloudflare") || lower.contains("blocked")) {
+            return "Trang nguồn tạm thời chặn truy cập tự động. Vui lòng thử lại sau hoặc chọn nguồn khác.";
+        }
+        return "Không thể thu thập dữ liệu từ nguồn đã chọn. Vui lòng kiểm tra kết nối mạng hoặc cấu hình nguồn.";
     }
 
     private void runPlaywrightAndClean(Path collectorDir, DataCollectorRunRequest req) throws Exception {
@@ -143,6 +167,7 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
         if ("facebook".equalsIgnoreCase(site)) {
             int maxPosts = Math.max(1, Math.min(100, req.getMaxPosts() > 0 ? req.getMaxPosts() : 25));
             crawlCmd.add("facebook");
+            crawlCmd.add("--headless");
             crawlCmd.add("--max-posts");
             crawlCmd.add(String.valueOf(maxPosts));
             if (req.getFacebookGroupUrl() != null && !req.getFacebookGroupUrl().isBlank()) {
