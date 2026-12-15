@@ -1,18 +1,13 @@
 package com.be.scamshield.serviceImpl;
 
-import com.be.scamshield.constant.ConfirmedIndicatorStatus;
-import com.be.scamshield.constant.IndicatorType;
 import com.be.scamshield.dto.admin.DataCollectorRunRequest;
 import com.be.scamshield.dto.admin.DataCollectorStatusResponse;
 import com.be.scamshield.dto.admin.DataCollectorStatusResponse.CollectedIndicatorPreview;
-import com.be.scamshield.entity.ConfirmedIndicator;
-import com.be.scamshield.entity.Indicator;
 import com.be.scamshield.entity.ScamCategory;
-import com.be.scamshield.entity.User;
-import com.be.scamshield.repository.ConfirmedIndicatorRepository;
-import com.be.scamshield.repository.IndicatorRepository;
 import com.be.scamshield.repository.ScamCategorieRepository;
-import com.be.scamshield.repository.UserRepository;
+import com.be.scamshield.service.ICommunitySignalService;
+import com.be.scamshield.service.ICommunitySignalService.CleanedSignalInput;
+import com.be.scamshield.service.ICommunitySignalService.UpsertSummary;
 import com.be.scamshield.service.IDataCollectorService;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -38,7 +33,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
@@ -49,10 +43,8 @@ import java.util.stream.IntStream;
 @Slf4j
 public class DataCollectorServiceImpl implements IDataCollectorService {
 
-    private final IndicatorRepository indicatorRepository;
-    private final ConfirmedIndicatorRepository confirmedIndicatorRepository;
+    private final ICommunitySignalService communitySignalService;
     private final ScamCategorieRepository scamCategoryRepository;
-    private final UserRepository userRepository;
     private final Clock clock;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -78,7 +70,11 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
 
     @Override
     public DataCollectorStatusResponse getStatus() {
-        List<CollectedIndicatorPreview> previews = readCleanedPreviews(30);
+        long totalSignals = communitySignalService.countTotalSignals();
+        long ragSynced = communitySignalService.countRagSynced();
+        List<CollectedIndicatorPreview> previews = totalSignals > 0
+                ? communitySignalService.getRecentPreviews(30)
+                : readCleanedPreviews(30);
         return DataCollectorStatusResponse.builder()
                 .cronEnabled(cronEnabled)
                 .cronExpression(cronExpression)
@@ -90,6 +86,8 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
                 .lastInsertedCount(lastInsertedCount)
                 .lastSkippedExistingCount(lastSkippedExistingCount)
                 .totalCleanedFileRecords(countCleanedRecords())
+                .ragSyncedCount(ragSynced)
+                .totalSignalsCount(totalSignals)
                 .recentItems(previews)
                 .build();
     }
@@ -112,14 +110,14 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
             }
 
             List<CleanedRecord> cleaned = readCleanedFile(collectorDir);
-            ImportSummary summary = importOnlyNewRecords(cleaned, safeReq.isOnlyNew(), actorUserId);
+            UpsertSummary summary = upsertIntoCommunitySignals(cleaned, safeReq.isOnlyNew());
 
-            lastInsertedCount = summary.insertedCount();
+            lastInsertedCount = summary.insertedCount() + summary.updatedCount();
             lastSkippedExistingCount = summary.skippedCount();
             lastRunStatus = "SUCCESS";
             lastMessage = String.format(
-                    "Hoàn tất (%s): Thêm mới %d bản ghi, bỏ qua %d bản ghi đã có từ trước.",
-                    triggerType, summary.insertedCount(), summary.skippedCount()
+                    "Hoàn tất (%s): Nạp %d mới, cập nhật %d bản ghi vào kho tín hiệu cộng đồng, bỏ qua %d bản ghi.",
+                    triggerType, summary.insertedCount(), summary.updatedCount(), summary.skippedCount()
             );
             log.info("[DataCollector] {}", lastMessage);
             return getStatus();
@@ -206,81 +204,28 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
         }
     }
 
-    private ImportSummary importOnlyNewRecords(List<CleanedRecord> records, boolean onlyNew, Long actorUserId) {
+    private UpsertSummary upsertIntoCommunitySignals(List<CleanedRecord> records, boolean onlyNew) {
         if (records.isEmpty()) {
-            return new ImportSummary(0, 0);
+            return new UpsertSummary(0, 0, 0);
         }
-
-        User actor = resolveActorUser(actorUserId).orElse(null);
-        LocalDateTime now = LocalDateTime.now(clock);
-        int inserted = 0;
-        int skipped = 0;
-
-        for (CleanedRecord rec : records) {
-            if (onlyNew && "SEEN_BEFORE".equalsIgnoreCase(rec.getCrawlStatus())) {
-                skipped++;
-                continue;
-            }
-
-            IndicatorType type = "URL".equalsIgnoreCase(rec.getIndicatorType()) ? IndicatorType.URL : IndicatorType.PHONE;
-            String normalized = rec.getNormalizedPhone() != null ? rec.getNormalizedPhone().trim() : "";
-            if (normalized.isEmpty()) {
-                continue;
-            }
-
-            Optional<Indicator> existing = indicatorRepository.findFirstByTypeAndNormalizedValueOrderByIdAsc(type, normalized);
-            if (existing.isPresent()) {
-                skipped++;
-                continue;
-            }
-
-            Indicator saved = indicatorRepository.save(Indicator.builder()
-                    .type(type)
-                    .normalizedValue(normalized)
-                    .displayValue(rec.getDisplayPhone() != null ? rec.getDisplayPhone() : normalized)
-                    .firstSeenAt(now)
-                    .lastSeenAt(now)
-                    .createdAt(now)
-                    .updatedAt(now)
-                    .build());
-
-            if (actor != null && ("SCAM".equalsIgnoreCase(rec.getVerdict()) || rec.getRiskScore() >= 70)) {
-                ScamCategory category = resolveCategory(rec.getPrimaryCategory());
-                confirmedIndicatorRepository.save(ConfirmedIndicator.builder()
-                        .indicator(saved)
-                        .category(category)
-                        .status(ConfirmedIndicatorStatus.ACTIVE)
-                        .confirmedByUser(actor)
-                        .confirmedAt(now)
-                        .publicReason(buildPublicReason(rec))
-                        .publicEvidenceSummary(rec.getEvidenceSummary())
-                        .version(0L)
-                        .build());
-            }
-
-            inserted++;
-        }
-
-        return new ImportSummary(inserted, skipped);
-    }
-
-    private String buildPublicReason(CleanedRecord rec) {
-        String sourceText = rec.getSources() != null ? String.join(", ", rec.getSources()) : "community";
-        return String.format("[Community %s] %s (Risk %d/100)", sourceText, rec.getVerdict(), rec.getRiskScore());
-    }
-
-    private ScamCategory resolveCategory(String code) {
-        if (code == null || code.isBlank() || "OTHER_SPAM".equalsIgnoreCase(code)) {
-            return scamCategoryRepository.findByCode("VIEN_THONG").orElse(null);
-        }
-        return scamCategoryRepository.findByCode(code).orElse(null);
-    }
-
-    private Optional<User> resolveActorUser(Long actorUserId) {
-        if (actorUserId != null) {
-            return userRepository.findById(actorUserId);
-        }
-        return userRepository.findByEmail("admin@scamshield.vn");
+        List<CleanedSignalInput> inputs = records.stream()
+                .map(rec -> new CleanedSignalInput(
+                        rec.getIndicatorType(),
+                        rec.getNormalizedPhone(),
+                        rec.getDisplayPhone(),
+                        rec.getPrimaryCategory(),
+                        rec.getVerdict(),
+                        rec.getPhoneRole(),
+                        rec.getCrawlStatus(),
+                        rec.getReportedAt(),
+                        rec.getRiskScore(),
+                        rec.getSources(),
+                        rec.getExtractedFrom(),
+                        rec.getSourceUrls(),
+                        rec.getEvidenceSummary()
+                ))
+                .toList();
+        return communitySignalService.upsertFromCleanedRecords(inputs, onlyNew);
     }
 
     private Path resolveCollectorDir() {
@@ -369,8 +314,6 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
         };
     }
 
-    private record ImportSummary(int insertedCount, int skippedCount) {}
-
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     private static class CleanedRecord {
@@ -379,6 +322,7 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
         private String displayPhone;
         private String primaryCategory;
         private String verdict;
+        private String phoneRole;
         private String freshness;
         private Integer ageDays;
         private String crawlStatus;

@@ -1,0 +1,266 @@
+package com.be.scamshield.serviceImpl;
+
+import com.be.scamshield.constant.CommunitySignalBlacklistStatus;
+import com.be.scamshield.constant.IndicatorType;
+import com.be.scamshield.constant.RagSyncStatus;
+import com.be.scamshield.constant.ReportStatus;
+import com.be.scamshield.constant.WhitelistVerificationStatus;
+import com.be.scamshield.dto.admin.AdminCommunitySignalActionResponse;
+import com.be.scamshield.dto.request.AdminCommunitySignalActionRequest;
+import com.be.scamshield.entity.AuditLog;
+import com.be.scamshield.entity.CommunitySignal;
+import com.be.scamshield.entity.Indicator;
+import com.be.scamshield.entity.Report;
+import com.be.scamshield.entity.ScamCategory;
+import com.be.scamshield.entity.User;
+import com.be.scamshield.external.CommunityRagIngestClient;
+import com.be.scamshield.external.CommunityRagIngestClient.IngestPayload;
+import com.be.scamshield.external.CommunityRagIngestClient.IngestResult;
+import com.be.scamshield.repository.AuditLogRepository;
+import com.be.scamshield.repository.CommunitySignalRepository;
+import com.be.scamshield.repository.ConfirmedIndicatorRepository;
+import com.be.scamshield.repository.IndicatorRepository;
+import com.be.scamshield.repository.ReportRepository;
+import com.be.scamshield.repository.ScamCategorieRepository;
+import com.be.scamshield.repository.UserRepository;
+import com.be.scamshield.repository.WhitelistEntryRepository;
+import com.be.scamshield.service.ICommunitySignalService.CleanedSignalInput;
+import com.be.scamshield.service.ICommunitySignalService.UpsertSummary;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class CommunitySignalServiceImplTest {
+
+    @Mock CommunitySignalRepository communitySignalRepository;
+    @Mock IndicatorRepository indicatorRepository;
+    @Mock ConfirmedIndicatorRepository confirmedIndicatorRepository;
+    @Mock WhitelistEntryRepository whitelistEntryRepository;
+    @Mock ReportRepository reportRepository;
+    @Mock ScamCategorieRepository scamCategoryRepository;
+    @Mock UserRepository userRepository;
+    @Mock AuditLogRepository auditLogRepository;
+    @Mock CommunityRagIngestClient communityRagIngestClient;
+
+    private CommunitySignalServiceImpl service;
+    private Clock fixedClock;
+    private User admin;
+
+    @BeforeEach
+    void setUp() {
+        fixedClock = Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC);
+        service = new CommunitySignalServiceImpl(
+                communitySignalRepository,
+                indicatorRepository,
+                confirmedIndicatorRepository,
+                whitelistEntryRepository,
+                reportRepository,
+                scamCategoryRepository,
+                userRepository,
+                auditLogRepository,
+                communityRagIngestClient,
+                fixedClock
+        );
+        admin = User.builder().id(1L).fullName("Admin").email("admin@scamshield.vn").build();
+    }
+
+    @Test
+    void upsertRejectsOfficialHotlineAndWhitelistedIndicatorWhileSavingValidSignal() {
+        Indicator whitelistedInd = Indicator.builder()
+                .id(10L).type(IndicatorType.PHONE).normalizedValue("0901112222").build();
+
+        when(indicatorRepository.findFirstByTypeAndNormalizedValueOrderByIdAsc(IndicatorType.PHONE, "0901112222"))
+                .thenReturn(Optional.of(whitelistedInd));
+        when(whitelistEntryRepository.existsByIndicatorIdAndVerificationStatus(10L, WhitelistVerificationStatus.VERIFIED))
+                .thenReturn(true);
+
+        when(indicatorRepository.findFirstByTypeAndNormalizedValueOrderByIdAsc(IndicatorType.PHONE, "0987654321"))
+                .thenReturn(Optional.empty());
+        when(communitySignalRepository.findByIndicatorTypeAndNormalizedValue(IndicatorType.PHONE, "0987654321"))
+                .thenReturn(Optional.empty());
+        when(scamCategoryRepository.findByCode("GIA_DANH_NGAN_HANG"))
+                .thenReturn(Optional.of(ScamCategory.builder().id(2L).code("GIA_DANH_NGAN_HANG").name("Mạo danh ngân hàng").build()));
+        when(communitySignalRepository.save(any(CommunitySignal.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        List<CleanedSignalInput> records = List.of(
+                new CleanedSignalInput("PHONE", "1900545413", "1900 545413", "GIA_DANH_NGAN_HANG",
+                        "SAFE", "OFFICIAL_HOTLINE", "NEW", "2026-12-10", 0,
+                        List.of("facebook"), List.of("post"), List.of("https://fb.com/1"), "Tổng đài VCB"),
+                new CleanedSignalInput("PHONE", "0901112222", "0901.112.222", "GIA_DANH_NGAN_HANG",
+                        "SCAM", "SCAMMER_CANDIDATE", "NEW", "2026-12-10", 85,
+                        List.of("facebook"), List.of("post"), List.of("https://fb.com/2"), "Số nằm trong whitelist"),
+                new CleanedSignalInput("PHONE", "0987654321", "0987.654.321", "GIA_DANH_NGAN_HANG",
+                        "SCAM", "SCAMMER_CANDIDATE", "NEW", "2026-12-10", 82,
+                        List.of("facebook"), List.of("post", "comment"), List.of("https://fb.com/3"), "Giả danh nhân viên ngân hàng đòi OTP")
+        );
+
+        UpsertSummary summary = service.upsertFromCleanedRecords(records, true);
+
+        assertThat(summary.insertedCount()).isEqualTo(1);
+        assertThat(summary.updatedCount()).isZero();
+        assertThat(summary.skippedCount()).isEqualTo(2);
+
+        ArgumentCaptor<CommunitySignal> savedCaptor = ArgumentCaptor.forClass(CommunitySignal.class);
+        verify(communitySignalRepository).save(savedCaptor.capture());
+        CommunitySignal saved = savedCaptor.getValue();
+        assertThat(saved.getNormalizedValue()).isEqualTo("0987654321");
+        assertThat(saved.getBlacklistStatus()).isEqualTo(CommunitySignalBlacklistStatus.UNVERIFIED);
+        assertThat(saved.getRagSyncStatus()).isEqualTo(RagSyncStatus.NOT_SYNCED);
+        assertThat(saved.getSourceName()).isEqualTo("facebook");
+    }
+
+    @Test
+    void promoteToModerationQueueCreatesPendingReportAndAppendsAuditLog() {
+        CommunitySignal signal = CommunitySignal.builder()
+                .id(50L)
+                .indicatorType(IndicatorType.PHONE)
+                .normalizedValue("0987654321")
+                .displayValue("0987.654.321")
+                .categoryCode("GIA_DANH_NGAN_HANG")
+                .sourceName("facebook")
+                .sourceUrl("https://facebook.com/groups/scam/posts/123")
+                .evidenceSummary("Giả danh ngân hàng gọi yêu cầu đọc mã OTP")
+                .riskScore(85)
+                .blacklistStatus(CommunitySignalBlacklistStatus.UNVERIFIED)
+                .ragSyncStatus(RagSyncStatus.NOT_SYNCED)
+                .createdAt(LocalDateTime.now(fixedClock))
+                .updatedAt(LocalDateTime.now(fixedClock))
+                .build();
+
+        Indicator savedIndicator = Indicator.builder()
+                .id(100L).type(IndicatorType.PHONE).normalizedValue("0987654321").build();
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(communitySignalRepository.findById(50L)).thenReturn(Optional.of(signal));
+        when(indicatorRepository.findFirstByTypeAndNormalizedValueOrderByIdAsc(IndicatorType.PHONE, "0987654321"))
+                .thenReturn(Optional.empty());
+        when(indicatorRepository.save(any(Indicator.class))).thenReturn(savedIndicator);
+        when(whitelistEntryRepository.existsByIndicatorIdAndVerificationStatus(100L, WhitelistVerificationStatus.VERIFIED))
+                .thenReturn(false);
+        when(confirmedIndicatorRepository.findByIndicatorId(100L)).thenReturn(Optional.empty());
+        when(reportRepository.existsByIndicator_IdAndStatusIn(eq(100L), any())).thenReturn(false);
+        when(reportRepository.save(any(Report.class))).thenAnswer(inv -> {
+            Report r = inv.getArgument(0);
+            r.setId(901L);
+            return r;
+        });
+        when(communitySignalRepository.save(any(CommunitySignal.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AdminCommunitySignalActionResponse response = service.promoteToModerationQueue(
+                1L,
+                AdminCommunitySignalActionRequest.builder().signalIds(List.of(50L)).build()
+        );
+
+        assertThat(response.getSucceeded()).isEqualTo(1);
+        assertThat(response.getSkipped()).isZero();
+        assertThat(response.getFailed()).isZero();
+        assertThat(response.getItems().getFirst().getReportId()).isEqualTo(901L);
+        assertThat(signal.getBlacklistStatus()).isEqualTo(CommunitySignalBlacklistStatus.QUEUED_REPORT);
+        assertThat(signal.getLinkedReportId()).isEqualTo(901L);
+
+        ArgumentCaptor<AuditLog> auditCaptor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogRepository).append(auditCaptor.capture());
+        assertThat(auditCaptor.getValue().getAction()).isEqualTo("COMMUNITY_SIGNAL_PROMOTED");
+        assertThat(auditCaptor.getValue().getNewValue()).isEqualTo(ReportStatus.PENDING.name());
+    }
+
+    @Test
+    void syncToRagMasksPiiBeforeIngestingAndRecordsAuditLog() {
+        CommunitySignal signal = CommunitySignal.builder()
+                .id(77L)
+                .indicatorType(IndicatorType.PHONE)
+                .normalizedValue("0987654321")
+                .categoryCode("GIA_DANH_NGAN_HANG")
+                .sourceName("facebook")
+                .sourceUrl("https://facebook.com/groups/scam/posts/777")
+                .evidenceSummary("Đối tượng dùng số 0987.654.321 và email fake@scam.vn yêu cầu chuyển vào STK 1903847562819.")
+                .riskScore(88)
+                .ragSyncStatus(RagSyncStatus.NOT_SYNCED)
+                .blacklistStatus(CommunitySignalBlacklistStatus.UNVERIFIED)
+                .createdAt(LocalDateTime.now(fixedClock))
+                .updatedAt(LocalDateTime.now(fixedClock))
+                .build();
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(scamCategoryRepository.findAll()).thenReturn(List.of());
+        when(communitySignalRepository.findById(77L)).thenReturn(Optional.of(signal));
+        when(communityRagIngestClient.ingest(any(IngestPayload.class)))
+                .thenReturn(IngestResult.ok("community-signal-77"));
+        when(communitySignalRepository.save(any(CommunitySignal.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AdminCommunitySignalActionResponse response = service.syncToRag(
+                1L,
+                AdminCommunitySignalActionRequest.builder().signalIds(List.of(77L)).build()
+        );
+
+        assertThat(response.getSucceeded()).isEqualTo(1);
+        assertThat(response.getFailed()).isZero();
+        assertThat(signal.getRagSyncStatus()).isEqualTo(RagSyncStatus.SYNCED);
+        assertThat(signal.getRagSyncedAt()).isNotNull();
+
+        ArgumentCaptor<IngestPayload> payloadCaptor = ArgumentCaptor.forClass(IngestPayload.class);
+        verify(communityRagIngestClient).ingest(payloadCaptor.capture());
+        String maskedText = payloadCaptor.getValue().maskedText();
+        assertThat(maskedText)
+                .contains("[PHONE]")
+                .contains("[EMAIL]")
+                .contains("[ACCOUNT]")
+                .doesNotContain("0987.654.321")
+                .doesNotContain("fake@scam.vn")
+                .doesNotContain("1903847562819");
+
+        verify(auditLogRepository).append(any(AuditLog.class));
+    }
+
+    @Test
+    void syncToRagMarksFailedWhenAiServiceUnreachable() {
+        CommunitySignal signal = CommunitySignal.builder()
+                .id(88L)
+                .indicatorType(IndicatorType.URL)
+                .normalizedValue("fake-bank.cc")
+                .categoryCode("GIA_DANH_NGAN_HANG")
+                .sourceName("tinnhiemmang")
+                .evidenceSummary("Trang giả mạo ngân hàng")
+                .riskScore(90)
+                .ragSyncStatus(RagSyncStatus.NOT_SYNCED)
+                .blacklistStatus(CommunitySignalBlacklistStatus.UNVERIFIED)
+                .createdAt(LocalDateTime.now(fixedClock))
+                .updatedAt(LocalDateTime.now(fixedClock))
+                .build();
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(scamCategoryRepository.findAll()).thenReturn(List.of());
+        when(communitySignalRepository.findById(88L)).thenReturn(Optional.of(signal));
+        when(communityRagIngestClient.ingest(any(IngestPayload.class)))
+                .thenReturn(IngestResult.failure("AI_UNREACHABLE", "Không thể kết nối tới AI Service"));
+        when(communitySignalRepository.save(any(CommunitySignal.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AdminCommunitySignalActionResponse response = service.syncToRag(
+                1L,
+                AdminCommunitySignalActionRequest.builder().signalIds(List.of(88L)).build()
+        );
+
+        assertThat(response.getSucceeded()).isZero();
+        assertThat(response.getFailed()).isEqualTo(1);
+        assertThat(signal.getRagSyncStatus()).isEqualTo(RagSyncStatus.FAILED);
+        assertThat(signal.getRagLastError()).contains("AI Service");
+    }
+}

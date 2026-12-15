@@ -23,6 +23,8 @@ public class DataCollectorStatusResponse {
     private int lastInsertedCount;
     private int lastSkippedExistingCount;
     private int totalCleanedFileRecords;
+    private long ragSyncedCount;
+    private long totalSignalsCount;
     private List<CollectedIndicatorPreview> recentItems;
 
     @Data
@@ -30,6 +32,7 @@ public class DataCollectorStatusResponse {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class CollectedIndicatorPreview {
+        private Long signalId;
         private String indicatorType;
         private String normalizedValue;
         private String displayValue;
@@ -45,5 +48,8 @@ public class DataCollectorStatusResponse {
         private List<String> extractedFrom;
         private List<String> sourceUrls;
         private String evidenceSummary;
+        private String blacklistStatus;
+        private String ragSyncStatus;
+        private LocalDateTime ragSyncedAt;
     }
 }
