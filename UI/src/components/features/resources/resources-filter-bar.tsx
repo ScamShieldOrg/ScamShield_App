@@ -8,17 +8,20 @@ import {
   Bank,
   Broadcast,
   CaretDown,
+  Funnel,
   Globe,
   MagnifyingGlass,
   PhoneCall,
   ShieldCheck,
   ShieldWarning,
   SquaresFour,
+  UsersThree,
   X,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { ExpandableIconButton } from "@/components/shared/expandable-icon-action"
 import type {
+  CommunitySourceFilter,
   ResourceCategoryFilter,
   ResourceSortOrder,
   ResourceTab,
@@ -39,6 +42,21 @@ const TABS: {
     label: "Đã xác minh",
     Icon: ShieldCheck,
   },
+  {
+    id: "community",
+    label: "Cảnh báo cộng đồng",
+    Icon: UsersThree,
+  },
+]
+
+const COMMUNITY_SOURCE_OPTIONS: {
+  id: CommunitySourceFilter
+  label: string
+}[] = [
+  { id: "all", label: "Tất cả nguồn" },
+  { id: "facebook", label: "Facebook Group" },
+  { id: "tinnhiemmang", label: "Tín Nhiệm Mạng" },
+  { id: "chongluadao", label: "Chống Lừa Đảo" },
 ]
 
 const CATEGORY_OPTIONS: {
@@ -84,6 +102,7 @@ interface ResourcesTabSwitcherProps {
   onTabChange: (tab: ResourceTab) => void
   blacklistTotal?: number
   whitelistTotal?: number
+  communityTotal?: number
 }
 
 export function ResourcesTabSwitcher({
@@ -91,6 +110,7 @@ export function ResourcesTabSwitcher({
   onTabChange,
   blacklistTotal,
   whitelistTotal,
+  communityTotal,
 }: ResourcesTabSwitcherProps) {
   const handleTabKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
@@ -98,7 +118,8 @@ export function ResourcesTabSwitcher({
   ) => {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return
     event.preventDefault()
-    const nextIndex = (index + 1) % TABS.length
+    const delta = event.key === "ArrowRight" ? 1 : -1
+    const nextIndex = (index + delta + TABS.length) % TABS.length
     onTabChange(TABS[nextIndex].id)
     const buttons =
       event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
@@ -111,12 +132,17 @@ export function ResourcesTabSwitcher({
     <div
       role="tablist"
       aria-label="Chọn danh bạ tài nguyên"
-      className="inline-grid w-full shrink-0 grid-cols-2 gap-1 rounded-full border border-black/10 bg-muted/50 p-1 sm:inline-flex sm:w-auto dark:border-white/10"
+      className="inline-grid w-full shrink-0 grid-cols-3 gap-1 rounded-full border border-black/10 bg-muted/50 p-1 sm:inline-flex sm:w-auto dark:border-white/10"
     >
       {TABS.map((tab, index) => {
         const isActive = activeTab === tab.id
         const Icon = tab.Icon
-        const count = tab.id === "blacklist" ? blacklistTotal : whitelistTotal
+        const count =
+          tab.id === "blacklist"
+            ? blacklistTotal
+            : tab.id === "whitelist"
+              ? whitelistTotal
+              : communityTotal
 
         return (
           <button
@@ -171,6 +197,8 @@ interface ResourcesFilterBarProps {
   onSearchChange: (value: string) => void
   selectedCategory: ResourceCategoryFilter
   onCategoryChange: (category: ResourceCategoryFilter) => void
+  communitySource?: CommunitySourceFilter
+  onCommunitySourceChange?: (source: CommunitySourceFilter) => void
   sortOrder: ResourceSortOrder
   onSortOrderChange: (order: ResourceSortOrder) => void
   hasActiveFilters: boolean
@@ -183,11 +211,20 @@ export function ResourcesFilterBar({
   onSearchChange,
   selectedCategory,
   onCategoryChange,
+  communitySource = "all",
+  onCommunitySourceChange,
   sortOrder,
   onSortOrderChange,
   hasActiveFilters,
   onResetFilters,
 }: ResourcesFilterBarProps) {
+  const categoryOptions =
+    activeTab === "community"
+      ? CATEGORY_OPTIONS.filter((opt) =>
+          ["all", "phone", "website"].includes(opt.id)
+        )
+      : CATEGORY_OPTIONS
+
   return (
     <div className="flex flex-col gap-2.5 md:flex-row md:items-center">
       {/* Search Input */}
@@ -215,7 +252,9 @@ export function ResourcesFilterBar({
           placeholder={
             activeTab === "blacklist"
               ? "Tìm số điện thoại, đường dẫn, tài khoản ngân hàng..."
-              : "Tìm ngân hàng, doanh nghiệp, hotline hoặc tên miền chính thức..."
+              : activeTab === "community"
+                ? "Tìm số điện thoại, tên miền hoặc nội dung phản ánh cộng đồng..."
+                : "Tìm ngân hàng, doanh nghiệp, hotline hoặc tên miền chính thức..."
           }
           className="min-h-10 w-full rounded-lg border border-black/10 bg-card py-2 pr-9 pl-10 text-sm text-foreground shadow-2xs placeholder:text-muted-foreground/80 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
         />
@@ -231,9 +270,9 @@ export function ResourcesFilterBar({
         )}
       </div>
 
-      {/* Category Select (Blacklist only) + Sort Select + Reset */}
+      {/* Category Select + Community Source Select / Sort Select + Reset */}
       <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-        {activeTab === "blacklist" && (
+        {(activeTab === "blacklist" || activeTab === "community") && (
           <div className="relative min-w-0 flex-1 sm:w-48 sm:flex-none">
             <label htmlFor="resources-category-select" className="sr-only">
               Lọc theo loại tài nguyên
@@ -247,7 +286,7 @@ export function ResourcesFilterBar({
               }
               className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-black/10 bg-card py-2 pr-9 pl-10 text-sm font-medium text-foreground shadow-2xs transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
             >
-              {CATEGORY_OPTIONS.map((option) => (
+              {categoryOptions.map((option) => (
                 <option key={option.id} value={option.id}>
                   {option.label}
                 </option>
@@ -262,37 +301,71 @@ export function ResourcesFilterBar({
           </div>
         )}
 
-        <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
-          <label htmlFor="resources-sort-select" className="sr-only">
-            Sắp xếp danh sách
-          </label>
-          <ArrowsDownUp
-            aria-hidden="true"
-            size={15}
-            weight="bold"
-            className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground"
-          />
-          <select
-            id="resources-sort-select"
-            value={sortOrder}
-            onChange={(e) =>
-              onSortOrderChange(e.target.value as ResourceSortOrder)
-            }
-            className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-black/10 bg-card py-2 pr-9 pl-10 text-sm font-medium text-foreground shadow-2xs transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
-          >
-            <option value="newest">Mới cập nhật nhất</option>
-            <option value="name">Theo tên / giá trị (A–Z)</option>
-            {activeTab === "blacklist" && (
-              <option value="reports">Lượt cảnh báo nhiều nhất</option>
-            )}
-          </select>
-          <CaretDown
-            aria-hidden="true"
-            size={14}
-            weight="bold"
-            className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground"
-          />
-        </div>
+        {activeTab === "community" && onCommunitySourceChange ? (
+          <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
+            <label htmlFor="resources-community-source-select" className="sr-only">
+              Lọc theo nguồn cộng đồng
+            </label>
+            <Funnel
+              aria-hidden="true"
+              size={15}
+              weight="bold"
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground"
+            />
+            <select
+              id="resources-community-source-select"
+              value={communitySource}
+              onChange={(e) =>
+                onCommunitySourceChange(e.target.value as CommunitySourceFilter)
+              }
+              className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-black/10 bg-card py-2 pr-9 pl-10 text-sm font-medium text-foreground shadow-2xs transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
+            >
+              {COMMUNITY_SOURCE_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <CaretDown
+              aria-hidden="true"
+              size={14}
+              weight="bold"
+              className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground"
+            />
+          </div>
+        ) : (
+          <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
+            <label htmlFor="resources-sort-select" className="sr-only">
+              Sắp xếp danh sách
+            </label>
+            <ArrowsDownUp
+              aria-hidden="true"
+              size={15}
+              weight="bold"
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground"
+            />
+            <select
+              id="resources-sort-select"
+              value={sortOrder}
+              onChange={(e) =>
+                onSortOrderChange(e.target.value as ResourceSortOrder)
+              }
+              className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-black/10 bg-card py-2 pr-9 pl-10 text-sm font-medium text-foreground shadow-2xs transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/10"
+            >
+              <option value="newest">Mới cập nhật nhất</option>
+              <option value="name">Theo tên / giá trị (A–Z)</option>
+              {activeTab === "blacklist" && (
+                <option value="reports">Lượt cảnh báo nhiều nhất</option>
+              )}
+            </select>
+            <CaretDown
+              aria-hidden="true"
+              size={14}
+              weight="bold"
+              className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground"
+            />
+          </div>
+        )}
 
         {hasActiveFilters && (
           <ExpandableIconButton

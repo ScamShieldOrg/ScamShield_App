@@ -14,6 +14,7 @@ import com.be.scamshield.security.CustomUserDetailsService;
 import com.be.scamshield.security.JwtAuthenticationEntryPoint;
 import com.be.scamshield.security.JwtTokenProvider;
 import com.be.scamshield.security.UserPrincipal;
+import com.be.scamshield.service.ICommunitySignalService;
 import com.be.scamshield.serviceImpl.PartnerProfileServiceImpl;
 import com.be.scamshield.external.SupabaseStorageService;
 import com.be.scamshield.serviceImpl.ResourceServiceImpl;
@@ -62,6 +63,7 @@ class PartnerProfileControllerTest {
     @MockitoBean private UserRepository users;
     @MockitoBean private PasswordEncoder passwordEncoder;
     @MockitoBean private ResourceRepository resources;
+    @MockitoBean private ICommunitySignalService communitySignalService;
     @MockitoBean private SupabaseStorageService storage;
     @MockitoBean private WhitelistResourceRepository whitelist;
     @MockitoBean private JwtTokenProvider tokenProvider;

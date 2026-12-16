@@ -101,6 +101,12 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
       features?.url_analysis?.is_in_official_whitelist &&
         detectedUrls.length > 0
     )
+  const isCommunitySignal = data.decided_by_stage === "COMMUNITY_SIGNAL"
+  const communitySearchTerm =
+    data.matched_indicator?.value ||
+    detectedPhones[0] ||
+    detectedUrls[0] ||
+    ""
 
   const signalCount =
     1 +
@@ -245,7 +251,9 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
                         ? "bg-rose-600 dark:bg-rose-400"
                         : isDirectoryWhitelist
                           ? "bg-emerald-600 dark:bg-emerald-400"
-                          : "bg-slate-400 dark:bg-slate-500"
+                          : isCommunitySignal
+                            ? "bg-amber-500 dark:bg-amber-400"
+                            : "bg-slate-400 dark:bg-slate-500"
                     )}
                   />
                   <div className="min-w-0 space-y-1">
@@ -257,28 +265,41 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
                         ? `Trùng khớp danh sách cảnh báo (${data.matched_indicator?.value}).`
                         : isDirectoryWhitelist
                           ? "Trùng khớp tài nguyên tổ chức / ngân hàng chính thức đã xác minh."
-                          : curatedOnlyCheck
-                            ? "Chưa có trong danh sách cảnh báo lẫn tài nguyên xác minh (loại này chỉ tra cứu tài nguyên, không dùng AI)."
-                            : "Chưa nằm trong danh sách đen quốc gia và không thuộc tài nguyên cổng chính thức."}
+                          : isCommunitySignal
+                            ? "Chưa nằm trong Blacklist xác minh, nhưng có phản ánh tham khảo từ nguồn cộng đồng (chưa xác minh)."
+                            : curatedOnlyCheck
+                              ? "Chưa có trong danh sách cảnh báo lẫn tài nguyên xác minh (loại này chỉ tra cứu tài nguyên, không dùng AI)."
+                              : "Chưa nằm trong danh sách đen quốc gia và không thuộc tài nguyên cổng chính thức."}
                     </p>
                   </div>
                 </div>
 
-                {data.matched_indicator ? (
+                {data.matched_indicator || isCommunitySignal ? (
                   <Link
                     href={{
                       pathname: "/guest/blacklist",
                       query: {
-                        search: data.matched_indicator.value,
+                        ...(communitySearchTerm
+                          ? { search: communitySearchTerm }
+                          : {}),
                         tab:
                           data.decided_by_stage === "WHITELIST"
                             ? "whitelist"
-                            : "blacklist",
+                            : isCommunitySignal
+                              ? "community"
+                              : "blacklist",
                       },
                     }}
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors duration-120 hover:bg-muted dark:border-white/12"
+                    className={cn(
+                      "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition-colors duration-120",
+                      isCommunitySignal
+                        ? "border-amber-500/30 bg-amber-500/10 text-amber-900 hover:bg-amber-500/20 dark:text-amber-200"
+                        : "border-border bg-background text-foreground hover:bg-muted dark:border-white/12"
+                    )}
                   >
-                    <span>Tài nguyên</span>
+                    <span>
+                      {isCommunitySignal ? "Cảnh báo cộng đồng" : "Tài nguyên"}
+                    </span>
                     <ArrowRight aria-hidden="true" size={13} weight="bold" />
                   </Link>
                 ) : (

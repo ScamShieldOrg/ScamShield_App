@@ -87,3 +87,46 @@ export interface BlacklistApiResponse {
   message: string
   data: PaginatedBlacklistResponse
 }
+
+export interface CommunityFeedItem {
+  id: number
+  indicatorType: string
+  normalizedValue: string
+  displayValue: string
+  categoryCode: string | null
+  categoryName: string | null
+  sourceName: string
+  sourceUrl: string | null
+  reportedAt: string | null
+  evidenceSummary: string | null
+  extractedFrom: string[]
+  verdict: string | null
+  riskScore: number
+  blacklistStatus: string
+  updatedAt: string | null
+}
+
+export interface CommunityFeedFilterRequest {
+  page?: number
+  size?: number
+  keyword?: string
+  source?: string
+  indicatorType?: string
+  categoryCode?: string
+}
+
+export interface PaginatedCommunityFeedResponse {
+  data: CommunityFeedItem[]
+  currentPage: number
+  totalItems: number
+  totalPages: number
+  pageSize: number
+  hasNext: boolean
+  hasPrevious: boolean
+}
+
+export interface CommunityFeedApiResponse {
+  isSuccess: boolean
+  message: string
+  data: PaginatedCommunityFeedResponse
+}

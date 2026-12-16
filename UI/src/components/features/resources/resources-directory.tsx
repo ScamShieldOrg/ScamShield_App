@@ -7,11 +7,12 @@ import {
   ArrowCounterClockwise,
   CaretLeft,
   CaretRight,
+  Info,
   ShieldPlus,
   WarningCircle,
 } from "@phosphor-icons/react"
 import { resourceService } from "@/features/resources/services/resource.service"
-import type { BlackItem } from "@/types/resource"
+import type { BlackItem, CommunityFeedItem } from "@/types/resource"
 import { useAuthStore } from "@/store/auth.store"
 import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
@@ -25,6 +26,7 @@ import {
 } from "./resources-filter-bar"
 import { BlacklistItemRow } from "./blacklist-item-row"
 import { WhitelistItemRow } from "./whitelist-item-row"
+import { CommunityFeedRow } from "./community-feed-row"
 import { ResourceDetailModal } from "./resource-detail-modal"
 import {
   buildResourcePagination,
@@ -33,6 +35,7 @@ import {
   isAbortOrCancelError,
   sortBlacklistItems,
   toWhitelistViewItem,
+  type CommunitySourceFilter,
   type ResourceCategoryFilter,
   type ResourceSortOrder,
   type ResourceTab,
@@ -83,6 +86,8 @@ export function ResourcesDirectory({
   const [debouncedSearch, setDebouncedSearch] = useState(initialSearch)
   const [selectedCategory, setSelectedCategory] =
     useState<ResourceCategoryFilter>("all")
+  const [communitySource, setCommunitySource] =
+    useState<CommunitySourceFilter>("all")
   const [sortOrder, setSortOrder] = useState<ResourceSortOrder>("newest")
   const [currentPage, setCurrentPage] = useState(1)
   const [retryKey, setRetryKey] = useState(0)
@@ -101,6 +106,13 @@ export function ResourcesDirectory({
   )
   const [whitelistTotalPages, setWhitelistTotalPages] = useState(1)
 
+  const [communityData, setCommunityData] = useState<CommunityFeedItem[]>([])
+  const [communityError, setCommunityError] = useState<string | null>(null)
+  const [communityTotal, setCommunityTotal] = useState<number | undefined>(
+    undefined
+  )
+  const [communityTotalPages, setCommunityTotalPages] = useState(1)
+
   const [selectedBlacklistItem, setSelectedBlacklistItem] =
     useState<BlackItem | null>(null)
   const [selectedWhitelistItem, setSelectedWhitelistItem] =
@@ -113,8 +125,10 @@ export function ResourcesDirectory({
   const token = useAuthStore((state) => state.token)
   const user = useAuthStore((state) => state.user)
   const checkHref = token || user ? "/user/check" : "/guest/check"
+  const reportHref = "/user/reports/new"
+  const disputeHref = token || user ? "/user/dispute" : "/guest/dispute"
 
-  const requestKey = `${activeTab}|${debouncedSearch}|${selectedCategory}|${sortOrder}|${currentPage}|${retryKey}`
+  const requestKey = `${activeTab}|${debouncedSearch}|${selectedCategory}|${communitySource}|${sortOrder}|${currentPage}|${retryKey}`
   const [settledRequestKey, setSettledRequestKey] = useState<string | null>(
     null
   )
@@ -170,7 +184,7 @@ export function ResourcesDirectory({
           )
           setSettledRequestKey(requestKey)
         })
-    } else {
+    } else if (activeTab === "whitelist") {
       resourceService
         .getWhiteList(
           {
@@ -199,6 +213,42 @@ export function ResourcesDirectory({
           )
           setSettledRequestKey(requestKey)
         })
+    } else {
+      const indicatorType =
+        selectedCategory === "phone"
+          ? "PHONE"
+          : selectedCategory === "website"
+            ? "URL"
+            : undefined
+      resourceService
+        .getCommunityFeed(
+          {
+            page: Math.max(0, currentPage - 1),
+            size: PAGE_SIZE,
+            keyword: debouncedSearch.trim() || undefined,
+            source: communitySource === "all" ? undefined : communitySource,
+            indicatorType,
+          },
+          controller.signal
+        )
+        .then((res) => {
+          if (!active) return
+          setCommunityData(res.data || [])
+          setCommunityTotal(res.totalItems ?? 0)
+          setCommunityTotalPages(Math.max(1, res.totalPages || 1))
+          setCommunityError(null)
+          setSettledRequestKey(requestKey)
+        })
+        .catch((err) => {
+          if (!active || isAbortOrCancelError(err)) return
+          setCommunityError(
+            extractResourceErrorMessage(
+              err,
+              "Không thể tải nguồn tin cảnh báo cộng đồng từ máy chủ."
+            )
+          )
+          setSettledRequestKey(requestKey)
+        })
     }
 
     return () => {
@@ -210,6 +260,7 @@ export function ResourcesDirectory({
     currentPage,
     debouncedSearch,
     selectedCategory,
+    communitySource,
     sortOrder,
     retryKey,
     requestKey,
@@ -238,6 +289,14 @@ export function ResourcesDirectory({
     if (nextTab === "whitelist" && sortOrder === "reports") {
       setSortOrder("newest")
     }
+    if (
+      nextTab === "community" &&
+      selectedCategory !== "all" &&
+      selectedCategory !== "phone" &&
+      selectedCategory !== "website"
+    ) {
+      setSelectedCategory("all")
+    }
   }
 
   const handleSearchChange = (value: string) => {
@@ -250,6 +309,11 @@ export function ResourcesDirectory({
     setCurrentPage(1)
   }
 
+  const handleCommunitySourceChange = (source: CommunitySourceFilter) => {
+    setCommunitySource(source)
+    setCurrentPage(1)
+  }
+
   const handleSortOrderChange = (order: ResourceSortOrder) => {
     setSortOrder(order)
     setCurrentPage(1)
@@ -259,13 +323,18 @@ export function ResourcesDirectory({
     setSearchQuery("")
     setDebouncedSearch("")
     setSelectedCategory("all")
+    setCommunitySource("all")
     setSortOrder("newest")
     setCurrentPage(1)
   }
 
   const handlePageChange = (nextPage: number) => {
     const maxPages =
-      activeTab === "blacklist" ? blacklistTotalPages : whitelistTotalPages
+      activeTab === "blacklist"
+        ? blacklistTotalPages
+        : activeTab === "whitelist"
+          ? whitelistTotalPages
+          : communityTotalPages
     if (nextPage < 1 || nextPage > maxPages) return
     setCurrentPage(nextPage)
     resultsAnchorRef.current?.scrollIntoView({
@@ -277,25 +346,45 @@ export function ResourcesDirectory({
   const handleRetry = () => {
     if (activeTab === "blacklist") {
       setBlacklistError(null)
-    } else {
+    } else if (activeTab === "whitelist") {
       setWhitelistError(null)
+    } else {
+      setCommunityError(null)
     }
     setRetryKey((prev) => prev + 1)
   }
 
   const activeError =
-    activeTab === "blacklist" ? blacklistError : whitelistError
+    activeTab === "blacklist"
+      ? blacklistError
+      : activeTab === "whitelist"
+        ? whitelistError
+        : communityError
   const activeTotal =
-    activeTab === "blacklist" ? (blacklistTotal ?? 0) : (whitelistTotal ?? 0)
+    activeTab === "blacklist"
+      ? (blacklistTotal ?? 0)
+      : activeTab === "whitelist"
+        ? (whitelistTotal ?? 0)
+        : (communityTotal ?? 0)
   const activeTotalPages =
-    activeTab === "blacklist" ? blacklistTotalPages : whitelistTotalPages
+    activeTab === "blacklist"
+      ? blacklistTotalPages
+      : activeTab === "whitelist"
+        ? whitelistTotalPages
+        : communityTotalPages
   const activeCount =
-    activeTab === "blacklist" ? displayedBlacklist.length : whitelistData.length
+    activeTab === "blacklist"
+      ? displayedBlacklist.length
+      : activeTab === "whitelist"
+        ? whitelistData.length
+        : communityData.length
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
-    (activeTab === "blacklist" && selectedCategory !== "all") ||
-    sortOrder !== "newest"
+    ((activeTab === "blacklist" || activeTab === "community") &&
+      selectedCategory !== "all") ||
+    (activeTab === "community" && communitySource !== "all") ||
+    (activeTab !== "community" && sortOrder !== "newest")
 
   const paginationTokens = buildResourcePagination(
     currentPage,
@@ -329,6 +418,7 @@ export function ResourcesDirectory({
               onTabChange={handleTabChange}
               blacklistTotal={blacklistTotal}
               whitelistTotal={whitelistTotal}
+              communityTotal={communityTotal}
             />
           </header>
 
@@ -338,11 +428,39 @@ export function ResourcesDirectory({
             onSearchChange={handleSearchChange}
             selectedCategory={selectedCategory}
             onCategoryChange={handleCategoryChange}
+            communitySource={communitySource}
+            onCommunitySourceChange={handleCommunitySourceChange}
             sortOrder={sortOrder}
             onSortOrderChange={handleSortOrderChange}
             hasActiveFilters={hasActiveFilters}
             onResetFilters={handleResetFilters}
           />
+
+          {activeTab === "community" && (
+            <div
+              role="note"
+              className="flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-950 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-100"
+            >
+              <Info
+                aria-hidden="true"
+                size={18}
+                weight="duotone"
+                className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-300"
+              />
+              <div>
+                <p className="font-semibold">
+                  Nguồn tin tham khảo từ cộng đồng (Chưa xác minh chính thức)
+                </p>
+                <p className="mt-0.5 opacity-90">
+                  Các bản ghi dưới đây được tổng hợp từ phản ánh cộng đồng
+                  (Facebook, Tín Nhiệm Mạng, Chống Lừa Đảo...) và tách biệt hoàn
+                  toàn với Danh sách đen đã kiểm duyệt. Hãy tự kiểm chứng qua
+                  kênh chính thức, gửi bằng chứng xác thực nếu gặp lừa đảo, hoặc
+                  khiếu nại gỡ bỏ nếu có nhầm lẫn.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Recoverable Error State */}
           <AnimatePresence initial={false}>
@@ -352,7 +470,9 @@ export function ResourcesDirectory({
                 title={
                   activeTab === "blacklist"
                     ? "Không thể tải danh sách cảnh báo"
-                    : "Không thể tải danh bạ xác minh"
+                    : activeTab === "whitelist"
+                      ? "Không thể tải danh bạ xác minh"
+                      : "Không thể tải nguồn tin cảnh báo cộng đồng"
                 }
                 message={activeError}
                 preserveDraftHint={false}
@@ -375,7 +495,9 @@ export function ResourcesDirectory({
                 <h2 className="mt-4 font-heading text-base font-bold tracking-[-0.02em] text-foreground">
                   {activeTab === "blacklist"
                     ? "Không tìm thấy cảnh báo nào phù hợp"
-                    : "Không tìm thấy đơn vị xác minh nào phù hợp"}
+                    : activeTab === "whitelist"
+                      ? "Không tìm thấy đơn vị xác minh nào phù hợp"
+                      : "Không tìm thấy phản ánh cộng đồng nào phù hợp"}
                 </h2>
                 <p className="mt-1.5 max-w-[48ch] text-sm leading-relaxed text-muted-foreground">
                   {hasActiveFilters
@@ -417,7 +539,7 @@ export function ResourcesDirectory({
                   />
                 ))}
               </ul>
-            ) : (
+            ) : activeTab === "whitelist" ? (
               <ul className="divide-y divide-border/70">
                 {whitelistData.map((item) => (
                   <WhitelistItemRow
@@ -426,6 +548,17 @@ export function ResourcesDirectory({
                     copiedKey={copiedKey}
                     onCopy={handleCopy}
                     onSelectDetail={setSelectedWhitelistItem}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <ul className="divide-y divide-border/70">
+                {communityData.map((item) => (
+                  <CommunityFeedRow
+                    key={item.id}
+                    item={item}
+                    reportHref={reportHref}
+                    disputeHref={disputeHref}
                   />
                 ))}
               </ul>

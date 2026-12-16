@@ -13,14 +13,24 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecificationExecutor<Report> {
 
     Optional<Report> findFirstByReporterUser_IdAndIndicator_IdInAndStatusInOrderByIdDesc(
             Long reporterId, List<Long> indicatorIds, List<ReportStatus> statuses);
+
+    boolean existsByIndicator_IdAndStatusIn(Long indicatorId, List<ReportStatus> statuses);
+
+    @Query("SELECT DISTINCT r.indicator.id FROM Report r WHERE r.indicator.id IN :ids AND r.status IN :statuses")
+    Set<Long> findIndicatorIdsWithReportStatusIn(
+            @Param("ids") Collection<Long> ids,
+            @Param("statuses") Collection<ReportStatus> statuses
+    );
 
     List<Report> findByReporterUser_IdAndIndicator_IdInAndStatusOrderByIdDesc(
             Long reporterId, List<Long> indicatorIds, ReportStatus status);
