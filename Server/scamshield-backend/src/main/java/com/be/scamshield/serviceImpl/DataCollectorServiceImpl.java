@@ -267,24 +267,55 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
 
     private List<CleanedRecord> readCleanedFile(Path collectorDir) {
         Path jsonPath = collectorDir.resolve("output").resolve("cleaned").resolve("cleaned_scam_phones.json");
-        if (!Files.exists(jsonPath)) {
+        if (!Files.exists(jsonPath) || !Files.isRegularFile(jsonPath)) {
+            throw new BadRequestException(
+                    "Không tìm thấy tệp dữ liệu đã làm sạch (cleaned_scam_phones.json). Vui lòng bật quét từ trang nguồn trước."
+            );
+        }
+        if (!Files.isReadable(jsonPath)) {
+            throw new BadRequestException(
+                    "Không thể đọc tệp dữ liệu đã làm sạch (cleaned_scam_phones.json)."
+            );
+        }
+        try {
+            List<CleanedRecord> records = objectMapper.readValue(jsonPath.toFile(), new TypeReference<>() {});
+            if (records == null) {
+                throw new BadRequestException(
+                        "Tệp dữ liệu đã làm sạch (cleaned_scam_phones.json) không đúng định dạng mảng JSON."
+                );
+            }
+            return records;
+        } catch (BadRequestException ex) {
+            throw ex;
+        } catch (Exception e) {
+            log.warn("[DataCollector] Failed to parse {}: {}", jsonPath, e.getMessage());
+            throw new BadRequestException(
+                    "Tệp dữ liệu đã làm sạch (cleaned_scam_phones.json) bị lỗi định dạng JSON hoặc không thể đọc."
+            );
+        }
+    }
+
+    private List<CleanedRecord> readCleanedFileOptional(Path collectorDir) {
+        Path jsonPath = collectorDir.resolve("output").resolve("cleaned").resolve("cleaned_scam_phones.json");
+        if (!Files.exists(jsonPath) || !Files.isRegularFile(jsonPath)) {
             return Collections.emptyList();
         }
         try {
-            return objectMapper.readValue(jsonPath.toFile(), new TypeReference<>() {});
+            List<CleanedRecord> records = objectMapper.readValue(jsonPath.toFile(), new TypeReference<>() {});
+            return records != null ? records : Collections.emptyList();
         } catch (Exception e) {
-            log.warn("[DataCollector] Could not parse {}: {}", jsonPath, e.getMessage());
+            log.warn("[DataCollector] Could not read preview from {}: {}", jsonPath, e.getMessage());
             return Collections.emptyList();
         }
     }
 
     private int countCleanedRecords() {
-        return readCleanedFile(resolveCollectorDir()).size();
+        return readCleanedFileOptional(resolveCollectorDir()).size();
     }
 
     private List<CollectedIndicatorPreview> readCleanedPreviews(int limit) {
         Map<String, String> taxonomyNames = loadTaxonomyCategoryNames();
-        return readCleanedFile(resolveCollectorDir()).stream()
+        return readCleanedFileOptional(resolveCollectorDir()).stream()
                 .limit(limit)
                 .map(r -> CollectedIndicatorPreview.builder()
                         .indicatorType(r.getIndicatorType() != null ? r.getIndicatorType() : "PHONE")
