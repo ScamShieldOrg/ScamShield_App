@@ -128,7 +128,7 @@ public class CommunityRagIngestClient {
                     .build();
 
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            if (response.statusCode() != 200 && response.statusCode() != 201) {
                 log.warn("[CommunityRAG] Ingest HTTP failure: docId={}, status={}", payload.documentId(), response.statusCode());
                 return IngestResult.failure(
                         "HTTP_" + response.statusCode(),
@@ -136,21 +136,26 @@ public class CommunityRagIngestClient {
                 );
             }
 
-            String externalId = payload.documentId();
             try {
                 JsonNode root = json.readTree(response.body());
+                String statusText = root.path("status").asText("");
                 String returnedId = root.path("data").path("document_id").asText("");
                 if (returnedId.isBlank()) {
                     returnedId = root.path("document_id").asText("");
                 }
-                if (!returnedId.isBlank()) {
-                    externalId = returnedId;
+                if (!"success".equalsIgnoreCase(statusText) || returnedId.isBlank()) {
+                    return IngestResult.failure(
+                            "INVALID_RAG_RECEIPT",
+                            "AI Service không trả về xác nhận nạp tài liệu hợp lệ"
+                    );
                 }
-            } catch (Exception ignored) {
-                // Keep documentId fallback when AI returns empty 200/202 body.
+                return IngestResult.ok(returnedId);
+            } catch (Exception parseEx) {
+                return IngestResult.failure(
+                        "INVALID_RAG_RECEIPT",
+                        "Phản hồi xác nhận từ AI Service không đúng định dạng JSON"
+                );
             }
-
-            return IngestResult.ok(externalId);
         } catch (HttpTimeoutException ex) {
             log.warn("[CommunityRAG] Ingest timed out: docId={}", payload.documentId());
             return IngestResult.failure("AI_TIMEOUT", "Kết nối tới AI Service vượt quá thời gian chờ");

@@ -226,6 +226,7 @@ class CommunitySignalServiceImplTest {
                 .doesNotContain("0987.654.321")
                 .doesNotContain("fake@scam.vn")
                 .doesNotContain("1903847562819");
+        assertThat(payloadCaptor.getValue().sourceUrl()).isNull();
 
         verify(auditLogRepository).append(any(AuditLog.class));
     }
@@ -297,5 +298,95 @@ class CommunitySignalServiceImplTest {
 
         assertThat(previews).hasSize(1);
         assertThat(previews.getFirst().getBlacklistStatus()).isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void getRecentPreviewsAppliesPrecedenceAcrossAllDuplicateIndicatorIds() {
+        CommunitySignal urlSignal = CommunitySignal.builder()
+                .id(21L)
+                .indicatorType(IndicatorType.URL)
+                .normalizedValue("dup-scam.vn")
+                .displayValue("dup-scam.vn")
+                .categoryCode("OTHER_SPAM")
+                .sourceName("tinnhiemmang")
+                .blacklistStatus(CommunitySignalBlacklistStatus.UNVERIFIED)
+                .ragSyncStatus(RagSyncStatus.NOT_SYNCED)
+                .createdAt(LocalDateTime.now(fixedClock))
+                .updatedAt(LocalDateTime.now(fixedClock))
+                .build();
+        CommunitySignal phoneSignal = CommunitySignal.builder()
+                .id(22L)
+                .indicatorType(IndicatorType.PHONE)
+                .normalizedValue("0912345678")
+                .displayValue("0912.345.678")
+                .categoryCode("OTHER_SPAM")
+                .sourceName("facebook")
+                .blacklistStatus(CommunitySignalBlacklistStatus.UNVERIFIED)
+                .ragSyncStatus(RagSyncStatus.NOT_SYNCED)
+                .createdAt(LocalDateTime.now(fixedClock))
+                .updatedAt(LocalDateTime.now(fixedClock))
+                .build();
+
+        Indicator urlInd1 = Indicator.builder().id(301L).type(IndicatorType.URL).normalizedValue("dup-scam.vn").build();
+        Indicator urlInd2 = Indicator.builder().id(302L).type(IndicatorType.URL).normalizedValue("dup-scam.vn").build();
+        Indicator phoneInd1 = Indicator.builder().id(401L).type(IndicatorType.PHONE).normalizedValue("0912345678").build();
+        Indicator phoneInd2 = Indicator.builder().id(402L).type(IndicatorType.PHONE).normalizedValue("0912345678").build();
+
+        when(scamCategoryRepository.findAll()).thenReturn(List.of());
+        when(communitySignalRepository.findTop200ByOrderByUpdatedAtDescIdDesc()).thenReturn(List.of(urlSignal, phoneSignal));
+        when(indicatorRepository.findByTypeAndNormalizedValueInOrderByIdAsc(eq(IndicatorType.URL), any()))
+                .thenReturn(List.of(urlInd1, urlInd2));
+        when(indicatorRepository.findByTypeAndNormalizedValueInOrderByIdAsc(eq(IndicatorType.PHONE), any()))
+                .thenReturn(List.of(phoneInd1, phoneInd2));
+        // Only the second indicator in each duplicate group is confirmed / queued
+        when(confirmedIndicatorRepository.findActiveIndicatorIds(any()))
+                .thenReturn(java.util.Set.of(302L));
+        when(reportRepository.findIndicatorIdsWithReportStatusIn(any(), any()))
+                .thenReturn(java.util.Set.of(301L, 402L));
+
+        var previews = service.getRecentPreviews(200);
+
+        assertThat(previews).hasSize(2);
+        assertThat(previews.get(0).getBlacklistStatus()).isEqualTo("CONFIRMED");
+        assertThat(previews.get(1).getBlacklistStatus()).isEqualTo("QUEUED_REPORT");
+    }
+
+    @Test
+    void upsertInvalidatesRagSyncStatusWhenSyncedSignalContentChanges() {
+        CommunitySignal existing = CommunitySignal.builder()
+                .id(60L)
+                .indicatorType(IndicatorType.PHONE)
+                .normalizedValue("0988777666")
+                .displayValue("0988.777.666")
+                .categoryCode("GIA_DANH_NGAN_HANG")
+                .sourceName("facebook")
+                .sourceUrl("https://www.facebook.com/groups/scam/posts/1")
+                .evidenceSummary("Bằng chứng cũ")
+                .riskScore(80)
+                .blacklistStatus(CommunitySignalBlacklistStatus.UNVERIFIED)
+                .ragSyncStatus(RagSyncStatus.SYNCED)
+                .ragSyncedAt(LocalDateTime.now(fixedClock).minusDays(1))
+                .createdAt(LocalDateTime.now(fixedClock).minusDays(2))
+                .updatedAt(LocalDateTime.now(fixedClock).minusDays(1))
+                .build();
+
+        when(indicatorRepository.findFirstByTypeAndNormalizedValueOrderByIdAsc(IndicatorType.PHONE, "0988777666"))
+                .thenReturn(Optional.empty());
+        when(communitySignalRepository.findByIndicatorTypeAndNormalizedValue(IndicatorType.PHONE, "0988777666"))
+                .thenReturn(Optional.of(existing));
+        when(communitySignalRepository.save(any(CommunitySignal.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CleanedSignalInput refreshed = new CleanedSignalInput(
+                "PHONE", "0988777666", "0988.777.666", "GIA_DANH_NGAN_HANG",
+                "SCAM", "SCAMMER_CANDIDATE", "SEEN_BEFORE", "2026-12-15", 85,
+                List.of("facebook"), List.of("post"), List.of("https://www.facebook.com/groups/scam/posts/1"),
+                "Kịch bản mới cập nhật: giả danh tổng đài khóa thẻ"
+        );
+
+        UpsertSummary summary = service.upsertFromCleanedRecords(List.of(refreshed), false);
+
+        assertThat(summary.updatedCount()).isEqualTo(1);
+        assertThat(existing.getRagSyncStatus()).isEqualTo(RagSyncStatus.NOT_SYNCED);
+        assertThat(existing.getRagSyncedAt()).isNull();
     }
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   ArrowClockwise,
   Brain,
@@ -202,15 +202,46 @@ export function AdminDataCollectorDashboard() {
   const [sourceFilter, setSourceFilter] = useState<SourceFilterKey>("ALL")
   const [currentPage, setCurrentPage] = useState(1)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [pollError, setPollError] = useState<string | null>(null)
+  const [retryingPoll, setRetryingPoll] = useState(false)
+  const [overlayDismissed, setOverlayDismissed] = useState(false)
 
   const isFacebookSource = site === "facebook"
   const isCollecting = runningManual || Boolean(status?.running)
+
+  const handlePolledStatus = useCallback((data: DataCollectorStatus) => {
+    setStatus(data)
+    setPollError(null)
+    if (!data.running) {
+      setElapsedSeconds(0)
+      setOverlayDismissed(false)
+      if (data.lastRunStatus === "FAILED") {
+        const message = data.lastMessage || "Thu thập dữ liệu thất bại."
+        setError(message)
+        toast.error(message)
+      } else if (data.lastInsertedCount > 0) {
+        setError(null)
+        toast.success(
+          `Đã thu thập thêm ${data.lastInsertedCount} bản ghi mới (bỏ qua ${data.lastSkippedExistingCount} bản ghi đã có).`
+        )
+      } else {
+        setError(null)
+        toast.info(
+          `Hoàn tất quét nguồn — không có thêm bản ghi mới (bỏ qua ${data.lastSkippedExistingCount} bản ghi đã có).`
+        )
+      }
+    }
+  }, [])
 
   async function loadStatus() {
     setLoading(true)
     try {
       const data = await adminDataCollector.getStatus()
       setStatus(data)
+      setPollError(null)
+      if (!data.running) {
+        setOverlayDismissed(false)
+      }
       setError(null)
     } catch (cause: unknown) {
       setError(
@@ -220,6 +251,22 @@ export function AdminDataCollectorDashboard() {
       )
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function handleRetryPoll() {
+    setRetryingPoll(true)
+    try {
+      const data = await adminDataCollector.getStatus()
+      handlePolledStatus(data)
+    } catch (cause: unknown) {
+      setPollError(
+        cause instanceof Error
+          ? cause.message
+          : "Không thể kiểm tra trạng thái tiến trình thu thập."
+      )
+    } finally {
+      setRetryingPoll(false)
     }
   }
 
@@ -266,32 +313,27 @@ export function AdminDataCollectorDashboard() {
         .getStatus()
         .then((data) => {
           if (!active) return
-          setStatus(data)
-          if (!data.running) {
-            setElapsedSeconds(0)
-            if (data.lastInsertedCount > 0) {
-              toast.success(
-                `Đã thu thập thêm ${data.lastInsertedCount} bản ghi mới (bỏ qua ${data.lastSkippedExistingCount} bản ghi đã có).`
-              )
-            } else {
-              toast.info(
-                `Hoàn tất quét nguồn — không có thêm bản ghi mới (bỏ qua ${data.lastSkippedExistingCount} bản ghi đã có).`
-              )
-            }
-          }
+          handlePolledStatus(data)
         })
-        .catch(() => {
-          // Ignore transient poll errors; user can still click Refresh manually.
+        .catch((cause: unknown) => {
+          if (!active) return
+          setPollError(
+            cause instanceof Error
+              ? cause.message
+              : "Không thể kiểm tra trạng thái tiến trình thu thập."
+          )
         })
     }, 3000)
     return () => {
       active = false
       window.clearInterval(poller)
     }
-  }, [status?.running, runningManual])
+  }, [status?.running, runningManual, handlePolledStatus])
 
   async function handleRunManual() {
     setElapsedSeconds(0)
+    setOverlayDismissed(false)
+    setPollError(null)
     setRunningManual(true)
     setError(null)
     try {
@@ -309,7 +351,11 @@ export function AdminDataCollectorDashboard() {
       })
       setStatus(updated)
       setCurrentPage(1)
-      if (updated.lastInsertedCount > 0) {
+      if (updated.lastRunStatus === "FAILED") {
+        const message = updated.lastMessage || "Thu thập dữ liệu thất bại."
+        setError(message)
+        toast.error(message)
+      } else if (updated.lastInsertedCount > 0) {
         toast.success(
           `Đã thu thập và cập nhật ${updated.lastInsertedCount} bản ghi mới (bỏ qua ${updated.lastSkippedExistingCount} bản ghi đã có).`
         )
@@ -434,7 +480,7 @@ export function AdminDataCollectorDashboard() {
       const res = await adminDataCollector.syncSignalsToRag(selectedSignalIds)
       if (res.succeeded > 0 && res.failed === 0) {
         toast.success(
-          `Đã nạp ${res.succeeded} kịch bản (đã ẩn thông tin cá nhân) vào kho dữ liệu AI.`
+          `Đã nạp ${res.succeeded} kịch bản (đã che SĐT, STK, email theo mẫu) vào kho dữ liệu AI.`
         )
       } else if (res.succeeded > 0) {
         toast.warning(
@@ -911,7 +957,7 @@ export function AdminDataCollectorDashboard() {
         )}
       </div>
 
-      {isCollecting && (
+      {isCollecting && !overlayDismissed && (
         <div
           role="dialog"
           aria-modal="true"
@@ -938,6 +984,34 @@ export function AdminDataCollectorDashboard() {
                 </p>
               </div>
             </div>
+
+            {pollError && (
+              <div
+                role="alert"
+                className="space-y-2.5 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+              >
+                <p className="font-medium">
+                  Không thể kiểm tra trạng thái thu thập: {pollError}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleRetryPoll()}
+                    disabled={retryingPoll}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-rose-700 px-3 py-1.5 font-medium text-white hover:bg-rose-800 disabled:opacity-50"
+                  >
+                    {retryingPoll ? "Đang thử lại..." : "Thử lại"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOverlayDismissed(true)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-rose-300 bg-white px-3 py-1.5 font-medium text-rose-800 hover:bg-rose-100"
+                  >
+                    Đóng hộp thoại
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2">
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">

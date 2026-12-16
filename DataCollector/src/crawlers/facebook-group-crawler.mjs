@@ -2,8 +2,26 @@ import { handleInteractiveGate, openBrowserSession, randomDelay } from './base-c
 import { extractVnPhonesFromText } from '../cleaner/phone-normalizer.mjs';
 import { extractTextFromImages, isTesseractAvailable } from '../cleaner/ocr-client.mjs';
 
-async function attemptCredentialLogin(page, email, password) {
+export function isTrustedFacebookOrigin(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === 'facebook.com' || host.endsWith('.facebook.com');
+  } catch {
+    return false;
+  }
+}
+
+export async function attemptCredentialLogin(page, email, password) {
   if (!email || !password) return false;
+  const currentUrl = typeof page.url === 'function' ? page.url() : '';
+  if (!isTrustedFacebookOrigin(currentUrl)) {
+    console.warn(`[facebook] Refusing to submit credentials on untrusted origin: ${currentUrl || '<empty>'}`);
+    return false;
+  }
   const emailInput = page.locator('input[name="email"]').first();
   const passInput = page.locator('input[name="pass"]').first();
   if ((await emailInput.count()) === 0 || (await passInput.count()) === 0) {
@@ -74,9 +92,18 @@ export async function crawlFacebookGroup({
   maxImagesPerPost = 3,
   ocrFn = null,
   ocrOptions = {},
+  allowUntrustedOriginForTest = false,
 } = {}) {
   if (groupUrls.length === 0) {
     throw new Error('At least one Facebook group URL is required (--group-url or config/facebook.local.json).');
+  }
+
+  if (!allowUntrustedOriginForTest) {
+    for (const groupUrl of groupUrls) {
+      if (!isTrustedFacebookOrigin(groupUrl)) {
+        throw new Error(`Untrusted Facebook group URL (must use https:// and a facebook.com host): ${groupUrl}`);
+      }
+    }
   }
 
   let canRunOcr = false;

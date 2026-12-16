@@ -16,9 +16,13 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -104,5 +108,47 @@ class DataCollectorServiceImplTest {
         assertThat(result.getLastSkippedExistingCount()).isZero();
         assertThat(result.getTotalCleanedFileRecords()).isZero();
         verify(communitySignalService, never()).upsertFromCleanedRecords(any(), anyBoolean());
+    }
+
+    @Test
+    void triggerRunRejectsUntrustedFacebookGroupUrlAndResetsRunningFlag() {
+        DataCollectorRunRequest req = new DataCollectorRunRequest();
+        req.setRunCrawler(true);
+        req.setSite("facebook");
+        req.setFacebookGroupUrl("https://evil.example/groups/phish");
+
+        assertThatThrownBy(() -> service.triggerRun(req, "MANUAL", 1L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("facebook.com");
+
+        when(communitySignalService.countTotalSignals()).thenReturn(0L);
+        when(communitySignalService.countRagSynced()).thenReturn(0L);
+        DataCollectorStatusResponse status = service.getStatus();
+        assertThat(status.isRunning()).isFalse();
+        assertThat(status.getLastRunStatus()).isEqualTo("FAILED");
+    }
+
+    @Test
+    void execCommandEnforcesTimeoutEvenWhenChildKeepsStdoutOpen() throws Exception {
+        Path sleepJava = tempDir.resolve("HoldStdout.java");
+        Files.writeString(sleepJava, """
+                public class HoldStdout {
+                    public static void main(String[] args) throws Exception {
+                        System.out.println("started");
+                        System.out.flush();
+                        Thread.sleep(20000);
+                    }
+                }
+                """, StandardCharsets.UTF_8);
+
+        boolean isWindows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        String javaBin = Paths.get(System.getProperty("java.home"), "bin", isWindows ? "java.exe" : "java").toString();
+
+        Instant started = Instant.now();
+        assertThatThrownBy(() -> service.execCommand(tempDir, List.of(javaBin, sleepJava.toString()), 1))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("vượt quá thời gian chờ");
+        Duration elapsed = Duration.between(started, Instant.now());
+        assertThat(elapsed.toSeconds()).isLessThan(10);
     }
 }

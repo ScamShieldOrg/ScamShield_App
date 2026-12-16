@@ -10,7 +10,11 @@ import { extractTextFromImages } from '../src/cleaner/ocr-client.mjs';
 import { cleanAndAggregateRecords } from '../src/cleaner/aggregator.mjs';
 import { exportCleanedData } from '../src/exporter/scamshield-exporter.mjs';
 import { importCleanedToScamShield } from '../src/exporter/api-importer.mjs';
-import { crawlFacebookGroup } from '../src/crawlers/facebook-group-crawler.mjs';
+import {
+  attemptCredentialLogin,
+  crawlFacebookGroup,
+  isTrustedFacebookOrigin,
+} from '../src/crawlers/facebook-group-crawler.mjs';
 
 test('classifyPhoneRoleInText distinguishes SCAMMER_CANDIDATE, OFFICIAL_HOTLINE (1800/1900 & landline), VICTIM, and UNCLEAR', () => {
   const mixedPost =
@@ -191,6 +195,7 @@ test('Playwright E2E: crawlFacebookGroup expands posts/comments, runs image OCR,
       profileDir: tmpProfile,
       includeComments: true,
       enableOcr: true,
+      allowUntrustedOriginForTest: true,
       ocrFn: async (buf, meta) => {
         assert.ok(buf.length > 0);
         assert.match(meta.url, /scam-proof\.png$/);
@@ -242,7 +247,7 @@ test('Playwright E2E: crawlFacebookGroup expands posts/comments, runs image OCR,
     assert.doesNotMatch(sql, /1900545413|1800588822|18001061|0911222333/);
   } finally {
     server.close();
-    await fs.rm(tmpDir, { recursive: true, force: true });
+    await fs.rm(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 }).catch(() => {});
   }
 });
 
@@ -294,4 +299,37 @@ test('importCleanedToScamShield batches records, sends Bearer auth, and aggregat
   assert.equal(result.totalReceived, 3);
   assert.equal(result.queuedForReview, 3);
   assert.equal(result.items.length, 3);
+});
+
+test('Facebook credential boundary rejects non-HTTPS or non-facebook.com origins before navigation or login', async () => {
+  assert.equal(isTrustedFacebookOrigin('https://www.facebook.com/groups/canhbaoluadao'), true);
+  assert.equal(isTrustedFacebookOrigin('https://m.facebook.com/login'), true);
+  assert.equal(isTrustedFacebookOrigin('https://facebook.com/groups/123'), true);
+
+  assert.equal(isTrustedFacebookOrigin('http://www.facebook.com/groups/123'), false);
+  assert.equal(isTrustedFacebookOrigin('https://evil-facebook.com/login'), false);
+  assert.equal(isTrustedFacebookOrigin('https://facebook.com.evil.example/login'), false);
+  assert.equal(isTrustedFacebookOrigin('https://user:pass@www.facebook.com/groups/123'), false);
+  assert.equal(isTrustedFacebookOrigin('http://127.0.0.1:8080/login'), false);
+
+  await assert.rejects(
+    () =>
+      crawlFacebookGroup({
+        groupUrls: ['https://evil.example/groups/phish'],
+        headed: false,
+      }),
+    /Untrusted Facebook group URL/
+  );
+
+  let touchedLocator = false;
+  const fakeUntrustedPage = {
+    url: () => 'https://evil-facebook.com/login',
+    locator: () => {
+      touchedLocator = true;
+      return { first: () => ({ count: async () => 1 }) };
+    },
+  };
+  const submitted = await attemptCredentialLogin(fakeUntrustedPage, 'admin@example.com', 'secret');
+  assert.equal(submitted, false);
+  assert.equal(touchedLocator, false);
 });

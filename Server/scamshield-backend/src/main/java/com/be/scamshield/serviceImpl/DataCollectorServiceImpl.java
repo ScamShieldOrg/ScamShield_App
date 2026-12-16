@@ -21,7 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,14 +32,17 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -100,17 +105,22 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
             throw new BadRequestException("Đang có tiến trình thu thập khác chạy. Vui lòng đợi hoàn tất.");
         }
 
+        Path runRoot = null;
         try {
             DataCollectorRunRequest safeReq = request != null ? request : new DataCollectorRunRequest();
             lastTriggerType = triggerType;
             lastRunAt = LocalDateTime.now(clock);
 
             Path collectorDir = resolveCollectorDir();
+            Path cleanedJsonPath;
             if (safeReq.isRunCrawler()) {
-                runPlaywrightAndClean(collectorDir, safeReq);
+                runRoot = collectorDir.resolve("output").resolve("runs").resolve(UUID.randomUUID().toString());
+                cleanedJsonPath = runPlaywrightAndClean(collectorDir, runRoot, safeReq);
+            } else {
+                cleanedJsonPath = collectorDir.resolve("output").resolve("cleaned").resolve("cleaned_scam_phones.json");
             }
 
-            List<CleanedRecord> cleaned = readCleanedFile(collectorDir);
+            List<CleanedRecord> cleaned = readCleanedFile(cleanedJsonPath);
             UpsertSummary summary = upsertIntoCommunitySignals(cleaned, safeReq.isOnlyNew());
 
             lastInsertedCount = summary.insertedCount() + summary.updatedCount();
@@ -134,6 +144,7 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
             log.error("[DataCollector] Raw error: {}", ex.getMessage(), ex);
             throw new BadRequestException(friendlyMessage);
         } finally {
+            deleteDirectoryQuietly(runRoot);
             running.set(false);
         }
     }
@@ -155,9 +166,47 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
         return "Không thể thu thập dữ liệu từ nguồn đã chọn. Vui lòng kiểm tra kết nối mạng hoặc cấu hình nguồn.";
     }
 
-    private void runPlaywrightAndClean(Path collectorDir, DataCollectorRunRequest req) throws Exception {
+    static String validateFacebookGroupUrl(String rawUrl) {
+        String trimmed = rawUrl.trim();
+        try {
+            URI uri = URI.create(trimmed);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || !"https".equalsIgnoreCase(scheme)
+                    || uri.getUserInfo() != null
+                    || host == null) {
+                throw new BadRequestException("URL nhóm Facebook không hợp lệ (chỉ chấp nhận liên kết https://...facebook.com).");
+            }
+            String lowerHost = host.toLowerCase(Locale.ROOT);
+            if (!"facebook.com".equals(lowerHost) && !lowerHost.endsWith(".facebook.com")) {
+                throw new BadRequestException("URL nhóm Facebook không hợp lệ (chỉ chấp nhận liên kết https://...facebook.com).");
+            }
+            return trimmed;
+        } catch (BadRequestException ex) {
+            throw ex;
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException("URL nhóm Facebook không hợp lệ (chỉ chấp nhận liên kết https://...facebook.com).");
+        }
+    }
+
+    private Path runPlaywrightAndClean(Path collectorDir, Path runRoot, DataCollectorRunRequest req) throws Exception {
         String site = (req.getSite() == null || req.getSite().isBlank()) ? "tinnhiemmang-blacklist" : req.getSite().trim();
         int pages = Math.max(1, Math.min(10, req.getMaxPages()));
+
+        String validatedFbUrl = null;
+        if ("facebook".equalsIgnoreCase(site)
+                && req.getFacebookGroupUrl() != null
+                && !req.getFacebookGroupUrl().isBlank()) {
+            validatedFbUrl = validateFacebookGroupUrl(req.getFacebookGroupUrl());
+        }
+
+        Path runRawDir = runRoot.resolve("raw");
+        Path runCleanedDir = runRoot.resolve("cleaned");
+        Files.createDirectories(runRawDir);
+        Files.createDirectories(runCleanedDir);
+
+        String rawDirArg = collectorDir.relativize(runRawDir).toString().replace('\\', '/');
+        String cleanedDirArg = collectorDir.relativize(runCleanedDir).toString().replace('\\', '/');
 
         List<String> crawlCmd = new ArrayList<>();
         crawlCmd.add(nodeExecutable);
@@ -170,15 +219,19 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
             crawlCmd.add("--headless");
             crawlCmd.add("--max-posts");
             crawlCmd.add(String.valueOf(maxPosts));
-            if (req.getFacebookGroupUrl() != null && !req.getFacebookGroupUrl().isBlank()) {
+            crawlCmd.add("--out");
+            crawlCmd.add(rawDirArg);
+            if (validatedFbUrl != null) {
                 crawlCmd.add("--group-url");
-                crawlCmd.add(req.getFacebookGroupUrl().trim());
+                crawlCmd.add(validatedFbUrl);
             }
             execCommand(collectorDir, crawlCmd, 180);
         } else {
             crawlCmd.add("vn-web");
             crawlCmd.add("--site");
             crawlCmd.add(site);
+            crawlCmd.add("--out");
+            crawlCmd.add(rawDirArg);
 
             if ("tinnhiemmang-blacklist".equals(site)) {
                 String urls = IntStream.rangeClosed(1, pages)
@@ -195,37 +248,104 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
         cleanCmd.add("src/cli.mjs");
         cleanCmd.add("clean");
         cleanCmd.add("--input");
-        cleanCmd.add("output/raw");
+        cleanCmd.add(rawDirArg);
         cleanCmd.add("--out");
-        cleanCmd.add("output/cleaned");
+        cleanCmd.add(cleanedDirArg);
         cleanCmd.add("--require-vn");
         if (req.isOnlyNew()) {
             cleanCmd.add("--only-new");
         }
         execCommand(collectorDir, cleanCmd, 30);
+        return runCleanedDir.resolve("cleaned_scam_phones.json");
     }
 
-    private void execCommand(Path workDir, List<String> command, int timeoutSeconds) throws Exception {
+    void execCommand(Path workDir, List<String> command, int timeoutSeconds) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(command);
         pb.directory(workDir.toFile());
         pb.redirectErrorStream(true);
         Process process = pb.start();
 
+        final int maxOutputChars = 65536;
         StringBuilder output = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                output.append(line).append('\n');
+        Thread outputReader = new Thread(() -> {
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    synchronized (output) {
+                        if (output.length() < maxOutputChars) {
+                            int remaining = maxOutputChars - output.length();
+                            if (line.length() + 1 <= remaining) {
+                                output.append(line).append('\n');
+                            } else {
+                                output.append(line, 0, Math.max(0, remaining));
+                            }
+                        }
+                    }
+                }
+            } catch (IOException ignored) {
+                // Stream closed when the process exits or is terminated on timeout.
             }
+        }, "datacollector-stdout-drain");
+        outputReader.setDaemon(true);
+        outputReader.start();
+
+        boolean finished;
+        try {
+            finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+        } catch (InterruptedException ie) {
+            terminateProcessAndCleanup(process, outputReader);
+            Thread.currentThread().interrupt();
+            throw ie;
         }
 
-        boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
         if (!finished) {
-            process.destroyForcibly();
+            terminateProcessAndCleanup(process, outputReader);
             throw new IllegalStateException("Lệnh vượt quá thời gian chờ (" + timeoutSeconds + "s): " + String.join(" ", command));
         }
+
+        outputReader.join(5000);
         if (process.exitValue() != 0) {
-            throw new IllegalStateException("Lệnh trả về mã lỗi " + process.exitValue() + ": " + output);
+            String captured;
+            synchronized (output) {
+                captured = output.toString();
+            }
+            throw new IllegalStateException("Lệnh trả về mã lỗi " + process.exitValue() + ": " + captured);
+        }
+    }
+
+    private void terminateProcessAndCleanup(Process process, Thread outputReader) {
+        process.destroyForcibly();
+        try {
+            process.waitFor(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        try {
+            process.getInputStream().close();
+        } catch (IOException ignored) {
+        }
+        outputReader.interrupt();
+        try {
+            outputReader.join(2000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void deleteDirectoryQuietly(Path dir) {
+        if (dir == null || !Files.exists(dir)) {
+            return;
+        }
+        try (Stream<Path> walk = Files.walk(dir)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                }
+            });
+        } catch (IOException ex) {
+            log.debug("[DataCollector] Could not clean temp run directory {}: {}", dir, ex.getMessage());
         }
     }
 
@@ -265,8 +385,7 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
         return direct;
     }
 
-    private List<CleanedRecord> readCleanedFile(Path collectorDir) {
-        Path jsonPath = collectorDir.resolve("output").resolve("cleaned").resolve("cleaned_scam_phones.json");
+    private List<CleanedRecord> readCleanedFile(Path jsonPath) {
         if (!Files.exists(jsonPath) || !Files.isRegularFile(jsonPath)) {
             throw new BadRequestException(
                     "Không tìm thấy tệp dữ liệu đã làm sạch (cleaned_scam_phones.json). Vui lòng bật quét từ trang nguồn trước."

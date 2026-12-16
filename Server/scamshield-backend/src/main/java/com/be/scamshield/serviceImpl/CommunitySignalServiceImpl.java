@@ -60,6 +60,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -145,19 +146,24 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
 
             if (existingSignal.isPresent()) {
                 CommunitySignal signal = existingSignal.get();
+                String nextSourceUrl = sourceUrl != null ? truncate(sourceUrl, 1000) : signal.getSourceUrl();
+                String nextEvidenceSummary = (rec.evidenceSummary() != null && !rec.evidenceSummary().isBlank())
+                        ? rec.evidenceSummary().trim()
+                        : signal.getEvidenceSummary();
+                boolean ragContentChanged = !Objects.equals(signal.getCategoryCode(), categoryCode)
+                        || !Objects.equals(signal.getSourceName(), sourceName)
+                        || !Objects.equals(signal.getSourceUrl(), nextSourceUrl)
+                        || !Objects.equals(signal.getEvidenceSummary(), nextEvidenceSummary);
+
                 signal.setDisplayValue(displayValue);
                 signal.setCategory(category);
                 signal.setCategoryCode(categoryCode);
                 signal.setSourceName(sourceName);
-                if (sourceUrl != null) {
-                    signal.setSourceUrl(truncate(sourceUrl, 1000));
-                }
+                signal.setSourceUrl(nextSourceUrl);
                 if (rec.reportedAt() != null && !rec.reportedAt().isBlank()) {
                     signal.setReportedAt(truncate(rec.reportedAt().trim(), 32));
                 }
-                if (rec.evidenceSummary() != null && !rec.evidenceSummary().isBlank()) {
-                    signal.setEvidenceSummary(rec.evidenceSummary().trim());
-                }
+                signal.setEvidenceSummary(nextEvidenceSummary);
                 if (!extractedFrom.isBlank()) {
                     signal.setExtractedFrom(truncate(extractedFrom, 120));
                 }
@@ -169,6 +175,11 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
                 if (blStatus == CommunitySignalBlacklistStatus.CONFIRMED
                         || signal.getBlacklistStatus() == CommunitySignalBlacklistStatus.UNVERIFIED) {
                     signal.setBlacklistStatus(blStatus);
+                }
+                if (ragContentChanged && signal.getRagSyncStatus() == RagSyncStatus.SYNCED) {
+                    signal.setRagSyncStatus(RagSyncStatus.NOT_SYNCED);
+                    signal.setRagSyncedAt(null);
+                    signal.setRagLastError(null);
                 }
                 signal.setUpdatedAt(now);
                 communitySignalRepository.save(signal);
@@ -427,10 +438,11 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
 
             CommunitySignal signal = optSignal.get();
             String maskedText = buildMaskedRagDocument(signal, taxonomyNames);
+            String sanitizedSourceUrl = sanitizeOutboundRagUrl(signal.getSourceName(), signal.getSourceUrl());
             IngestPayload payload = new IngestPayload(
                     "community-signal-" + signal.getId(),
                     signal.getSourceName(),
-                    signal.getSourceUrl(),
+                    sanitizedSourceUrl,
                     signal.getCategoryCode(),
                     signal.getIndicatorType().name(),
                     signal.getRiskScore(),
@@ -621,6 +633,29 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
         );
     }
 
+    private String sanitizeOutboundRagUrl(String sourceName, String sourceUrl) {
+        if (sourceUrl == null || sourceUrl.isBlank()) {
+            return null;
+        }
+        String lowerSource = sourceName == null ? "" : sourceName.toLowerCase(Locale.ROOT);
+        String lowerUrl = sourceUrl.toLowerCase(Locale.ROOT);
+        if (lowerSource.contains("facebook") || lowerUrl.contains("facebook.com")) {
+            return null;
+        }
+        try {
+            java.net.URI uri = java.net.URI.create(sourceUrl.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme()) && !"http".equalsIgnoreCase(uri.getScheme())) {
+                return null;
+            }
+            if (uri.getHost() == null || uri.getHost().isBlank()) {
+                return null;
+            }
+            return new java.net.URI(uri.getScheme(), null, uri.getHost(), uri.getPort(), uri.getPath(), null, null).toString();
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private Map<Long, CommunitySignalBlacklistStatus> resolveLiveBlacklistStatuses(List<CommunitySignal> signals) {
         Map<Long, CommunitySignalBlacklistStatus> result = new HashMap<>();
         if (signals == null || signals.isEmpty()) {
@@ -635,21 +670,26 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
             }
         }
 
-        Map<String, Long> indicatorIdByKey = new HashMap<>();
+        Map<String, Set<Long>> indicatorIdsByKey = new HashMap<>();
+        Set<Long> allIndicatorIds = new HashSet<>();
         for (Map.Entry<IndicatorType, Set<String>> entry : valuesByType.entrySet()) {
             List<Indicator> found = indicatorRepository.findByTypeAndNormalizedValueInOrderByIdAsc(
                     entry.getKey(), entry.getValue());
             if (found != null) {
                 for (Indicator ind : found) {
-                    indicatorIdByKey.putIfAbsent(ind.getType().name() + ":" + ind.getNormalizedValue(), ind.getId());
+                    if (ind.getId() != null) {
+                        indicatorIdsByKey
+                                .computeIfAbsent(ind.getType().name() + ":" + ind.getNormalizedValue(), k -> new HashSet<>())
+                                .add(ind.getId());
+                        allIndicatorIds.add(ind.getId());
+                    }
                 }
             }
         }
 
         Set<Long> activeConfirmedIds = Collections.emptySet();
         Set<Long> openReportIds = Collections.emptySet();
-        if (!indicatorIdByKey.isEmpty()) {
-            Set<Long> allIndicatorIds = new HashSet<>(indicatorIdByKey.values());
+        if (!allIndicatorIds.isEmpty()) {
             Set<Long> confirmed = confirmedIndicatorRepository.findActiveIndicatorIds(allIndicatorIds);
             activeConfirmedIds = confirmed != null ? confirmed : Collections.emptySet();
             Set<Long> openReports = reportRepository.findIndicatorIdsWithReportStatusIn(allIndicatorIds, OPEN_REPORT_STATUSES);
@@ -660,10 +700,24 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
             if (s.getId() == null) {
                 continue;
             }
-            Long indicatorId = indicatorIdByKey.get(s.getIndicatorType().name() + ":" + s.getNormalizedValue());
-            if (indicatorId != null && activeConfirmedIds.contains(indicatorId)) {
+            Set<Long> indicatorIds = indicatorIdsByKey.getOrDefault(
+                    s.getIndicatorType().name() + ":" + s.getNormalizedValue(),
+                    Collections.emptySet()
+            );
+            boolean hasConfirmed = false;
+            boolean hasOpenReport = false;
+            for (Long indicatorId : indicatorIds) {
+                if (activeConfirmedIds.contains(indicatorId)) {
+                    hasConfirmed = true;
+                    break;
+                }
+                if (openReportIds.contains(indicatorId)) {
+                    hasOpenReport = true;
+                }
+            }
+            if (hasConfirmed) {
                 result.put(s.getId(), CommunitySignalBlacklistStatus.CONFIRMED);
-            } else if (indicatorId != null && openReportIds.contains(indicatorId)) {
+            } else if (hasOpenReport) {
                 result.put(s.getId(), CommunitySignalBlacklistStatus.QUEUED_REPORT);
             } else {
                 result.put(s.getId(), CommunitySignalBlacklistStatus.UNVERIFIED);
