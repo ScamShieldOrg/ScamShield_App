@@ -2,7 +2,10 @@ import { publicApi } from "@/lib/api/instance"
 import {
   BlacklistApiResponse,
   BlacklistResourceFilterRequest,
+  CommunityFeedApiResponse,
+  CommunityFeedFilterRequest,
   PaginatedBlacklistResponse,
+  PaginatedCommunityFeedResponse,
   PaginatedWhitelistResponse,
   WhitelistApiResponse,
   WhitelistResourceFilterRequest,
@@ -51,6 +54,26 @@ export const resourceService = {
           size: params?.size ?? 5,
           keyword: params?.keyword?.trim() || undefined,
           sortBy: params?.sortBy ?? "newest",
+        },
+        signal,
+      }
+    )
+    return response.data.data
+  },
+  getCommunityFeed: async (
+    params?: CommunityFeedFilterRequest,
+    signal?: AbortSignal
+  ): Promise<PaginatedCommunityFeedResponse> => {
+    const response = await publicApi.get<CommunityFeedApiResponse>(
+      "/resources/community-feed",
+      {
+        params: {
+          page: params?.page ?? 0,
+          size: params?.size ?? 5,
+          keyword: params?.keyword?.trim() || undefined,
+          source: params?.source?.trim() || undefined,
+          indicatorType: params?.indicatorType?.trim() || undefined,
+          categoryCode: params?.categoryCode?.trim() || undefined,
         },
         signal,
       }

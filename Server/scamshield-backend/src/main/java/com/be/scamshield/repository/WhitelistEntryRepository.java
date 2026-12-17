@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface WhitelistEntryRepository extends JpaRepository<WhitelistEntry, Long> {
+    boolean existsByIndicatorIdAndVerificationStatus(Long indicatorId, WhitelistVerificationStatus verificationStatus);
+
     boolean existsByIndicatorIdAndVerificationStatusAndPartnerIdNot(Long indicatorId, WhitelistVerificationStatus verificationStatus, Long partnerId);
 
     Optional<WhitelistEntry> findByIndicatorIdAndPartnerId(Long indicatorId, Long partnerId);

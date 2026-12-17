@@ -17,6 +17,8 @@ import com.be.scamshield.repository.UserRepository;
 import com.be.scamshield.service.IGuestSessionService;
 import com.be.scamshield.service.IScamCheckService;
 import com.be.scamshield.service.IScamCheckQuotaService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -47,12 +49,14 @@ public class ScamCheckServiceImpl implements IScamCheckService {
     private final IScamCheckQuotaService quotas;
     private final Clock applicationClock;
     private final TransactionTemplate transactions;
+    private final EntityManager entityManager;
 
     public ScamCheckServiceImpl(CheckRequestRepository checks, CheckVerdictRepository verdicts,
                                 ExtractedIocRepository extractedIocs, UserRepository users,
                                 IGuestSessionService guestSessions, ScamCheckInputProcessor inputProcessor,
                                 ScamCheckDecisionService decisions, IScamCheckQuotaService quotas,
-                                Clock applicationClock, PlatformTransactionManager transactionManager) {
+                                Clock applicationClock, PlatformTransactionManager transactionManager,
+                                EntityManager entityManager) {
         this.checks = checks;
         this.verdicts = verdicts;
         this.extractedIocs = extractedIocs;
@@ -63,6 +67,7 @@ public class ScamCheckServiceImpl implements IScamCheckService {
         this.quotas = quotas;
         this.applicationClock = applicationClock;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.entityManager = entityManager;
     }
 
     @Value("${app.scam-check.retention-days:30}")
@@ -84,7 +89,7 @@ public class ScamCheckServiceImpl implements IScamCheckService {
                 reservation.set(quotas.reserve(owner.user(), owner.guest()));
                 LocalDateTime now = now();
                 return checks.save(CheckRequest.builder().user(owner.user()).guestSession(owner.guest())
-                        .inputType(request.getInputType()).rawInput(input.raw())
+                        .mobileAnalysis(request.isMobileAnalysis()).inputType(request.getInputType()).rawInput(input.raw())
                         .normalizedInput(input.normalized()).maskedInput(input.masked()).inputHash(input.hash())
                         .status("PROCESSING").createdAt(now).retentionExpiresAt(now.plusDays(retentionDays)).build());
             });
@@ -100,7 +105,9 @@ public class ScamCheckServiceImpl implements IScamCheckService {
             var decision = decisions.decide(check, input.candidates(), forceTier2);
             saved = transactions.execute(status -> {
                 LocalDateTime now = now();
-                CheckRequest managedCheck = checks.findById(check.getId()).orElseThrow(this::notFound);
+                CheckRequest managedCheck = checks.findForUpdate(check.getId()).orElseThrow(this::notFound);
+                entityManager.refresh(managedCheck, LockModeType.PESSIMISTIC_WRITE);
+                if ("DELETED".equals(managedCheck.getStatus())) throw notFound();
                 // Link known catalog indicators; checking unverified text must not populate the curated catalog.
                 for (var indicator : decision.knownIndicators()) {
                     var candidate = input.candidates().stream().filter(c -> c.type().equals(indicator.getType().name())

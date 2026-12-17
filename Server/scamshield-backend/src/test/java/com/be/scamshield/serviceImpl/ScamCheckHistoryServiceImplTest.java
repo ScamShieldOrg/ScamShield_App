@@ -1,5 +1,6 @@
 package com.be.scamshield.serviceImpl;
 
+import com.be.scamshield.service.IProtectionService;
 import com.be.scamshield.dto.response.ScamCheckHistoryItemResponse;
 import com.be.scamshield.dto.response.ScamCheckHistoryResponse;
 import com.be.scamshield.dto.response.ScamCheckRiskCountsResponse;
@@ -37,6 +38,9 @@ class ScamCheckHistoryServiceImplTest {
 
     @Mock
     private Clock applicationClock;
+
+    @Mock
+    private IProtectionService protectionService;
 
     @InjectMocks
     private ScamCheckHistoryServiceImpl service;
@@ -207,6 +211,7 @@ class ScamCheckHistoryServiceImplTest {
 
         service.deleteHistoryItems(userId, ids);
 
+        verify(protectionService).removeSyncedMessages(userId, ids);
         verify(checkRequestRepository).softDeleteByIds(eq(userId), eq(ids));
     }
 

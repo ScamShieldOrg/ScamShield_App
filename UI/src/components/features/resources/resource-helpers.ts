@@ -1,7 +1,8 @@
 import type { BlackItem, WhitelistResource } from "@/types/resource"
 
-export type ResourceTab = "blacklist" | "whitelist"
+export type ResourceTab = "blacklist" | "whitelist" | "community"
 export type ResourceCategoryFilter = "all" | "phone" | "website" | "bank" | "sms"
+export type CommunitySourceFilter = "all" | "facebook" | "tinnhiemmang" | "chongluadao"
 export type ResourceSortOrder = "newest" | "name" | "reports"
 export type ResourcePaginationToken = number | "ellipsis"
 

@@ -97,6 +97,12 @@ public class ScamCheckHistoryRepository {
                 LEFT JOIN scam_categories sc_r ON sc_r.id = r.category_id
                 WHERE cr.user_id = :userId 
                   AND (cr.status IS NULL OR cr.status <> 'DELETED')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM protection_entries pe
+                      WHERE pe.owner_id = cr.user_id AND pe.kind = 'MESSAGE'
+                        AND pe.item_key = CAST(cr.id AS text)
+                        AND (pe.deleted OR pe.expires_at <= EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000)
+                  )
                   AND (cr.retention_expires_at IS NULL OR cr.retention_expires_at > CURRENT_TIMESTAMP)
             ),
             deduped_checks AS (

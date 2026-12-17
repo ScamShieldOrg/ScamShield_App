@@ -87,6 +87,14 @@ public interface AudioRecordingRepository extends JpaRepository<AudioRecording, 
 
     Optional<AudioRecording> findByIdAndUserId(UUID id, Long userId);
 
+    @Query(value = """
+            SELECT r.* FROM audio_recordings r WHERE r.user_id = ?1
+              AND r.result_erased IS NOT TRUE
+              AND NOT EXISTS (SELECT 1 FROM protection_entries p WHERE p.owner_id = r.user_id
+                AND p.kind = 'CALL' AND p.item_key = CAST(r.id AS text)
+                AND (p.deleted OR p.expires_at <= EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000))
+            ORDER BY r.created_at DESC
+            """, nativeQuery = true)
     List<AudioRecording> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
     List<AudioRecording> findByStatusAndUpdatedAtBefore(AudioRecordingStatus status, Instant cutoff);

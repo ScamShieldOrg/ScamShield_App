@@ -8,8 +8,13 @@ import type { ResourceTab } from "@/components/features/resources/resource-helpe
 function GuestBlacklistSearch() {
   const searchParams = useSearchParams()
   const search = searchParams.get("search") || ""
+  const rawTab = searchParams.get("tab")
   const tab: ResourceTab =
-    searchParams.get("tab") === "whitelist" ? "whitelist" : "blacklist"
+    rawTab === "whitelist"
+      ? "whitelist"
+      : rawTab === "community"
+        ? "community"
+        : "blacklist"
 
   return (
     <ResourcesDirectory
