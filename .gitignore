@@ -11,3 +11,4 @@ docs
 .impeccable/
 .ua/
 /plans
+hs_err_pid*.log
