@@ -16,6 +16,7 @@ import com.be.scamshield.security.JwtAuthenticationEntryPoint;
 import com.be.scamshield.security.JwtTokenProvider;
 import com.be.scamshield.security.UserPrincipal;
 import com.be.scamshield.service.IReportService;
+import com.be.scamshield.service.IReportAudioEvidenceService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +40,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -46,6 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class, JwtAuthenticationEntryPoint.class, CustomAccessDeniedHandler.class})
 class ReportControllerTest {
     @MockitoBean private IReportService reports;
+    @MockitoBean private IReportAudioEvidenceService audioEvidence;
     @MockitoBean private JwtTokenProvider tokenProvider;
     @MockitoBean private CustomUserDetailsService userDetails;
     @Autowired private MockMvc mvc;
@@ -190,5 +193,23 @@ class ReportControllerTest {
     private UserPrincipal principal() {
         return UserPrincipal.builder().id(1L).username("reporter@example.com")
                 .authorities(List.of(new SimpleGrantedAuthority("ROLE_REGISTERED_USER"))).build();
+    }
+
+    @Test
+    void audioRoutesKeepTheirUrlsPermissionsAndCachePolicy() throws Exception {
+        var owner = UserPrincipal.builder().id(1L).username("owner")
+                .authorities(List.of(new SimpleGrantedAuthority("ROLE_REGISTERED_USER"))).build();
+        var moderator = UserPrincipal.builder().id(2L).username("moderator")
+                .authorities(List.of(new SimpleGrantedAuthority("ROLE_MODERATOR"))).build();
+
+        mvc.perform(get("/api/user/reports/14/audio-evidence").with(user(owner)))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(get("/api/moderator/reports/14/audio-evidence").with(user(owner)))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/moderator/reports/14/audio-evidence").param("playback", "true").with(user(moderator)))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+
+        verify(audioEvidence).forOwner(14L, owner, false);
+        verify(audioEvidence).forModerator(14L, moderator, true);
     }
 }
