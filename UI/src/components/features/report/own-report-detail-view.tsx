@@ -1,5 +1,8 @@
 "use client"
 
+import { ReportAudioEvidence } from "./report-audio-evidence"
+import { getReportFileMimeType } from "@/features/report/utils/report-upload"
+
 import {
   reportStatusDotClasses,
   reportStatusLabels,
@@ -87,6 +90,12 @@ export function OwnReportDetailView({
   const validId = Number.isSafeInteger(id) && id > 0
 
   const [report, setReport] = useState<OwnReportDetail | null>(null)
+  const fileEvidence = report?.evidences ?? []
+  const hasAudioEvidence = report?.hasAudioEvidence ?? false
+  const [keepAudio, setKeepAudio] = useState(true)
+  const audioRemovalPending = Boolean(report?.audioRemovalPending)
+  const showAudioEvidence = hasAudioEvidence && !audioRemovalPending
+  const audioAttachmentChanged = hasAudioEvidence && keepAudio === audioRemovalPending
   const [categories, setCategories] = useState<ScamCategoryItem[]>([])
   const [regions, setRegions] = useState<DashboardRegionOption[]>([])
   const [loading, setLoading] = useState(validId)
@@ -141,6 +150,10 @@ export function OwnReportDetailView({
   }
   const attachmentUpload = useReportAttachments()
   const files = attachmentUpload.attachments.map(item => item.file)
+  const needsReplacementImage = hasAudioEvidence && !keepAudio &&
+    !evidence.some(item => ["JPG", "PNG"].includes(item.evidenceType)) &&
+    !files.some(file => getReportFileMimeType(file.name)?.startsWith("image/"))
+  const replacementImageMessage = "Vui lòng tải lên ít nhất một ảnh JPG hoặc PNG để lưu báo cáo khi bỏ đính kèm bản ghi âm."
   const confirmDialog = useRef<HTMLDialogElement>(null)
   const discardEditDialog = useRef<HTMLDialogElement>(null)
   const saveConfirmDialog = useRef<HTMLDialogElement>(null)
@@ -173,6 +186,7 @@ export function OwnReportDetailView({
             setCategoryId(data.categoryId?.toString() ?? "")
             setRegion(data.regionCode ?? "")
             setEvidence(data.evidences)
+            setKeepAudio(!data.audioRemovalPending)
             setEditing(true)
           }
         }
@@ -207,6 +221,7 @@ export function OwnReportDetailView({
     setCategoryId(report.categoryId?.toString() ?? "")
     setRegion(report.regionCode ?? "")
     setEvidence(report.evidences)
+    setKeepAudio(!audioRemovalPending)
     setEvidenceChanged(false)
     clearRedactions()
     setRestores(new Set())
@@ -227,6 +242,10 @@ export function OwnReportDetailView({
   }
 
   function validateBeforeSave() {
+    if (needsReplacementImage) {
+      toast.error(replacementImageMessage)
+      return false
+    }
     if (!description.trim()) {
       toast.error("Vui lòng nhập mô tả.")
       return false
@@ -301,6 +320,7 @@ export function OwnReportDetailView({
         categoryId: categoryId ? Number(categoryId) : null,
         regionCode: region || null,
         evidences: replacement,
+        detachAudioRecording: audioAttachmentChanged ? !keepAudio : undefined,
       })
       saveConfirmDialog.current?.close()
       setReport(updated)
@@ -577,7 +597,34 @@ export function OwnReportDetailView({
                         <h3 id="edit-report-attachments-title" className={sectionHeadingClass}>
                           <span className={sectionIconClass}><Paperclip size={19} aria-hidden="true" /></span>
                           Tệp minh chứng
+                          <span className="rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground tabular-nums">
+                            {evidence.length + files.length + Number(hasAudioEvidence && keepAudio)}
+                            <span className="sr-only"> minh chứng</span>
+                          </span>
                         </h3>
+                        {hasAudioEvidence && (
+                          <>
+                            <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 rounded-xl border border-border bg-muted/20 p-3">
+                              <span className="space-y-1">
+                                <span id="edit-report-audio-label" className="block text-sm font-semibold">Đính kèm bản ghi âm</span>
+                                <span id="edit-report-audio-hint" className="block text-xs text-muted-foreground">
+                                  Nếu bỏ đính kèm, bản ghi âm sẽ bị gỡ vĩnh viễn khỏi báo cáo sau khi kiểm duyệt viên hoàn tất duyệt.
+                                </span>
+                              </span>
+                              <input
+                                type="checkbox"
+                                role="switch"
+                                aria-labelledby="edit-report-audio-label"
+                                aria-describedby="edit-report-audio-hint"
+                                checked={keepAudio}
+                                onChange={(event) => setKeepAudio(event.target.checked)}
+                                className="peer sr-only"
+                              />
+                              <span aria-hidden="true" className="relative h-6 w-11 shrink-0 rounded-full bg-slate-500 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white peer-checked:bg-primary peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-disabled:opacity-60 dark:peer-checked:after:bg-background" />
+                            </label>
+                            {keepAudio && <ReportAudioEvidence key={id} reportId={id} embedded />}
+                          </>
+                        )}
                         {evidence.map((item, index) => {
                           const effectiveUrl = restores.has(item)
                             ? safeUrl(item.originalReadUrl) ?? safeUrl(item.readUrl)
@@ -707,6 +754,11 @@ export function OwnReportDetailView({
                           editingId={attachmentUpload.editingId}
                           onEdit={attachmentUpload.setEditingId}
                         />
+                        {needsReplacementImage && (
+                          <p role="status" className="text-sm text-destructive">
+                            {replacementImageMessage}
+                          </p>
+                        )}
                         <ReportAttachmentPrivacyNotice />
                       </section>
                     </fieldset>
@@ -742,16 +794,20 @@ export function OwnReportDetailView({
                     <span className={sectionIconClass}><Paperclip size={19} aria-hidden="true" /></span>
                     Tệp minh chứng
                     <span className="rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground tabular-nums">
-                      {report.evidences.length}<span className="sr-only"> tệp</span>
+                      {fileEvidence.length + Number(showAudioEvidence)}<span className="sr-only"> minh chứng</span>
                     </span>
                   </h2>
-                  {report.evidences.length === 0 ? (
+                  {showAudioEvidence && (
+                    <ReportAudioEvidence key={id} reportId={id} embedded />
+                  )}
+                  {!showAudioEvidence && fileEvidence.length === 0 && (
                     <p className="rounded-xl border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
                       Chưa có bằng chứng đính kèm.
                     </p>
-                  ) : (
+                  )}
+                  {fileEvidence.length > 0 && (
                     <ul className="grid gap-2.5 @min-[590px]:grid-cols-2">
-                      {report.evidences.map((item, index) => {
+                      {fileEvidence.map((item, index) => {
                         const url = safeUrl(item.publishedReadUrl ?? item.readUrl)
                         const name = item.fileName || `Minh chứng ${index + 1}`
                         return (
@@ -845,6 +901,7 @@ export function OwnReportDetailView({
         redactions={redactions}
         restores={restores}
         filesCount={files.length}
+        audioAttachmentChange={audioAttachmentChanged ? (keepAudio ? "show" : "hide") : undefined}
         themedPrimaryButton={themedPrimaryButton}
         themedSecondaryButton={themedSecondaryButton}
         onConfirmSave={() => void save()}

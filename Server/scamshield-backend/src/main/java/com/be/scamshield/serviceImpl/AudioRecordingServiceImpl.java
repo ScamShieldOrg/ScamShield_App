@@ -269,8 +269,11 @@ public class AudioRecordingServiceImpl implements IAudioRecordingService {
     public void delete(Long userId, UUID recordingId) {
         requireOwner(userId);
         AudioRecording rec = transactions.execute(status -> {
-            AudioRecording found = repository.findByIdAndUserId(recordingId, userId)
+            AudioRecording found = repository.findLockedByIdAndUserId(recordingId, userId)
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bản ghi âm"));
+            if (repository.isAttachedToReport(recordingId)) {
+                throw new AudioRecordingConflictException("Bản ghi âm đang được dùng làm minh chứng cho báo cáo");
+            }
             repository.delete(found);
             return found;
         });

@@ -87,7 +87,8 @@ class OwnReportServiceTest {
         assertThat(report.getDescription()).isEqualTo("Mô tả mới");
         assertThat(report.getIndicator()).isSameAs(target);
         assertThat(report.getStatus()).isEqualTo(ReportStatus.PENDING);
-        verifyNoInteractions(evidence);
+        verify(evidence).findAudio(1L);
+        verifyNoMoreInteractions(evidence);
         verify(tracking).getReportDetail(7L, 1L);
     }
 

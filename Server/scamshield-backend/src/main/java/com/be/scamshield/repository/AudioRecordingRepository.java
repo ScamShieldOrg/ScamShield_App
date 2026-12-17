@@ -78,6 +78,13 @@ public interface AudioRecordingRepository extends JpaRepository<AudioRecording, 
             @Param("cutoff") Instant cutoff,
             @Param("now") Instant now);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM AudioRecording a WHERE a.id = :id AND a.userId = :userId")
+    Optional<AudioRecording> findLockedByIdAndUserId(@Param("id") UUID id, @Param("userId") Long userId);
+
+    @Query("SELECT CASE WHEN COUNT(r) > 0 THEN true ELSE false END FROM ReportEvidence r WHERE r.audioRecording.id = :id")
+    boolean isAttachedToReport(@Param("id") UUID id);
+
     Optional<AudioRecording> findByIdAndUserId(UUID id, Long userId);
 
     List<AudioRecording> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);

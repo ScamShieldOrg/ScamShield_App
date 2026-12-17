@@ -47,6 +47,9 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
+import com.be.scamshield.entity.AudioRecording;
+import com.be.scamshield.constant.AudioRecordingStatus;
+import com.be.scamshield.repository.AudioRecordingRepository;
 
 import java.time.LocalDateTime;
 import java.nio.charset.StandardCharsets;
@@ -83,6 +86,7 @@ public class ReportServiceImpl implements IReportService {
     private final SupabaseStorageService supabaseStorageService;
     private final ReportAssignmentService reviewAssignments;
     private final EvidenceAnalysisQueueService evidenceAnalysis;
+    private final AudioRecordingRepository audioRecordings;
 
     @Value("${app.report.submission-limit.per-five-minutes:3}")
     private int reportsPerFiveMinutes = 3;
@@ -98,6 +102,7 @@ public class ReportServiceImpl implements IReportService {
             case JPG -> "image/jpeg";
             case PNG -> "image/png";
             case PDF -> "application/pdf";
+            case AUDIO -> throw new BadRequestException("Bản ghi âm phải được gắn qua audioRecordingId");
         };
         if (!expectedContentType.equals(request.getContentType())) {
             throw new BadRequestException("Loại MIME không khớp định dạng tệp minh chứng");
@@ -129,8 +134,9 @@ public class ReportServiceImpl implements IReportService {
             throw new BadRequestException("Không thể tự báo cáo chính mình.");
         }
 
-        if (files == null || files.isEmpty()) {
-            throw new BadRequestException("Vui lòng tải lên ít nhất một tệp bằng chứng");
+        files = files == null ? List.of() : files;
+        if (files.isEmpty() && request.getAudioRecordingId() == null) {
+            throw new BadRequestException("Vui lòng tải lên ít nhất một tệp bằng chứng hoặc đính kèm bản ghi âm");
         }
         var originalIndexes = request.getOriginalImageIndexes() == null
                 ? List.<Integer>of() : request.getOriginalImageIndexes();
@@ -224,6 +230,25 @@ public class ReportServiceImpl implements IReportService {
         }
 
         LocalDateTime submittedAt = LocalDateTime.now();
+        AudioRecording audio = null;
+        if (request.getAudioRecordingId() != null) {
+            audio = audioRecordings.findLockedByIdAndUserId(request.getAudioRecordingId(), reporterUser.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bản ghi âm"));
+            if (audio.getStatus() != AudioRecordingStatus.READY
+                    || !StringUtils.hasText(audio.getStorageKey())) {
+                throw new BadRequestException("Bản ghi âm chưa sẵn sàng");
+            }
+            if (reportType != IndicatorType.PHONE || !StringUtils.hasText(audio.getCallerNumber())
+                    || !normalizedValue.equals(normalizePhoneForOwnershipCheck(audio.getCallerNumber()))) {
+                throw new BadRequestException("Số điện thoại của bản ghi âm không khớp với báo cáo");
+            }
+        }
+        if (audio != null && !matchingIds.isEmpty()
+                && reportRepository.existsByReporterUser_IdAndIndicator_IdInAndStatusAndAudioRecording_Id(
+                        reporterUser.getId(), matchingIds, ReportStatus.REJECTED, audio.getId())) {
+            throw new BadRequestException(
+                    "Bạn đã gửi báo cáo cho đối tượng này với cùng bản ghi âm đã bị từ chối trước đó. Vui lòng cung cấp bằng chứng mới.");
+        }
         enforceSubmissionLimit(reporterUser, submittedAt);
 
         Indicator indicator = indicatorRepository
@@ -265,6 +290,14 @@ public class ReportServiceImpl implements IReportService {
                 .build();
 
         Report savedReport = reportRepository.save(report);
+        if (audio != null) {
+            reportEvidenceRepository.save(ReportEvidence.builder()
+                    .report(savedReport)
+                    .evidenceType(ReportEvidenceType.AUDIO)
+                    .audioRecording(audio)
+                    .createdAt(submittedAt)
+                    .build());
+        }
 
         // 5. Process Evidence Attachments (Direct Multipart Files Uploaded to Supabase Storage)
         List<ReportEvidence> evidenceList = new ArrayList<>();
@@ -334,7 +367,7 @@ public class ReportServiceImpl implements IReportService {
 
         // Reputation is awarded only after a moderator approves the report.
         reviewAssignments.assignPendingReports();
-        return mapToResponse(savedReport, evidenceList, 0);
+        return mapToResponse(savedReport, evidenceList, 0, audio != null);
     }
 
     @Override
@@ -345,7 +378,8 @@ public class ReportServiceImpl implements IReportService {
         Report report = reportRepository.findByIdAndReporterUserId(id, currentUser.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo hoặc bạn không có quyền truy cập"));
         List<ReportEvidence> evidences = reportEvidenceRepository.findByReportId(id);
-        return mapToResponse(report, evidences, 0);
+        return mapToResponse(report, evidences, 0,
+                reportEvidenceRepository.findReportsWithAttachedAudio(List.of(id)).contains(id));
     }
 
     @Override
@@ -353,9 +387,10 @@ public class ReportServiceImpl implements IReportService {
     public List<ReportResponse> getMyReports(UserPrincipal currentUser) {
         User user = resolveReporterUser(currentUser);
         List<Report> reports = reportRepository.findByReporterUserIdOrderByCreatedAtDesc(user.getId());
+        var attachedAudio = reportEvidenceRepository.findReportsWithAttachedAudio(reports.stream().map(Report::getId).toList());
         return reports.stream().map(r -> {
             List<ReportEvidence> evidences = reportEvidenceRepository.findByReportId(r.getId());
-            return mapToResponse(r, evidences, 0);
+            return mapToResponse(r, evidences, 0, attachedAudio.contains(r.getId()));
         }).toList();
     }
 
@@ -460,7 +495,8 @@ public class ReportServiceImpl implements IReportService {
         return user;
     }
 
-    private ReportResponse mapToResponse(Report report, List<ReportEvidence> evidences, int rewardPoints) {
+    private ReportResponse mapToResponse(Report report, List<ReportEvidence> evidences, int rewardPoints,
+                                         boolean hasAttachedAudio) {
         String reportCode = formatReportCode(report.getId());
         List<ReportEvidenceResponse> evidenceResponses = evidences.stream().map(e ->
                 ReportEvidenceResponse.builder()
@@ -474,6 +510,7 @@ public class ReportServiceImpl implements IReportService {
         ).toList();
 
         return ReportResponse.builder()
+                .hasAudioEvidence(hasAttachedAudio)
                 .id(report.getId())
                 .reportCode(reportCode)
                 .targetIdentifier(report.getIndicator() != null ? report.getIndicator().getDisplayValue() : "")
@@ -484,7 +521,7 @@ public class ReportServiceImpl implements IReportService {
                 .regionCode(report.getRegionCode() == null ? null : report.getRegionCode().getCode())
                 .status(report.getStatus() == null ? null : report.getStatus().name())
                 .rewardPoints(rewardPoints)
-                .evidenceCount(evidenceResponses.size())
+                .evidenceCount(evidenceResponses.size() + (hasAttachedAudio ? 1 : 0))
                 .evidences(evidenceResponses)
                 .createdAt(report.getCreatedAt())
                 .build();

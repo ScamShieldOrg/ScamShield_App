@@ -139,6 +139,21 @@ class ReportControllerTest {
     }
 
     @Test
+    void acceptsAudioReferenceWithoutAFilePart() throws Exception {
+        var id = java.util.UUID.randomUUID();
+        String request = REQUEST.strip().replaceFirst("\\}\\s*$", ", \"audioRecordingId\":\"" + id + "\"}");
+        when(reports.createReport(any(CreateReportRequest.class), org.mockito.ArgumentMatchers.isNull(), any(UserPrincipal.class)))
+                .thenReturn(ReportResponse.builder().id(42L).build());
+        mvc.perform(multipart("/api/reports")
+                        .file(new MockMultipartFile("request", "request.json", "application/json", request.getBytes(StandardCharsets.UTF_8)))
+                        .with(user(principal())))
+                .andExpect(status().isCreated());
+        var captured = ArgumentCaptor.forClass(CreateReportRequest.class);
+        verify(reports).createReport(captured.capture(), org.mockito.ArgumentMatchers.isNull(), any(UserPrincipal.class));
+        org.junit.jupiter.api.Assertions.assertEquals(id, captured.getValue().getAudioRecordingId());
+    }
+
+    @Test
     void acceptsOmittedOrMultilineMessageWithMultipartFiles() throws Exception {
         when(reports.createReport(any(CreateReportRequest.class), anyList(), any(UserPrincipal.class)))
                 .thenReturn(ReportResponse.builder().id(42L).regionCode("01").build());

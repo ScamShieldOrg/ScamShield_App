@@ -4,7 +4,6 @@ import com.be.scamshield.constant.ModerationReasonCode;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -33,9 +32,8 @@ public class ModeratorDecisionRequest {
     @Schema(description = "Mã lý do chuẩn hóa bắt buộc tương ứng với quyết định APPROVE / REJECT", example = "VERIFIED_SCAM_EVIDENCE")
     private ModerationReasonCode reasonCode;
 
-    @NotBlank(message = "Lý do kiểm duyệt không được để trống")
     @Size(max = 2000, message = "Lý do tối đa 2000 ký tự")
-    @Schema(description = "Lý do chi tiết bắt buộc cho mọi quyết định APPROVE / REJECT (20–2000 ký tự)", example = "Đã đối chiếu chứng từ giao dịch ngân hàng khớp số tài khoản lừa đảo")
+    @Schema(description = "Lý do bắt buộc khi từ chối, tùy chọn khi chấp thuận (20–2000 ký tự nếu có)", example = "Đã đối chiếu chứng từ giao dịch ngân hàng khớp số tài khoản lừa đảo")
     private String reason;
 
     @Size(max = 255, message = "Lý do công khai tối đa 255 ký tự")
@@ -51,13 +49,10 @@ public class ModeratorDecisionRequest {
     private Long categoryId;
 
     @JsonIgnore
-    @AssertTrue(message = "Quyết định kiểm duyệt bắt buộc lý do chi tiết từ 20 đến 2000 ký tự")
+    @AssertTrue(message = "Lý do phải từ 20 đến 2000 ký tự khi từ chối hoặc khi có ghi chú chấp thuận")
     public boolean isReasonValid() {
-        if (reason == null) {
-            return false;
-        }
-        int length = reason.strip().length();
-        return length >= 20 && length <= 2000;
+        int length = reason == null ? 0 : reason.strip().length();
+        return length == 0 ? decision != DecisionType.REJECT : length >= 20 && length <= 2000;
     }
 
     @JsonIgnore

@@ -362,7 +362,7 @@ export function ReportTrackingTable({
                   : "PHONE",
             category: item.category,
             submittedDate: item.submittedDate,
-            evidenceCount: Number(item.evidenceBadge.match(/\d+/)?.[0] ?? 0),
+            evidenceCount: item.evidenceCount,
             status: item.status,
             rewardPoints: item.rewardPoints,
           }))}

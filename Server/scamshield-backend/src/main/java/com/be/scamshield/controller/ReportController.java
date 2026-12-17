@@ -1,6 +1,7 @@
 package com.be.scamshield.controller;
 
 import com.be.scamshield.dto.BaseResponse;
+import com.be.scamshield.exception.BadRequestException;
 import com.be.scamshield.dto.request.CreateReportRequest;
 import com.be.scamshield.dto.request.PresignedUrlRequest;
 import com.be.scamshield.dto.response.PresignedUrlResponse;
@@ -42,13 +43,16 @@ ReportController {
     @PreAuthorize("isAuthenticated() and !hasRole('MODERATOR')")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Nộp báo cáo lừa đảo kèm tệp bằng chứng",
-               description = "Bắt buộc gửi ít nhất một tệp JPG, PNG hoặc PDF không rỗng qua files. Tệp sẽ được băm SHA-256 và tự động tải lên Supabase Storage bucket.")
+               description = "Gửi ít nhất một tệp JPG, PNG, PDF hoặc tham chiếu audioRecordingId hợp lệ. Có thể gửi cả hai.")
     public ResponseEntity<BaseResponse<ReportResponse>> createReportWithFiles(
             @Valid @RequestPart("request") CreateReportRequest request,
-            @RequestPart("files") List<MultipartFile> files,
+            @RequestPart(value = "files", required = false) List<MultipartFile> files,
             @RequestPart(value = "originalImages", required = false) List<MultipartFile> originals,
             @AuthenticationPrincipal UserPrincipal currentUser) {
 
+        if ((files == null || files.isEmpty()) && request.getAudioRecordingId() == null) {
+            throw new BadRequestException("Vui lòng tải lên ít nhất một tệp bằng chứng hoặc đính kèm bản ghi âm");
+        }
         ReportResponse response = originals == null
                 ? reportService.createReport(request, files, currentUser)
                 : reportService.createReport(request, files, originals, currentUser);

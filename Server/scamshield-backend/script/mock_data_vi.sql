@@ -53,19 +53,22 @@ INSERT INTO users (full_name, phone_number, email, password_hash, role_id, reput
 ('Ban An Ninh Thông Tin Techcombank', '0900588822', 'security@techcombank.com.vn', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'BUSINESS_PARTNER'), NULL, 'ACTIVE', 100, TRUE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP)),
 ('Nguyễn Huy', '0947979716', 'nguyenhuyak781@gmail.com', '$2a$10$KjgQ5SG4mGFr37olOMAkxu4F4ekYORUUEleshwHskaOakgnZ.edu2', (SELECT id FROM roles WHERE name = 'REGISTERED_USER'), (SELECT id FROM reputation_ranks WHERE name = 'Tân Binh'), 'ACTIVE', 0, FALSE, pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval));
 
--- Cuộc gọi mẫu cho Nguyễn Huy. Dùng đường dẫn cố định trong bucket audio để tái sử dụng MP3 khi seed lại.
+-- 05. audio_recordings (1 bản ghi)
+-- Số người gọi và thời gian STT/AI là dữ liệu giả lập. Model STT lấy theo lựa chọn mặc định đầu tiên của backend.
+-- Cuộc gọi mẫu cho Nguyễn Huy. Dùng đường dẫn cố định trong bucket audio để tái sử dụng WAV khi seed lại.
 INSERT INTO audio_recordings (
     id, user_id, client_recording_id, storage_key, original_filename, mime_type,
     size_bytes, duration_seconds, checksum, status, transcript, call_direction,
     call_started_at, verdict, risk_score, tier_executed, scam_type, summary,
-    evidence_json, ai_details_json, created_at, updated_at, version
+    evidence_json, ai_details_json, caller_number, stt_provider, stt_model,
+    stt_latency_ms, ai_latency_ms, created_at, updated_at, version
 )
-SELECT gen_random_uuid(), u.id, 'mock-delivery-scam-vi',
-       'audio-recordings/25/delivery-scam-vi.mp3', 'delivery-scam-vi.mp3', 'audio/mpeg',
-       218733, 27, 'b1aecd535a161c06354c5fbdbae4644758d0ebae9370018dc7b2550c0497cdb1',
+SELECT '6ffc27c4-a947-4ce9-afb5-c90e652106ee', u.id, 'delivery-scam-vi',
+       'audio-recordings/25/delivery-scam-vi.wav', 'delivery-scam-vi.wav', 'audio/wav',
+       2141804, 22, '394b3f0953a6b1658ace59d67830dfa15cff2a62663b5747a62f7232065c3d53',
        'READY',
        $transcript$Người gọi: Em gọi báo đơn hàng của anh đang bị giữ. Anh cần chuyển phí xử lý ngay để nhận bưu kiện.
-Người nhận: Tôi chưa thấy khoản phí này trên ứng dụng. Anh có thể cho tôi kiểm tra lại không?
+Người nhận: Tôi chưa thấy khoản phí này trên ứng dụng. Chị có thể cho tôi kiểm tra lại không?
 Người gọi: Nếu anh không thanh toán trong năm phút, đơn sẽ bị hủy. Em sẽ gửi một đường dẫn qua tin nhắn.
 Người nhận: Tôi sẽ không mở đường dẫn hay chuyển tiền. Tôi sẽ kiểm tra đơn trên ứng dụng chính thức.$transcript$,
        'INCOMING', CURRENT_TIMESTAMP - INTERVAL '1 hour', 'SCAM_RISK', 90.0, 2,
@@ -119,17 +122,34 @@ Người nhận: Tôi sẽ không mở đường dẫn hay chuyển tiền. Tôi
          }
        }
        $ai$,
+       '0912345678', 'gemini', 'gemini-3-flash-preview', 1250.0, 2480.0,
        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0
 FROM users u
 WHERE u.email = 'nguyenhuyak781@gmail.com'
 ON CONFLICT (user_id, client_recording_id) DO UPDATE
 SET storage_key = EXCLUDED.storage_key,
+    original_filename = EXCLUDED.original_filename,
+    mime_type = EXCLUDED.mime_type,
+    size_bytes = EXCLUDED.size_bytes,
+    duration_seconds = EXCLUDED.duration_seconds,
+    checksum = EXCLUDED.checksum,
+    status = EXCLUDED.status,
+    transcript = EXCLUDED.transcript,
+    verdict = EXCLUDED.verdict,
+    risk_score = EXCLUDED.risk_score,
+    tier_executed = EXCLUDED.tier_executed,
+    scam_type = EXCLUDED.scam_type,
+    summary = EXCLUDED.summary,
+    evidence_json = EXCLUDED.evidence_json,
     ai_details_json = EXCLUDED.ai_details_json,
-    updated_at = EXCLUDED.updated_at
-WHERE audio_recordings.storage_key IS DISTINCT FROM EXCLUDED.storage_key
-   OR audio_recordings.ai_details_json IS DISTINCT FROM EXCLUDED.ai_details_json;
+    caller_number = EXCLUDED.caller_number,
+    stt_provider = EXCLUDED.stt_provider,
+    stt_model = EXCLUDED.stt_model,
+    stt_latency_ms = EXCLUDED.stt_latency_ms,
+    ai_latency_ms = EXCLUDED.ai_latency_ms,
+    updated_at = EXCLUDED.updated_at;
 
--- 05. refresh_tokens (1 bản ghi)
+-- 06. refresh_tokens (1 bản ghi)
 INSERT INTO refresh_tokens (user_id, token_hash, created_at, expires_at) VALUES
 ((SELECT id FROM users WHERE email = 'nguyenvana@gmail.com'), 'a6f41322174732d475c8d0dbe965147824598b5e360b8ab32dd48e4f07ed69ce', pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) - CAST('7 hours' AS interval), pg_catalog.timezone('Asia/Ho_Chi_Minh', CURRENT_TIMESTAMP) + CAST('161 hours' AS interval));
 

@@ -149,7 +149,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                 .collect(Collectors.toMap(ConfirmedIndicatorRepository.IndicatorConfirmation::getIndicatorId,
                         ConfirmedIndicatorRepository.IndicatorConfirmation::getId));
         QueueLookups lookups = new QueueLookups(whitelistMap, duplicateMap,
-                Map.of(), confirmationIds);
+                Map.of(), confirmationIds, reportEvidenceRepository.findReportsWithAttachedAudio(reportIds));
 
         List<ModeratorReportResponse> responseList = pageResult.getContent().stream()
                 .map(report -> mapToModeratorReportResponse(
@@ -231,8 +231,11 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
         }
         String rawReason = request.getReason();
         String reason = rawReason != null ? rawReason.strip() : "";
-        if (reason.length() < 20 || reason.length() > 2000) {
-            throw new BadRequestException("Lý do kiểm duyệt bắt buộc từ 20 đến 2000 ký tự cho mọi quyết định APPROVE, REJECT");
+        if (reason.isEmpty() && request.getDecision() == ModeratorDecisionRequest.DecisionType.REJECT) {
+            throw new BadRequestException("Lý do từ chối không được để trống");
+        }
+        if (!reason.isEmpty() && (reason.length() < 20 || reason.length() > 2000)) {
+            throw new BadRequestException("Ghi chú kiểm duyệt phải từ 20 đến 2000 ký tự nếu có");
         }
         indicatorRepository.lockForReport(reportId);
         Report report = reportRepository.findById(reportId)
@@ -300,6 +303,8 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
         for (Report r : reportsToProcess) {
             ReportStatus prevStatus = r.getStatus();
             r.setStatus(newReportStatus);
+            reportEvidenceRepository.findAudio(r.getId()).filter(ReportEvidence::isAudioRemovalPending)
+                    .ifPresent(reportEvidenceRepository::delete);
             r.setUpdatedAt(now);
 
             if (matchedCategory != null) {
@@ -482,6 +487,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
             throw new BadRequestException("Cần chọn ảnh minh chứng thuộc báo cáo");
         }
         ReportEvidence evidence = reportEvidenceRepository.findById(evidenceId)
+                .filter(item -> item.getAudioRecording() == null)
                 .filter(item -> reportId.equals(item.getReport().getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy ảnh minh chứng trong báo cáo"));
         if (evidence.getEvidenceType() != ReportEvidenceType.JPG && evidence.getEvidenceType() != ReportEvidenceType.PNG) {
@@ -643,7 +649,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
 
     private record QueueLookups(Map<Long, List<ModeratorReportResponse.WhitelistMatch>> whitelists,
                                 Map<String, List<DuplicateRow>> duplicates, Map<Long, List<MatchRow>> similarities,
-                                Map<Long, Long> confirmationIds) { }
+                                Map<Long, Long> confirmationIds, java.util.Set<Long> reportsWithAudio) { }
 
     private Map<Long, List<MatchRow>> loadSimilarities(List<ReportEvidence> evidences) {
         List<Long> ids = evidences.stream().map(ReportEvidence::getId).filter(Objects::nonNull).toList();
@@ -658,6 +664,8 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
 
     private ModeratorReportResponse mapToModeratorReportResponse(Report report, List<ReportEvidence> evidences,
                                                                 UserPrincipal currentUser, QueueLookups lookups) {
+        boolean hasAttachedAudio = lookups != null ? lookups.reportsWithAudio().contains(report.getId())
+                : reportEvidenceRepository.findAudio(report.getId()).filter(item -> !item.isAudioRemovalPending()).isPresent();
         User assignedModerator = report.getAssignedModerator();
         boolean assignedToMe = currentUser != null && assignedModerator != null
                 && Objects.equals(assignedModerator.getId(), currentUser.getId());
@@ -726,6 +734,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
         }
 
         return ModeratorReportResponse.builder()
+                .hasAudioEvidence(hasAttachedAudio)
                 .id(formattedCode)
                 .rawId(report.getId())
                 .mergedIntoReportId(report.getMergedIntoReport() != null ? report.getMergedIntoReport().getId() : null)
@@ -757,7 +766,7 @@ public class ModeratorReportServiceImpl implements IModeratorReportService {
                 .aiScore(null)
                 .aiRiskLevel(null)
                 .aiConfidence(null)
-                .evidenceCount(evidenceResponses.size())
+                .evidenceCount(evidenceResponses.size() + (hasAttachedAudio ? 1 : 0))
                 .evidences(evidenceResponses)
                 .taxonomies(taxonomies)
                 .build();

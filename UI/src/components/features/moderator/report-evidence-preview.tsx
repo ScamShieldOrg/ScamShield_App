@@ -335,10 +335,6 @@ export function ReportEvidencePreview({
   }, [reportId, awaitingAnalysis])
   return (
     <section className="space-y-4 rounded-xl border border-black/10 bg-card p-5 shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] sm:p-6 dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]">
-      <h2 className="flex items-center gap-2 font-sans text-base font-semibold text-foreground">
-        <FileText size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span>Bằng chứng đính kèm ({displayed.length})</span>
-      </h2>
       {awaitingAnalysis && (
         <p role="status" className="text-xs text-muted-foreground">
           Đang phân tích minh chứng. Kết quả sẽ tự cập nhật khi hoàn tất.

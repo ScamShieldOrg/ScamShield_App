@@ -150,6 +150,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                 .map(Report::getId)
                 .toList();
 
+        var reportsWithAudio = reportEvidenceRepository.findReportsWithAttachedAudio(reportIds);
         Map<Long, List<ReportEvidence>> evidenceMap = reportEvidenceRepository.findByReportIdIn(reportIds).stream()
                 .collect(Collectors.groupingBy(ev -> ev.getReport().getId()));
 
@@ -173,7 +174,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                         evidenceMap.getOrDefault(report.getId(), Collections.emptyList()),
                         moderationMap.getOrDefault(report.getId(), Collections.emptyList()),
                         now,
-                        rewardsByReport.get(report.getId())
+                        rewardsByReport.get(report.getId()), reportsWithAudio.contains(report.getId())
                 ))
                 .toList();
 
@@ -202,6 +203,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
         List<Report> reports = reportRepository.findAll(spec);
 
         List<Long> reportIds = reports.stream().map(Report::getId).toList();
+        var reportsWithAudio = reportEvidenceRepository.findReportsWithAttachedAudio(reportIds);
         Map<Long, List<ReportEvidence>> evidenceMap = reportEvidenceRepository.findByReportIdIn(reportIds).stream()
                 .collect(Collectors.groupingBy(ev -> ev.getReport().getId()));
 
@@ -221,7 +223,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                     evidenceMap.getOrDefault(report.getId(), Collections.emptyList()),
                     moderationMap.getOrDefault(report.getId(), Collections.emptyList()),
                     now,
-                    null
+                    null, reportsWithAudio.contains(report.getId())
             );
 
             csv.append(escapeCsv(item.getId())).append(',')
@@ -246,6 +248,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
         Report report = reportRepository.findByIdAndReporterUserId(reportId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo #" + reportId + " hoặc bạn không có quyền truy cập"));
 
+        var audioEvidence = reportEvidenceRepository.findAudio(reportId);
         List<ReportEvidence> evidences = reportEvidenceRepository.findByReportId(reportId);
         List<ModerationAction> moderationActions = moderationActionRepository.findByReportIdOrderByCreatedAtDesc(reportId);
 
@@ -289,6 +292,8 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                 .toList();
 
         return ReportDetailTrackingResponse.builder()
+                .hasAudioEvidence(audioEvidence.isPresent())
+                .audioRemovalPending(audioEvidence.filter(ReportEvidence::isAudioRemovalPending).isPresent())
                 .id(String.format("#RPT-%04d", report.getId()))
                 .rawId(report.getId())
                 .fullHash(fullHash)
@@ -406,7 +411,7 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
             List<ReportEvidence> evidences,
             List<ModerationAction> moderationActions,
             LocalDateTime now,
-            Integer rewardPoints) {
+            Integer rewardPoints, boolean hasAttachedAudio) {
 
         String targetType = resolveTargetType(report);
         String targetValue = resolveTargetValue(report);
@@ -438,7 +443,8 @@ public class UserReportTrackingServiceImpl implements IUserReportTrackingService
                 .slaTime(slaInfo.slaTime())
                 .slaStatus(slaInfo.slaStatus())
                 .evidenceBadge(evidenceBadge)
-                .evidenceCount(evidences.size())
+                .evidenceCount(evidences.size()
+                        + (hasAttachedAudio ? 1 : 0))
                 .rewardPoints(rewardPoints)
                 .status(report.getStatus() == null ? null : report.getStatus().name())
                 .build();

@@ -22,18 +22,15 @@ export function ReportMetricsCards({
         {
           label: "Đã gửi",
           value: metrics.totalReports.toLocaleString("vi-VN"),
-          subtext: `+${metrics.recentReports7Days.toLocaleString("vi-VN")} / 7 ngày`,
         },
         {
           label: "Vào Blacklist",
           value: metrics.blacklistedCount.toLocaleString("vi-VN"),
           valueClassName: "text-emerald-700 dark:text-emerald-400",
-          subtext: `~${metrics.queriesProtected.toLocaleString("vi-VN")} lượt bảo vệ`,
         },
         {
           label: "Chính xác",
           value: `${metrics.accuracyRate}%`,
-          subtext: `Hạng ${metrics.rankTitle}`,
         },
         {
           label: "Điểm uy tín",

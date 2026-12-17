@@ -95,8 +95,9 @@ export function ReportDecisionForm({
 
   const minLength = 20
   const trimmedLength = reason.trim().length
-  const remainingChars = Math.max(0, minLength - trimmedLength)
-  const isReasonValid = trimmedLength >= minLength && trimmedLength <= 2000
+  const reasonRequired = decision === "REJECT"
+  const remainingChars = !reasonRequired && trimmedLength === 0 ? 0 : Math.max(0, minLength - trimmedLength)
+  const isReasonValid = remainingChars === 0 && trimmedLength <= 2000
   const canSubmit =
     decision !== null &&
     !(decision === "APPROVE" && approvalBlocked) &&
@@ -388,19 +389,18 @@ export function ReportDecisionForm({
               </button>
             </div>
 
-            {/* Reason / Notes (Mandatory for ALL decisions) */}
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <label
                   htmlFor="moderation-reason"
                   className="flex items-center gap-1.5 font-semibold text-foreground"
                 >
-                  <span>
-                    {decision === "REJECT"
-                      ? "Lý do từ chối"
-                      : "Lý do chấp thuận"}
-                  </span>
-                  <span className="text-rose-600 dark:text-rose-400">*</span>
+                  <span>{reasonRequired ? "Lý do từ chối" : "Ghi chú kiểm duyệt"}</span>
+                  {reasonRequired ? (
+                    <span className="text-rose-600 dark:text-rose-400">*</span>
+                  ) : (
+                    <span className="font-normal text-muted-foreground">(Không bắt buộc)</span>
+                  )}
                 </label>
 
                 <div className="flex items-center gap-2 font-medium tabular-nums">
@@ -420,7 +420,7 @@ export function ReportDecisionForm({
                 id="moderation-reason"
                 rows={3}
                 maxLength={2000}
-                required
+                required={reasonRequired}
                 value={reason}
                 onChange={(e) => {
                   setReason(e.target.value)
