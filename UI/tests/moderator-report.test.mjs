@@ -110,6 +110,7 @@ test("review detail enables only assigned owner while reviewing", () => {
     "./confirmed-indicator-summary": { ConfirmedIndicatorSummary: () => null },
     "./abuse-escalation/moderator-escalate-modal": { ModeratorEscalateModal: () => null },
     "./report-evidence-preview": { ReportEvidencePreview: () => null },
+    "@/components/features/report/report-audio-evidence": { ReportAudioEvidence: () => null },
     "./report-decision-form": { ReportDecisionForm: () => React.createElement("p", {}, "DECISION_FORM") },
   })
   const item = { id: "CS-2026-0041", status: "In Review", canReview: true, whitelisted: true, whitelistMatches: [{ whitelistEntryId: 7, legalName: "Doanh nghiệp tin cậy" }], evidences: [] }
@@ -171,6 +172,15 @@ test("decision form tracks draft changes and submits without brand linking or re
     button.props.onClick()
     assert.equal(find(render(), node => node.props.id === "moderation-reason-code"), undefined)
     assert.equal(find(render(), node => typeof node.type === "function" && node.type.name === "IncidentPublicationFields"), undefined)
+    assert.equal(find(render(), node => node.props.type === "submit").props.disabled, action === "REJECT")
+    if (action === "APPROVE") {
+      const previousCount = submissions.length
+      await find(render(), node => node.type === "form").props.onSubmit({ preventDefault() {} })
+      assert.equal(submissions.length, previousCount + 1)
+      assert.equal(submissions.at(-1).decision, "APPROVE")
+      assert.equal(submissions.at(-1).reason, "")
+    }
+    textarea().props.onChange({ target: { value: "Ghi chú" } })
     assert.equal(find(render(), node => node.props.type === "submit").props.disabled, true)
     const reason = "Đã đối chiếu minh chứng và ghi nhận căn cứ xử lý"
     textarea().props.onChange({ target: { value: `  ${reason}  ` } })
