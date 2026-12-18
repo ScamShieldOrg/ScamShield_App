@@ -32,6 +32,16 @@ public class ReportEvidence {
     @Column(name = "evidence_type", nullable = false)
     private ReportEvidenceType evidenceType;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "audio_recording_id")
+    private AudioRecording audioRecording;
+
+    private Boolean audioRemovalPending;
+
+    public boolean isAudioRemovalPending() {
+        return Boolean.TRUE.equals(audioRemovalPending);
+    }
+
     @Column(name = "file_name")
     private String fileName;
 

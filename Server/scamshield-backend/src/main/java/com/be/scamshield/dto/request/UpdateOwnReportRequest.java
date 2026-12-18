@@ -19,6 +19,8 @@ public class UpdateOwnReportRequest {
     private Long categoryId;
     @Pattern(regexp = "[0-9]{2}|^$", message = "Mã khu vực phải gồm 2 chữ số")
     private String regionCode;
+    // null preserves the saved preference; false restores the attachment.
+    private Boolean detachAudioRecording;
     // null preserves current evidence; a supplied list replaces it, including [] to remove all.
     @Size(max = 20, message = "Tối đa 20 bằng chứng")
     private List<@NotNull(message = "Bằng chứng không được null") @Valid EvidenceItemDto> evidences;

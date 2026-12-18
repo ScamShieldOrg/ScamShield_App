@@ -15,6 +15,8 @@ import java.util.List;
 @AllArgsConstructor
 @Schema(description = "Chi tiết tiến trình và lịch sử đối soát của một báo cáo")
 public class ReportDetailTrackingResponse {
+    private boolean hasAudioEvidence;
+    private boolean audioRemovalPending;
 
     @Schema(description = "Mã báo cáo", example = "#RPT-8492")
     private String id;

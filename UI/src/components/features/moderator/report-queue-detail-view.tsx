@@ -7,6 +7,7 @@ import {
   ClipboardText,
   Flag,
   Gavel,
+  Paperclip,
   ShieldWarning,
   UserCircle,
 } from "@phosphor-icons/react"
@@ -21,6 +22,7 @@ import {
   ownsReportReview,
 } from "@/features/moderator/report-review"
 import { ConfirmedIndicatorSummary } from "./confirmed-indicator-summary"
+import { ReportAudioEvidence } from "@/components/features/report/report-audio-evidence"
 import { ReportEvidencePreview } from "./report-evidence-preview"
 import { ReportDecisionForm } from "./report-decision-form"
 import { ModeratorEscalateModal } from "./abuse-escalation/moderator-escalate-modal"
@@ -425,16 +427,33 @@ export function ReportQueueDetailView({
         </section>
       )}
 
-      <ReportEvidencePreview
-        key={item.id}
-        reportId={item.rawId ?? item.id}
-        evidences={item.evidences ?? []}
-        completeness={item.evidenceCompleteness}
-        busy={busy}
-        onPublicationDraftChange={
-          canReview && !item.whitelisted ? updatePublicationDraft : undefined
-        }
-      />
+      <section aria-labelledby="moderator-report-attachments-title" className="space-y-3">
+        <h2 id="moderator-report-attachments-title" className="flex items-center gap-2.5 font-heading text-base font-bold text-foreground">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200">
+            <Paperclip size={17} aria-hidden="true" />
+          </span>
+          <span>Tệp minh chứng</span>
+          <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground tabular-nums">
+            {(item.evidences?.length ?? 0) + Number(Boolean(item.hasAudioEvidence))}
+            <span className="sr-only"> minh chứng</span>
+          </span>
+        </h2>
+        {item.hasAudioEvidence && Number.isSafeInteger(numericId) && (
+          <ReportAudioEvidence key={numericId} reportId={numericId} moderator />
+        )}
+        {(!item.hasAudioEvidence || Boolean(item.evidences?.length)) && (
+          <ReportEvidencePreview
+            key={item.id}
+            reportId={item.rawId ?? item.id}
+            evidences={item.evidences ?? []}
+            completeness={item.evidenceCompleteness}
+            busy={busy}
+            onPublicationDraftChange={
+              canReview && !item.whitelisted ? updatePublicationDraft : undefined
+            }
+          />
+        )}
+      </section>
 
       {item.status === "Approved" && item.confirmedIndicatorId && (
         <ConfirmedIndicatorSummary

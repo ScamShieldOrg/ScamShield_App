@@ -50,7 +50,7 @@ public class EvidenceAnalysisQueueService implements IEvidenceAnalysisService {
         if (reportId == null || evidenceId == null || reportId <= 0 || evidenceId <= 0) throw new BadRequestException("ID phải là số dương");
         if (!properties.isEnabled()) throw new BadRequestException("Phân tích minh chứng đang tắt");
         indicators.lockForReport(reportId);
-        ReportEvidence evidence = evidences.findById(evidenceId).filter(e -> e.getReport().getId().equals(reportId))
+        ReportEvidence evidence = evidences.findById(evidenceId).filter(e -> e.getAudioRecording() == null && e.getReport().getId().equals(reportId))
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy minh chứng trong báo cáo"));
         String key = evidence.getStorageObjectKey() != null ? evidence.getStorageObjectKey() : storage.evidenceKeyFromUrl(evidence.getFileUrl());
         prepare(evidence, key);

@@ -12,6 +12,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.List;
+import java.util.UUID;
 
 
 @Data
@@ -20,6 +21,9 @@ import java.util.List;
 @AllArgsConstructor
 public class CreateReportRequest {
     private List<Integer> originalImageIndexes;
+
+    @Schema(description = "ID bản ghi âm của người gửi dùng làm minh chứng cho báo cáo số điện thoại")
+    private UUID audioRecordingId;
 
     @NotBlank(message = "Loại đối tượng báo cáo không được để trống")
     @Schema(allowableValues = {"PHONE", "BANK_ACCOUNT", "URL"},

@@ -68,3 +68,8 @@ Follow these rules unconditionally whenever generating code for this workspace.
 - NEVER add schema migrations, CREATE, ALTER, DROP, TRUNCATE, DELETE, UPDATE, or procedural/transaction blocks to this file.
 - Define schema changes in the backend JPA entities and let Hibernate create or update the schema through the application's existing configuration.
 - Do not create or run SQL scripts or migrations that create or modify tables. Run the mock data seeder after Hibernate has prepared the schema.
+
+## 12. Keep code and file count small
+
+- Prefer extending existing files when the new behavior belongs to the same responsibility. Create a file only when it gives the code a clear responsibility of its own or follows an established project convention.
+- Keep implementations concise and readable. Reuse existing code and avoid unnecessary wrappers or abstractions.

@@ -26,6 +26,7 @@ interface OwnReportDetailDialogsProps {
   redactions: Map<OwnReportEvidence, { file: File; url: string }>
   restores: Set<OwnReportEvidence>
   filesCount: number
+  audioAttachmentChange?: "show" | "hide"
   themedPrimaryButton: string
   themedSecondaryButton: string
   onConfirmSave: () => void
@@ -46,6 +47,7 @@ export function OwnReportDetailDialogs({
   redactions,
   restores,
   filesCount,
+  audioAttachmentChange,
   themedPrimaryButton,
   themedSecondaryButton,
   onConfirmSave,
@@ -66,6 +68,11 @@ export function OwnReportDetailDialogs({
     const removedCount = Math.max(0, report.evidences.length - evidence.length)
     if (removedCount > 0) {
       changes.push(`Bỏ ${removedCount} tệp minh chứng`)
+    }
+    if (audioAttachmentChange) {
+      changes.push(audioAttachmentChange === "hide"
+        ? "Xác nhận không đính kèm bản ghi âm"
+        : "Đính kèm lại bản ghi âm vào báo cáo")
     }
     const editedCount = [...redactions.keys()].filter(
       (item) => !restores.has(item)

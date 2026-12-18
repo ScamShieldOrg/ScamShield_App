@@ -289,6 +289,8 @@ class ModeratorReportServiceImplTest {
     @ParameterizedTest
     @EnumSource(value = ModerationReasonCode.class, names = {"VERIFIED_SCAM_EVIDENCE", "OTHER_APPROVE"})
     void makeDecision_WhenApprove_ApprovesOnlySelectedReport(ModerationReasonCode reasonCode) {
+        var pendingAudio = ReportEvidence.builder().audioRecording(AudioRecording.builder().build()).audioRemovalPending(true).build();
+        when(reportEvidenceRepository.findAudio(testReport.getId())).thenReturn(java.util.Optional.of(pendingAudio));
         User secondUser = User.builder()
                 .id(20L)
                 .email("victim2@example.com")
@@ -327,6 +329,7 @@ class ModeratorReportServiceImplTest {
 
         assertThat(response.getStatus()).isEqualTo("Approved");
         assertThat(testReport.getStatus()).isEqualTo(ReportStatus.APPROVED);
+        verify(reportEvidenceRepository).delete(pendingAudio);
 
 
         // Verify bulk approval of secondReport of the same indicator
@@ -370,6 +373,9 @@ class ModeratorReportServiceImplTest {
     @ParameterizedTest
     @EnumSource(value = ModerationReasonCode.class, names = {"INSUFFICIENT_EVIDENCE", "OTHER_REJECT"})
     void makeDecision_WhenReject_RejectsOnlySelectedReport(ModerationReasonCode reasonCode) {
+        AudioRecording attachedRecording = AudioRecording.builder().build();
+        var audioEvidence = ReportEvidence.builder().audioRecording(attachedRecording).build();
+        when(reportEvidenceRepository.findAudio(testReport.getId())).thenReturn(java.util.Optional.of(audioEvidence));
         User secondUser = User.builder()
                 .id(20L)
                 .email("victim2@example.com")
@@ -403,6 +409,7 @@ class ModeratorReportServiceImplTest {
         assertThat(response.getStatus()).isEqualTo("Rejected");
 
         assertThat(testReport.getStatus()).isEqualTo(ReportStatus.REJECTED);
+        verify(reportEvidenceRepository, never()).delete(audioEvidence);
         assertThat(secondReport.getStatus()).isEqualTo(ReportStatus.PENDING);
 
         verify(moderationActionRepository, times(1)).save(any(ModerationAction.class));
@@ -826,15 +833,15 @@ class ModeratorReportServiceImplTest {
     }
 
     @Test
-    void makeDecision_WhenApproveMissingReasonOrReasonCode_ThrowsBadRequestException() {
+    void makeDecision_WhenRejectMissingReasonOrApproveHasMismatchedCode_ThrowsBadRequestException() {
         ModeratorDecisionRequest missingReason = ModeratorDecisionRequest.builder()
-                .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
-                .reasonCode(ModerationReasonCode.VERIFIED_SCAM_EVIDENCE)
+                .decision(ModeratorDecisionRequest.DecisionType.REJECT)
+                .reasonCode(ModerationReasonCode.INSUFFICIENT_EVIDENCE)
                 .reason("   ")
                 .build();
         assertThatThrownBy(() -> service.makeDecision(1891L, moderatorPrincipal, missingReason))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("20 đến 2000");
+                .hasMessageContaining("Lý do từ chối không được để trống");
 
         ModeratorDecisionRequest mismatchedCode = ModeratorDecisionRequest.builder()
                 .decision(ModeratorDecisionRequest.DecisionType.APPROVE)
