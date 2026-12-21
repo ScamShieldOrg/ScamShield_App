@@ -24,6 +24,7 @@ import {
   countMessageEntities,
   getInlineFormatError,
   inferCheckTypeFromContent,
+  sanitizeCheckInput,
   type QuickScenario,
 } from "./scam-input-helpers"
 import { ScamQuotaBadge, type QuotaSnapshot } from "./scam-quota-strip"
@@ -190,7 +191,12 @@ export function ScamCheckInput({
     !quotaExhausted &&
     !(showInlineValidation && inlineFormatError)
 
-  const applyInputChange = (nextValue: string, caret?: number) => {
+  const applyInputChange = (
+    rawValue: string,
+    caret?: number,
+    isComposing = false
+  ) => {
+    const nextValue = isComposing ? rawValue : sanitizeCheckInput(rawValue)
     setClipboardError(null)
     if (nextValue.length > 0 && undoSnapshot) {
       setUndoSnapshot(null)
@@ -201,8 +207,11 @@ export function ScamCheckInput({
       targetTab = nextValue.trim() ? inferCheckTypeFromContent(nextValue) : "TEXT"
     }
 
-    const draft = targetTab === "PHONE" ? formatReportPhoneInput(nextValue) : nextValue
-    if (draft !== nextValue && caret != null) {
+    const draft =
+      targetTab === "PHONE" && !isComposing
+        ? formatReportPhoneInput(nextValue)
+        : nextValue
+    if (!isComposing && draft !== nextValue && caret != null) {
       const digitsAfterCaret = nextValue.slice(caret).replace(/\D/g, "").length
       let nextCaret = draft.length
       for (let remaining = digitsAfterCaret; remaining > 0 && nextCaret > 0;) {
@@ -411,9 +420,22 @@ export function ScamCheckInput({
                 id={fieldId}
                 rows={compact ? 1 : 2}
                 value={activeTab === "PHONE" ? formatReportPhoneInput(content) : content}
-                inputMode={tabMeta.inputMode}
+                inputMode={manualModePinned ? tabMeta.inputMode : "text"}
                 spellCheck={!isMonoMode && activeTab !== "URL"}
-                onChange={(e) => applyInputChange(e.target.value, e.target.selectionStart)}
+                onChange={(e) =>
+                  applyInputChange(
+                    e.target.value,
+                    e.target.selectionStart,
+                    Boolean((e.nativeEvent as InputEvent)?.isComposing)
+                  )
+                }
+                onCompositionEnd={(e) =>
+                  applyInputChange(
+                    e.currentTarget.value,
+                    e.currentTarget.selectionStart,
+                    false
+                  )
+                }
                 onBlur={() => {
                   if (trimmedContent && inlineFormatError) {
                     setShowInlineValidation(true)
@@ -527,215 +549,288 @@ export function ScamCheckInput({
             </AnimatePresence>
           </div>
 
-          {/* Sleek Bottom Control Bar */}
+          {/* Sleek Bottom Control Bar (single icon-only row on mobile < sm, full labels on sm+) */}
           <div
             className={cn(
-              "flex flex-wrap items-center justify-between gap-2",
+              "flex flex-col gap-2",
               compact
-                ? "px-3 pt-1 pb-2.5 sm:px-3.5"
-                : "px-3 pt-2 pb-3 sm:px-4 sm:pb-4"
+                ? "px-2.5 pt-1 pb-2.5 sm:px-3.5"
+                : "px-3 pt-1.5 pb-2.5 sm:px-4 sm:pb-4"
             )}
           >
-            {/* Left Controls: Auto-Detected Mode Pill + Paste / Clear + Entity Pills */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div ref={menuContainerRef} className="relative">
-                <button
-                  ref={modeButtonRef}
-                  type="button"
-                  aria-haspopup="listbox"
-                  aria-expanded={modeMenuOpen}
-                  aria-controls={menuId}
-                  onClick={() => setModeMenuOpen((prev) => !prev)}
-                  className={cn(
-                    "inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-[background-color,border-color,color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50",
-                    autoDetectedActive && activeTab !== "TEXT"
-                      ? theme.modeActiveChip
-                      : "border-border bg-muted/50 text-foreground hover:bg-muted dark:border-white/10"
-                  )}
+            {/* Mobile Entity Chips (visible on < sm above the icon row) */}
+            {activeTab === "TEXT" &&
+              entities &&
+              (entities.urls > 0 || entities.phones > 0) && (
+                <div
+                  role="status"
+                  aria-atomic="true"
+                  className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums sm:hidden"
                 >
-                  <ActiveIcon
-                    aria-hidden="true"
-                    size={15}
-                    weight="fill"
-                    className={cn(
-                      "shrink-0",
-                      autoDetectedActive && activeTab !== "TEXT"
-                        ? "text-sky-600 dark:text-sky-300"
-                        : "text-primary"
-                    )}
-                  />
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.span
-                      key={`${activeTab}-${manualModePinned}`}
-                      initial={{ opacity: 0, y: 3 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -3 }}
-                      transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-                      className="whitespace-nowrap"
-                    >
-                      {autoDetectedActive && activeTab !== "TEXT"
-                        ? `Tự nhận diện: ${tabMeta.shortLabel}`
-                        : tabMeta.shortLabel}
-                    </motion.span>
-                  </AnimatePresence>
-                  <CaretDown
-                    aria-hidden="true"
-                    size={12}
-                    weight="bold"
-                    className={cn(
-                      "text-muted-foreground transition-transform duration-150",
-                      modeMenuOpen && "rotate-180"
-                    )}
-                  />
-                </button>
-
-                {/* Spring Mode Selector Popover (opens upward when docked at bottom) */}
-                <ScamCheckModePopover
-                  menuId={menuId}
-                  open={modeMenuOpen}
-                  compact={compact}
-                  manualModePinned={manualModePinned}
-                  activeTab={activeTab}
-                  tabIcons={TAB_ICONS}
-                  onSelectMode={handleSelectMode}
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={() => void handlePaste()}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-[color,background-color] duration-120 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <ClipboardText aria-hidden="true" size={15} weight="bold" />
-                <span>Dán</span>
-                <kbd className="ml-0.5 hidden rounded border border-border/90 bg-muted/80 px-1.5 py-0.5 font-mono text-xs leading-none text-muted-foreground shadow-[0_1px_0_rgba(15,23,42,0.12)] sm:inline-block dark:border-white/15 dark:bg-white/[0.06] dark:shadow-[0_1px_0_rgba(0,0,0,0.45)]">
-                  Ctrl V
-                </kbd>
-              </button>
-
-              <AnimatePresence initial={false}>
-                {content.length > 0 && (
-                  <motion.button
-                    key="clear-btn"
-                    type="button"
-                    initial={{ opacity: 0, scale: 0.94 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.94 }}
-                    transition={{ duration: 0.12 }}
-                    onClick={handleClear}
-                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-[color,background-color] duration-120 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  >
-                    <Trash aria-hidden="true" size={15} weight="bold" />
-                    <span className="hidden sm:inline">Xóa</span>
-                  </motion.button>
-                )}
-              </AnimatePresence>
-
-              {/* Live Detected Entity Chips (only when detected in message text) */}
-              {activeTab === "TEXT" &&
-                entities &&
-                (entities.urls > 0 || entities.phones > 0) && (
-                  <div
-                    role="status"
-                    aria-atomic="true"
-                    className="hidden items-center gap-1.5 text-xs tabular-nums sm:flex"
-                  >
-                    {entities.urls > 0 && (
-                      <span className="rounded-md bg-sky-500/10 px-2 py-0.5 font-medium whitespace-nowrap text-sky-800 dark:bg-sky-500/15 dark:text-sky-300">
-                        {entities.urls} liên kết
-                      </span>
-                    )}
-                    {entities.phones > 0 && (
-                      <span className="rounded-md bg-amber-500/10 px-2 py-0.5 font-medium whitespace-nowrap text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                        {entities.phones} SĐT
-                      </span>
-                    )}
-                  </div>
-                )}
-            </div>
-
-            {/* Right Controls: Inline Quota Badge + Tactile Shortcut Keycap + Send Button */}
-            <div className="ml-auto flex items-center gap-2">
-              {onRefreshQuota && (
-                <ScamQuotaBadge
-                  mode={mode}
-                  quota={quota}
-                  isLoading={quotaLoading}
-                  isBusy={isLoading}
-                  error={quotaError}
-                  onRefresh={onRefreshQuota}
-                />
+                  {entities.urls > 0 && (
+                    <span className="rounded-md bg-sky-500/10 px-2 py-0.5 font-medium whitespace-nowrap text-sky-800 dark:bg-sky-500/15 dark:text-sky-300">
+                      {entities.urls} liên kết
+                    </span>
+                  )}
+                  {entities.phones > 0 && (
+                    <span className="rounded-md bg-amber-500/10 px-2 py-0.5 font-medium whitespace-nowrap text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                      {entities.phones} SĐT
+                    </span>
+                  )}
+                </div>
               )}
 
-              {!compact && (
-                <span
-                  aria-hidden="true"
-                  className="hidden items-center gap-1 text-xs text-muted-foreground md:inline-flex"
+            <div className="flex items-center justify-between gap-1.5 sm:flex-wrap sm:gap-2">
+              {/* Left Controls: Mode Icon/Pill + Mobile Quota Badge + Desktop Paste/Clear/Entity Pills */}
+              <div className="flex min-w-0 items-center gap-1.5 sm:flex-wrap sm:gap-2">
+                <div ref={menuContainerRef} className="relative shrink-0">
+                  <button
+                    ref={modeButtonRef}
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={modeMenuOpen}
+                    aria-controls={menuId}
+                    aria-label={
+                      autoDetectedActive && activeTab !== "TEXT"
+                        ? `Tự nhận diện: ${tabMeta.shortLabel}`
+                        : tabMeta.shortLabel
+                    }
+                    title={
+                      autoDetectedActive && activeTab !== "TEXT"
+                        ? `Tự nhận diện: ${tabMeta.shortLabel}`
+                        : tabMeta.shortLabel
+                    }
+                    onClick={() => setModeMenuOpen((prev) => !prev)}
+                    className={cn(
+                      "inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border text-xs font-semibold transition-[background-color,border-color,color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:w-auto sm:gap-2 sm:px-3",
+                      autoDetectedActive && activeTab !== "TEXT"
+                        ? theme.modeActiveChip
+                        : "border-border bg-muted/50 text-foreground hover:bg-muted dark:border-white/10"
+                    )}
+                  >
+                    <ActiveIcon
+                      aria-hidden="true"
+                      size={16}
+                      weight="fill"
+                      className={cn(
+                        "shrink-0",
+                        autoDetectedActive && activeTab !== "TEXT"
+                          ? "text-emerald-600 dark:text-emerald-300"
+                          : "text-primary"
+                      )}
+                    />
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={`${activeTab}-${manualModePinned}`}
+                        initial={{ opacity: 0, y: 3 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -3 }}
+                        transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                        className="hidden whitespace-nowrap sm:inline"
+                      >
+                        {autoDetectedActive && activeTab !== "TEXT"
+                          ? `Tự nhận diện: ${tabMeta.shortLabel}`
+                          : tabMeta.shortLabel}
+                      </motion.span>
+                    </AnimatePresence>
+                    <CaretDown
+                      aria-hidden="true"
+                      size={12}
+                      weight="bold"
+                      className={cn(
+                        "hidden shrink-0 text-muted-foreground transition-transform duration-150 sm:inline",
+                        modeMenuOpen && "rotate-180"
+                      )}
+                    />
+                  </button>
+
+                  {/* Spring Mode Selector Popover (opens upward when docked at bottom) */}
+                  <ScamCheckModePopover
+                    menuId={menuId}
+                    open={modeMenuOpen}
+                    compact={compact}
+                    manualModePinned={manualModePinned}
+                    activeTab={activeTab}
+                    tabIcons={TAB_ICONS}
+                    onSelectMode={handleSelectMode}
+                  />
+                </div>
+
+                {/* Mobile Inline Quota Badge (right next to Mode Icon, matching Mobile app) */}
+                {onRefreshQuota && (
+                  <div className="sm:hidden">
+                    <ScamQuotaBadge
+                      mode={mode}
+                      quota={quota}
+                      isLoading={quotaLoading}
+                      isBusy={isLoading}
+                      error={quotaError}
+                      onRefresh={onRefreshQuota}
+                    />
+                  </div>
+                )}
+
+                {/* Desktop Paste + Clear */}
+                <button
+                  type="button"
+                  onClick={() => void handlePaste()}
+                  className="hidden h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-[color,background-color] duration-120 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 sm:inline-flex"
                 >
-                  {tabMeta.isMultiline ? (
-                    <>
-                      <kbd className="rounded border border-border/90 bg-muted/80 px-1.5 py-0.5 font-mono text-xs leading-none text-muted-foreground shadow-[0_1px_0_rgba(15,23,42,0.12)] dark:border-white/15 dark:bg-white/[0.06] dark:shadow-[0_1px_0_rgba(0,0,0,0.45)]">
-                        Ctrl
-                      </kbd>
-                      <span>+</span>
+                  <ClipboardText aria-hidden="true" size={15} weight="bold" />
+                  <span>Dán</span>
+                  <kbd className="ml-0.5 rounded border border-border/90 bg-muted/80 px-1.5 py-0.5 font-mono text-xs leading-none text-muted-foreground shadow-[0_1px_0_rgba(15,23,42,0.12)] dark:border-white/15 dark:bg-white/[0.06] dark:shadow-[0_1px_0_rgba(0,0,0,0.45)]">
+                    Ctrl V
+                  </kbd>
+                </button>
+
+                <AnimatePresence initial={false}>
+                  {content.length > 0 && (
+                    <motion.button
+                      key="clear-btn-desktop"
+                      type="button"
+                      initial={{ opacity: 0, scale: 0.94 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.94 }}
+                      transition={{ duration: 0.12 }}
+                      onClick={handleClear}
+                      className="hidden h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-[color,background-color] duration-120 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:inline-flex"
+                    >
+                      <Trash aria-hidden="true" size={15} weight="bold" />
+                      <span>Xóa</span>
+                    </motion.button>
+                  )}
+                </AnimatePresence>
+
+                {/* Desktop Live Detected Entity Chips */}
+                {activeTab === "TEXT" &&
+                  entities &&
+                  (entities.urls > 0 || entities.phones > 0) && (
+                    <div
+                      role="status"
+                      aria-atomic="true"
+                      className="hidden items-center gap-1.5 text-xs tabular-nums sm:flex"
+                    >
+                      {entities.urls > 0 && (
+                        <span className="rounded-md bg-sky-500/10 px-2 py-0.5 font-medium whitespace-nowrap text-sky-800 dark:bg-sky-500/15 dark:text-sky-300">
+                          {entities.urls} liên kết
+                        </span>
+                      )}
+                      {entities.phones > 0 && (
+                        <span className="rounded-md bg-amber-500/10 px-2 py-0.5 font-medium whitespace-nowrap text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                          {entities.phones} SĐT
+                        </span>
+                      )}
+                    </div>
+                  )}
+              </div>
+
+              {/* Right Controls: Mobile Icon-only [Clear] [Paste] [↑] | Desktop [Quota] [Keycap] [Submit Pill] */}
+              <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+                {content.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClear}
+                    aria-label="Xóa nội dung"
+                    title="Xóa nội dung"
+                    className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors duration-120 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:hidden"
+                  >
+                    <Trash aria-hidden="true" size={17} weight="bold" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => void handlePaste()}
+                  aria-label="Dán nội dung"
+                  title="Dán nhanh"
+                  className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors duration-120 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 sm:hidden"
+                >
+                  <ClipboardText aria-hidden="true" size={18} weight="bold" />
+                </button>
+
+                {onRefreshQuota && (
+                  <div className="hidden sm:block">
+                    <ScamQuotaBadge
+                      mode={mode}
+                      quota={quota}
+                      isLoading={quotaLoading}
+                      isBusy={isLoading}
+                      error={quotaError}
+                      onRefresh={onRefreshQuota}
+                    />
+                  </div>
+                )}
+
+                {!compact && (
+                  <span
+                    aria-hidden="true"
+                    className="hidden items-center gap-1 text-xs text-muted-foreground md:inline-flex"
+                  >
+                    {tabMeta.isMultiline ? (
+                      <>
+                        <kbd className="rounded border border-border/90 bg-muted/80 px-1.5 py-0.5 font-mono text-xs leading-none text-muted-foreground shadow-[0_1px_0_rgba(15,23,42,0.12)] dark:border-white/15 dark:bg-white/[0.06] dark:shadow-[0_1px_0_rgba(0,0,0,0.45)]">
+                          Ctrl
+                        </kbd>
+                        <span>+</span>
+                        <kbd className="rounded border border-border/90 bg-muted/80 px-1.5 py-0.5 font-mono text-xs leading-none text-muted-foreground shadow-[0_1px_0_rgba(15,23,42,0.12)] dark:border-white/15 dark:bg-white/[0.06] dark:shadow-[0_1px_0_rgba(0,0,0,0.45)]">
+                          Enter
+                        </kbd>
+                      </>
+                    ) : (
                       <kbd className="rounded border border-border/90 bg-muted/80 px-1.5 py-0.5 font-mono text-xs leading-none text-muted-foreground shadow-[0_1px_0_rgba(15,23,42,0.12)] dark:border-white/15 dark:bg-white/[0.06] dark:shadow-[0_1px_0_rgba(0,0,0,0.45)]">
                         Enter
                       </kbd>
-                    </>
-                  ) : (
-                    <kbd className="rounded border border-border/90 bg-muted/80 px-1.5 py-0.5 font-mono text-xs leading-none text-muted-foreground shadow-[0_1px_0_rgba(15,23,42,0.12)] dark:border-white/15 dark:bg-white/[0.06] dark:shadow-[0_1px_0_rgba(0,0,0,0.45)]">
-                      Enter
-                    </kbd>
-                  )}
-                </span>
-              )}
-
-              <motion.button
-                type="submit"
-                disabled={!canSubmit}
-                whileHover={canSubmit ? { scale: 1.02 } : undefined}
-                whileTap={canSubmit ? { scale: 0.96 } : undefined}
-                transition={{ type: "spring", stiffness: 450, damping: 28 }}
-                title={
-                  quotaExhausted
-                    ? "Bạn đã dùng hết lượt kiểm tra hôm nay"
-                    : !trimmedContent
-                      ? "Dán hoặc nhập nội dung để kiểm tra"
-                      : `${tabMeta.submitLabel} (${tabMeta.isMultiline ? "Ctrl+Enter" : "Enter"})`
-                }
-                aria-label={
-                  isLoading
-                    ? tabMeta.loadingLabel
-                    : quotaExhausted
-                      ? "Hết lượt hôm nay"
-                      : tabMeta.submitLabel
-                }
-                className={cn(
-                  "inline-flex cursor-pointer items-center justify-center gap-2 rounded-full text-sm font-semibold transition-[background-color,color,opacity,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed",
-                  compact ? "h-9 px-4" : "h-10 px-5",
-                  canSubmit
-                    ? theme.ctaButton
-                    : "bg-muted text-muted-foreground opacity-70"
-                )}
-              >
-                {isLoading ? (
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex motion-safe:animate-spin"
-                  >
-                    <CircleNotch size={16} weight="bold" />
+                    )}
                   </span>
-                ) : (
-                  <ArrowUp aria-hidden="true" size={16} weight="bold" />
                 )}
-                <span>
-                  {isLoading
-                    ? tabMeta.loadingLabel
-                    : quotaExhausted
-                      ? "Hết lượt"
-                      : tabMeta.submitLabel}
-                </span>
-              </motion.button>
+
+                <motion.button
+                  type="submit"
+                  disabled={!canSubmit}
+                  whileHover={canSubmit ? { scale: 1.02 } : undefined}
+                  whileTap={canSubmit ? { scale: 0.96 } : undefined}
+                  transition={{ type: "spring", stiffness: 450, damping: 28 }}
+                  title={
+                    quotaExhausted
+                      ? "Bạn đã dùng hết lượt kiểm tra hôm nay"
+                      : !trimmedContent
+                        ? "Dán hoặc nhập nội dung để kiểm tra"
+                        : `${tabMeta.submitLabel} (${tabMeta.isMultiline ? "Ctrl+Enter" : "Enter"})`
+                  }
+                  aria-label={
+                    isLoading
+                      ? tabMeta.loadingLabel
+                      : quotaExhausted
+                        ? "Hết lượt hôm nay"
+                        : tabMeta.submitLabel
+                  }
+                  className={cn(
+                    "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-sm font-semibold transition-[background-color,color,opacity,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed sm:w-auto sm:gap-2",
+                    compact ? "sm:h-9 sm:px-4" : "sm:h-10 sm:px-5",
+                    canSubmit
+                      ? theme.ctaButton
+                      : "bg-muted text-muted-foreground opacity-70"
+                  )}
+                >
+                  {isLoading ? (
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex motion-safe:animate-spin"
+                    >
+                      <CircleNotch size={16} weight="bold" />
+                    </span>
+                  ) : (
+                    <ArrowUp aria-hidden="true" size={17} weight="bold" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {isLoading
+                      ? tabMeta.loadingLabel
+                      : quotaExhausted
+                        ? "Hết lượt"
+                        : tabMeta.submitLabel}
+                  </span>
+                </motion.button>
+              </div>
             </div>
           </div>
         </fieldset>

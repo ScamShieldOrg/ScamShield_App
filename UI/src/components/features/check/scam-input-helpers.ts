@@ -147,7 +147,7 @@ const MESSAGE_URL_REGEX = new RegExp(
 )
 
 const MESSAGE_PHONE_REGEX =
-  /(?<!\d)(?:(?:\+84|0)[35789]\d{8}|(?:1800|1900)\d{4,6})(?!\d)/g
+  /(?<!\d)(?:(?:\+84|0)[35789](?:[\s.-]?\d){8}|(?:1800|1900)(?:[\s.-]?\d){4,6})(?!\d)/g
 
 const STANDALONE_URL_REGEX = new RegExp(
   `^(?:https?:\\/\\/[^\\s<>"']+|www\\.[^\\s<>"']+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${KNOWN_TLDS})(?:\\/[^\\s<>"']*)?)$`,
@@ -165,10 +165,26 @@ export function countMessageEntities(content: string): {
   urls: number
   phones: number
 } {
-  const chars = content.length
-  const urls = new Set(content.match(MESSAGE_URL_REGEX) || []).size
-  const phones = (content.match(MESSAGE_PHONE_REGEX) || []).length
+  const clean = sanitizeCheckInput(content)
+  const chars = clean.length
+  const urls = new Set(clean.match(MESSAGE_URL_REGEX) || []).size
+  const phones = (clean.match(MESSAGE_PHONE_REGEX) || []).length
   return { chars, urls, phones }
+}
+
+const INVISIBLE_FORMAT_CHARS = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g
+const UNICODE_SPACES = /[\u00A0\u202F]/g
+const UNICODE_DASHES = /[\u2010-\u2015\u2212]/g
+
+/**
+ * Strips invisible Unicode directional/zero-width marks and normalizes NBSP
+ * and Unicode dashes commonly injected by iOS/Android copy-paste.
+ */
+export function sanitizeCheckInput(content: string): string {
+  return content
+    .replace(INVISIBLE_FORMAT_CHARS, "")
+    .replace(UNICODE_SPACES, " ")
+    .replace(UNICODE_DASHES, "-")
 }
 
 /**
@@ -176,7 +192,7 @@ export function countMessageEntities(content: string): {
  * Used by the Omni-Composer to smoothly auto-detect URL, PHONE, BANK_ACCOUNT, or TEXT.
  */
 export function inferCheckTypeFromContent(content: string): CheckType {
-  const trimmed = content.trim()
+  const trimmed = sanitizeCheckInput(content).trim()
   if (!trimmed || /\r|\n/.test(trimmed)) return "TEXT"
 
   if (
@@ -197,7 +213,10 @@ export function inferCheckTypeFromContent(content: string): CheckType {
   }
 
   if (/^[+\d\s.()-]+$/.test(trimmed)) {
-    const normalizedPhone = trimmed.replace(/[\s.()-]/g, "")
+    let normalizedPhone = trimmed.replace(/[\s.()-]/g, "")
+    if (normalizedPhone.startsWith("+840")) {
+      normalizedPhone = `0${normalizedPhone.slice(4)}`
+    }
     if (STANDALONE_VN_PHONE_REGEX.test(normalizedPhone)) {
       return "PHONE"
     }
@@ -234,7 +253,7 @@ export function getInlineFormatError(
   content: string,
   activeTab: CheckType
 ): string | null {
-  const trimmed = content.trim()
+  const trimmed = sanitizeCheckInput(content).trim()
   if (!trimmed) return null
 
   if (trimmed.length > 10000) {

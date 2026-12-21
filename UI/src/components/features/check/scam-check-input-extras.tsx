@@ -50,7 +50,7 @@ export function ScamCheckModePopover({
           exit={{ opacity: 0, y: compact ? 4 : -4, scale: 0.98 }}
           transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
           className={cn(
-            "absolute left-0 z-40 w-72 overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg dark:border-white/12",
+            "absolute left-0 z-40 w-[min(18rem,calc(100vw-2.5rem))] overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg dark:border-white/12",
             compact ? "bottom-full mb-2" : "top-full mt-2"
           )}
         >
@@ -163,7 +163,7 @@ export function ScamCheckStarterPills({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className="flex flex-wrap items-center justify-center gap-2"
+          className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2"
         >
           <span className="text-xs font-medium text-muted-foreground">
             Thử nhanh:
@@ -185,7 +185,7 @@ export function ScamCheckStarterPills({
                 whileTap={{ scale: 0.97 }}
                 onClick={() => onSelectScenario(scenario)}
                 className={cn(
-                  "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-black/10 bg-white/85 px-3.5 py-1.5 text-xs font-medium text-foreground/80 shadow-2xs transition-[border-color,color,background-color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-white/12 dark:bg-card/85 dark:text-foreground/85",
+                  "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-black/10 bg-white/85 px-3 py-1 text-xs font-medium text-foreground/80 shadow-2xs transition-[border-color,color,background-color] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-9 sm:px-3.5 sm:py-1.5 dark:border-white/12 dark:bg-card/85 dark:text-foreground/85",
                   theme.pillHover
                 )}
               >
