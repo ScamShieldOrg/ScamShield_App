@@ -87,7 +87,7 @@ export function ReportQueueItemCard({
         <span>{item.reportedAt}</span>
         <span className="flex items-center gap-1">
           <Paperclip aria-hidden="true" size={13} />
-          {item.evidences?.length ?? 0} bằng chứng
+          {(item.evidences?.length ?? 0) + Number(Boolean(item.hasAudioEvidence))} bằng chứng
         </span>
       </span>
     </button>

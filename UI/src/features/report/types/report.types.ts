@@ -28,7 +28,7 @@ export interface TrackingReportItem {
   submittedDate: string
   slaTime: string
   slaStatus: "completed" | "processing" | "merged" | "withdrawn"
-  evidenceBadge: string
+  evidenceCount: number
   rewardPoints: number | null
   status: ReportStatus
 }
@@ -107,6 +107,8 @@ export interface OwnReportEvidence {
 }
 
 export interface OwnReportDetail {
+  hasAudioEvidence?: boolean
+  audioRemovalPending?: boolean
   id: string
   rawId: number
   targetType: string
@@ -129,6 +131,7 @@ export interface OwnReportDetail {
 }
 
 export interface UpdateOwnReportPayload {
+  detachAudioRecording?: boolean
   description: string
   categoryId: number | null
   regionCode: string | null

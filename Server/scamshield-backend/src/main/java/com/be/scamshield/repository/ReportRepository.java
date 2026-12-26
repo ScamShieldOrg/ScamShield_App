@@ -13,14 +13,25 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.Set;
 
 @Repository
 public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecificationExecutor<Report> {
 
     Optional<Report> findFirstByReporterUser_IdAndIndicator_IdInAndStatusInOrderByIdDesc(
             Long reporterId, List<Long> indicatorIds, List<ReportStatus> statuses);
+
+    boolean existsByIndicator_IdAndStatusIn(Long indicatorId, List<ReportStatus> statuses);
+
+    @Query("SELECT DISTINCT r.indicator.id FROM Report r WHERE r.indicator.id IN :ids AND r.status IN :statuses")
+    Set<Long> findIndicatorIdsWithReportStatusIn(
+            @Param("ids") Collection<Long> ids,
+            @Param("statuses") Collection<ReportStatus> statuses
+    );
 
     List<Report> findByReporterUser_IdAndIndicator_IdInAndStatusOrderByIdDesc(
             Long reporterId, List<Long> indicatorIds, ReportStatus status);
@@ -107,6 +118,15 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
     long countByReporterUserId(Long reporterUserId);
     long countByReporterUserIdAndCreatedAtAfter(Long reporterUserId, LocalDateTime createdAt);
     long countByReporterUserIdAndStatus(Long reporterUserId, ReportStatus status);
+    @Query("""
+            select case when count(e) > 0 then true else false end from ReportEvidence e
+            where e.report.reporterUser.id = :reporterId and e.report.indicator.id in :indicatorIds
+              and e.report.status = :status and e.audioRecording.id = :audioRecordingId
+            """)
+    boolean existsByReporterUser_IdAndIndicator_IdInAndStatusAndAudioRecording_Id(
+            @Param("reporterId") Long reporterId, @Param("indicatorIds") Collection<Long> indicatorIds,
+            @Param("status") ReportStatus status, @Param("audioRecordingId") UUID audioRecordingId);
+
     Optional<Report> findByIdAndReporterUserId(Long id, Long reporterUserId);
 
     long countByStatus(ReportStatus status);

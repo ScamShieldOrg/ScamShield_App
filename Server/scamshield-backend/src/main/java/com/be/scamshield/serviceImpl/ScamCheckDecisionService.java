@@ -1,14 +1,15 @@
 package com.be.scamshield.serviceImpl;
 
 import com.be.scamshield.constant.IndicatorType;
-
 import com.be.scamshield.constant.PartnerVerificationStatus;
 import com.be.scamshield.entity.CheckRequest;
 import com.be.scamshield.entity.CheckVerdict;
 import com.be.scamshield.entity.CheckVerdictReason;
+import com.be.scamshield.entity.CommunitySignal;
 import com.be.scamshield.entity.ConfirmedIndicator;
 import com.be.scamshield.entity.Indicator;
 import com.be.scamshield.external.ScamCheckAiClient;
+import com.be.scamshield.repository.CommunitySignalRepository;
 import com.be.scamshield.repository.ConfirmedIndicatorRepository;
 import com.be.scamshield.repository.IndicatorRepository;
 import com.be.scamshield.repository.WhitelistEntryRepository;
@@ -23,6 +24,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 @Slf4j
@@ -32,6 +34,7 @@ public class ScamCheckDecisionService {
     private final WhitelistEntryRepository whitelistEntries;
     private final ScamCheckAiClient aiClient;
     private final BlacklistLookupCacheService blacklistCache;
+    private final CommunitySignalRepository communitySignals;
 
     public ScamCheckDecisionService(
             IndicatorRepository indicatorRepository,
@@ -39,7 +42,17 @@ public class ScamCheckDecisionService {
             WhitelistEntryRepository whitelistEntries,
             ScamCheckAiClient aiClient
     ) {
-        this(indicatorRepository, confirmedIndicators, whitelistEntries, aiClient, null);
+        this(indicatorRepository, confirmedIndicators, whitelistEntries, aiClient, null, null);
+    }
+
+    public ScamCheckDecisionService(
+            IndicatorRepository indicatorRepository,
+            ConfirmedIndicatorRepository confirmedIndicators,
+            WhitelistEntryRepository whitelistEntries,
+            ScamCheckAiClient aiClient,
+            BlacklistLookupCacheService blacklistCache
+    ) {
+        this(indicatorRepository, confirmedIndicators, whitelistEntries, aiClient, blacklistCache, null);
     }
 
     @Autowired
@@ -48,13 +61,15 @@ public class ScamCheckDecisionService {
             ConfirmedIndicatorRepository confirmedIndicators,
             WhitelistEntryRepository whitelistEntries,
             ScamCheckAiClient aiClient,
-            BlacklistLookupCacheService blacklistCache
+            BlacklistLookupCacheService blacklistCache,
+            CommunitySignalRepository communitySignals
     ) {
         this.indicatorRepository = indicatorRepository;
         this.confirmedIndicators = confirmedIndicators;
         this.whitelistEntries = whitelistEntries;
         this.aiClient = aiClient;
         this.blacklistCache = blacklistCache;
+        this.communitySignals = communitySignals;
     }
 
     public record Decision(CheckVerdict verdict, List<Indicator> knownIndicators) { }
@@ -125,7 +140,14 @@ public class ScamCheckDecisionService {
                 }
             }
         }
+        Optional<CommunitySignal> communityMatch = findCommunitySignal(candidates);
         if (!List.of("MESSAGE", "URL").contains(check.getInputType())) {
+            if (communityMatch.isPresent()) {
+                applyCommunitySignalVerdict(verdict, communityMatch.get(), known);
+                log.info("Scam check community signal match: checkId={}, signalId={}, source={}",
+                        check.getId(), communityMatch.get().getId(), communityMatch.get().getSourceName());
+                return new Decision(verdict, List.copyOf(known.values()));
+            }
             verdict.setVerdict("UNKNOWN");
             verdict.setDecidedByStage("NONE");
             verdict.setUnknownReason("NO_DECISIVE_CURATED_MATCH");
@@ -156,7 +178,76 @@ public class ScamCheckDecisionService {
             verdict.getReasons().add(CheckVerdictReason.builder().verdict(verdict)
                     .reasonCode("AI_SCAN_ID").sourceStage(result.stage()).detail(result.scanId()).build());
         }
+        if (communityMatch.isPresent()) {
+            CommunitySignal signal = communityMatch.get();
+            if ("UNKNOWN".equals(verdict.getVerdict())) {
+                applyCommunitySignalVerdict(verdict, signal, known);
+            } else {
+                verdict.getReasons().add(CheckVerdictReason.builder()
+                        .verdict(verdict)
+                        .reasonCode("COMMUNITY_SIGNAL_REFERENCE")
+                        .sourceStage("COMMUNITY_SIGNAL")
+                        .detail(signal.getSourceName())
+                        .build());
+            }
+        }
         return new Decision(verdict, List.copyOf(known.values()));
+    }
+
+    private Optional<CommunitySignal> findCommunitySignal(List<ScamCheckInputProcessor.Candidate> candidates) {
+        if (communitySignals == null || candidates == null || candidates.isEmpty()) {
+            return Optional.empty();
+        }
+        for (var candidate : candidates) {
+            if (!List.of("PHONE", "URL", "DOMAIN").contains(candidate.type())) {
+                continue;
+            }
+            IndicatorType type = "DOMAIN".equals(candidate.type())
+                    ? IndicatorType.URL
+                    : IndicatorType.valueOf(candidate.type());
+            Optional<CommunitySignal> match =
+                    communitySignals.findFirstByIndicatorTypeAndNormalizedValueInOrderByRiskScoreDescUpdatedAtDesc(
+                            type, candidate.aliases());
+            if (match.isPresent()) {
+                return match;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private void applyCommunitySignalVerdict(
+            CheckVerdict verdict,
+            CommunitySignal signal,
+            Map<Long, Indicator> known
+    ) {
+        verdict.setVerdict("UNKNOWN");
+        verdict.setDecidedByStage("COMMUNITY_SIGNAL");
+        verdict.setUnknownReason("COMMUNITY_SIGNAL_MATCH");
+        if (signal.getCategory() != null) {
+            verdict.setPrimaryCategory(signal.getCategory());
+        }
+        known.values().stream()
+                .filter(ind -> ind.getType() == signal.getIndicatorType()
+                        && signal.getNormalizedValue().equalsIgnoreCase(ind.getNormalizedValue()))
+                .findFirst()
+                .ifPresent(verdict::setMatchedIndicator);
+
+        String sourceLabel = (signal.getSourceName() != null && !signal.getSourceName().isBlank())
+                ? signal.getSourceName()
+                : "cộng đồng";
+        String summarySuffix = (signal.getEvidenceSummary() != null && !signal.getEvidenceSummary().isBlank())
+                ? " Tóm tắt: " + signal.getEvidenceSummary().trim()
+                : "";
+        verdict.setExplanation("Chỉ số này chưa có trong Blacklist đã xác minh của ScamShield, nhưng từng được phản ánh trên nguồn cộng đồng ("
+                + sourceLabel + "). Thông tin chỉ mang tính tham khảo." + summarySuffix);
+        verdict.setSafetyGuidance("Hãy thận trọng xác minh qua kênh chính thức trước khi chuyển tiền hoặc cung cấp mã OTP. "
+                + "Bạn có thể gửi báo cáo kèm bằng chứng nếu gặp lừa đảo, hoặc gửi khiếu nại nếu đây là thông tin nhầm lẫn.");
+        verdict.getReasons().add(CheckVerdictReason.builder()
+                .verdict(verdict)
+                .reasonCode("COMMUNITY_SIGNAL_MATCH")
+                .sourceStage("COMMUNITY_SIGNAL")
+                .detail(sourceLabel)
+                .build());
     }
 
     private List<ConfirmedIndicator> findActiveBlacklist(Map<Long, Indicator> known, LocalDateTime checkTime) {

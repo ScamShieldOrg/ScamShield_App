@@ -164,3 +164,10 @@ app:
     reconciliation:
       enabled: ${AUDIO_RECONCILIATION_ENABLED:true}
       grace-period-minutes: ${AUDIO_RECONCILIATION_GRACE_MINUTES:15}
+  data-collector:
+    enabled: ${DATA_COLLECTOR_ENABLED:true}
+    cron: ${DATA_COLLECTOR_CRON:0 0 2 * * SUN}
+    dir: ${DATA_COLLECTOR_DIR:../../DataCollector}
+    node-executable: ${DATA_COLLECTOR_NODE:node}
+    default-site: ${DATA_COLLECTOR_SITE:tinnhiemmang-blacklist}
+    default-pages: ${DATA_COLLECTOR_PAGES:2}

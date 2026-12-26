@@ -8,6 +8,7 @@ import {
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { useUserScamCheck } from "@/features/check/hooks/use-user-scam-check"
+import { isGuestQuickDemo } from "@/features/check/utils/guest-quick-demo"
 import { useScamCheckTheme } from "./scam-check-theme"
 import { ScamAmbientBackdrop } from "./scam-ambient-backdrop"
 import { ScamHeroHeader } from "./scam-hero-header"
@@ -84,6 +85,11 @@ export function UserScamCheck({ showRecentChecks = true, idleFooter }: {
   const targetIdentifier =
     resultType === "TEXT" ? null : lastSubmittedContent || null
 
+  const activeDraft = (drafts[inputType] ?? "").trim()
+  const isDemoDraft = isGuestQuickDemo(
+    inputType === "TEXT" ? "MESSAGE" : inputType,
+    activeDraft
+  )
   const activeError = error || quotaError
   const hasActiveView = Boolean(isLoading || result || error)
 
@@ -232,7 +238,7 @@ export function UserScamCheck({ showRecentChecks = true, idleFooter }: {
                   onDraftChange={changeDraft}
                   onAnalyze={analyze}
                   isLoading={isLoading}
-                  quotaExhausted={quotaExhausted}
+                  quotaExhausted={quotaExhausted && !isDemoDraft}
                   focusSignal={focusSignal}
                   quota={quota}
                   quotaLoading={quotaLoading}

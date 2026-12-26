@@ -19,7 +19,7 @@ import {
 interface TrackingReportResponse extends Partial<TrackingReportItem> {
   rawId?: number
   createdAt?: string
-  evidenceCount?: number
+  evidenceBadge?: string
 }
 
 interface RecentReportResponse {
@@ -148,11 +148,8 @@ export async function getTrackingReports(
             : "Vừa xong"),
         slaTime: item.slaTime || "Đang xử lý",
         slaStatus: item.slaStatus || "processing",
-        evidenceBadge:
-          item.evidenceBadge ||
-          (item.evidenceCount
-            ? `${item.evidenceCount} bằng chứng`
-            : "Không có"),
+        evidenceCount:
+          item.evidenceCount ?? Number(item.evidenceBadge?.match(/^\d+/)?.[0] ?? 0),
         rewardPoints: item.rewardPoints ?? null,
         status: item.status || "PENDING",
       }))
@@ -516,4 +513,45 @@ export async function uploadOwnReportEvidence(files: File[]) {
       }
     })
   )
+}
+
+export interface ReportAudioEvidenceData {
+  recordingId: string
+  durationSeconds: number | null
+  verdict: string | null
+  riskScore: number | null
+  scamType: string | null
+  summary: string | null
+  transcript?: string | null
+  evidence?: string[] | null
+  tierExecuted?: number | null
+  playback?: { playbackUrl: string; expiresInSeconds: number }
+}
+
+export interface AudioRecordingDetailData {
+  recordingId: string
+  transcript?: string | null
+  evidence?: string[] | null
+  tierExecuted?: number | null
+}
+
+export async function getReportAudioEvidence(
+  reportId: number, moderator: boolean, playback: boolean, signal?: AbortSignal
+): Promise<ReportAudioEvidenceData | null> {
+  const { data } = await authorizeApi.get<{ data: ReportAudioEvidenceData | null }>(
+    `/${moderator ? "moderator" : "user"}/reports/${reportId}/audio-evidence`,
+    { params: { playback }, signal }
+  )
+  return data.data ?? null
+}
+
+export async function getAudioRecordingDetail(
+  recordingId: string,
+  signal?: AbortSignal
+): Promise<AudioRecordingDetailData | null> {
+  const { data } = await authorizeApi.get<{ data: AudioRecordingDetailData | null }>(
+    `/audio/recordings/${encodeURIComponent(recordingId)}`,
+    { signal }
+  )
+  return data.data ?? null
 }

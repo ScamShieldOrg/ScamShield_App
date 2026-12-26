@@ -46,6 +46,7 @@ export interface QueueEvidence {
 }
 
 export interface ModeratorReportItem {
+  hasAudioEvidence?: boolean
   confirmedIndicatorId?: number | null
   mergedIntoReportId?: number | null
   indicatorContext?: {

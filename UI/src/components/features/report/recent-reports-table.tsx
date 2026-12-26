@@ -372,7 +372,7 @@ export function RecentReportsTable({
                     </span>
                     <span className="inline-flex items-center gap-1 rounded-md bg-muted/40 px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
                       <Paperclip aria-hidden="true" size={12} weight="bold" />
-                      {item.evidenceCount} tệp
+                      {item.evidenceCount > 0 ? `${item.evidenceCount} tệp` : "Chưa có"}
                     </span>
                     {item.status !== "PENDING" &&
                       item.rewardPoints !== null &&
@@ -479,7 +479,7 @@ export function RecentReportsTable({
                             size={13}
                             weight="bold"
                           />
-                          <span>{item.evidenceCount} tệp</span>
+                          <span>{item.evidenceCount > 0 ? `${item.evidenceCount} tệp` : "Chưa có"}</span>
                         </span>
                       </td>
 

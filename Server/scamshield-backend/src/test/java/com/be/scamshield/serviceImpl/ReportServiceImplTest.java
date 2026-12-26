@@ -50,11 +50,16 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.be.scamshield.repository.AudioRecordingRepository;
+import com.be.scamshield.entity.AudioRecording;
+import com.be.scamshield.constant.AudioRecordingStatus;
+import java.util.UUID;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -65,6 +70,41 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ReportServiceImplTest {
+    @Mock private AudioRecordingRepository audioRecordings;
+
+    @Test
+    void acceptsOwnedReadyRecordingWithoutFiles() {
+        stubEvidenceSubmission();
+        var recordingId = UUID.randomUUID();
+        var audio = AudioRecording.builder()
+                .id(recordingId).userId(1L).callerNumber("+84987654321").storageKey("audio/test.wav")
+                .status(AudioRecordingStatus.READY).build();
+        when(audioRecordings.findLockedByIdAndUserId(recordingId, 1L)).thenReturn(Optional.of(audio));
+        var request = request("PHONE", "0987654321");
+        request.setAudioRecordingId(recordingId);
+
+        var result = service.createReport(request, null, principal());
+
+        assertTrue(result.isHasAudioEvidence());
+        verify(evidences).save(argThat(evidence -> evidence.getAudioRecording() == audio));
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void rejectsRecordingForADifferentNumber() {
+        when(users.findById(1L)).thenReturn(Optional.of(reporter("0912345678")));
+        var recordingId = UUID.randomUUID();
+        when(audioRecordings.findLockedByIdAndUserId(recordingId, 1L))
+                .thenReturn(Optional.of(AudioRecording.builder()
+                        .callerNumber("0901234567").storageKey("audio/test.wav")
+                        .status(AudioRecordingStatus.READY).build()));
+        var request = request("PHONE", "0987654321");
+        request.setAudioRecordingId(recordingId);
+
+        assertThrows(BadRequestException.class, () -> service.createReport(request, null, principal()));
+        verify(reports, never()).save(any());
+    }
+
     @Mock private org.springframework.context.ApplicationEventPublisher events;
     @Mock private ReportPrivacyProperties reportPrivacyProperties;
     @ParameterizedTest

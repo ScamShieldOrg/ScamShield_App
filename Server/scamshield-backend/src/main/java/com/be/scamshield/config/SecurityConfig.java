@@ -65,7 +65,16 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of(allowedOrigin));
+        List<String> origins = new java.util.ArrayList<>();
+        if (allowedOrigin != null && !allowedOrigin.isBlank()) {
+            for (String origin : allowedOrigin.split(",")) {
+                String trimmed = origin.trim();
+                if (!trimmed.isEmpty() && !origins.contains(trimmed)) {
+                    origins.add(trimmed);
+                }
+            }
+        }
+        configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "Accept", "Origin", "X-Guest-Session", "X-Domain-CSRF"));
         configuration.setAllowCredentials(true);
@@ -112,7 +121,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/scam-checks/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/dashboard/summary", "/api/dashboard/filters").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/resources/blacklist", "/api/resources/blacklist/*/image",
-                                "/api/resources/blacklist/*/images", "/api/resources/whitelist").permitAll()
+                                "/api/resources/blacklist/*/images", "/api/resources/whitelist",
+                                "/api/resources/community-feed").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/education-hub", "/api/education-hub/filters",
                                 "/api/education-hub/contents", "/api/education-hub/contents/*").permitAll()
                         .requestMatchers(

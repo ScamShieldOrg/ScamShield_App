@@ -15,6 +15,7 @@ import java.util.List;
 @AllArgsConstructor
 @Schema(description = "Thông tin chi tiết một ca báo cáo lừa đảo dành cho kiểm duyệt viên")
 public class ModeratorReportResponse {
+    private boolean hasAudioEvidence;
 
     @Schema(description = "Mã hồ sơ định dạng hiển thị", example = "CS-2024-1891")
     private String id;

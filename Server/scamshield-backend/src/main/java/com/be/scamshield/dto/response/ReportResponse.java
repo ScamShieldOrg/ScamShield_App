@@ -13,6 +13,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ReportResponse {
+    private boolean hasAudioEvidence;
     private Long id;
     private String reportCode; // e.g. #RPT-8492
     private String targetIdentifier;

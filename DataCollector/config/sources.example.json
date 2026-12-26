@@ -1,0 +1,27 @@
+{
+  "truecaller": {
+    "phones": ["0912345678", "0987654321"],
+    "headed": true
+  },
+  "vnWeb": [
+    {
+      "site": "checkscam",
+      "queries": ["lừa đảo", "giả danh công an"],
+      "headed": false
+    },
+    {
+      "site": "tinnhiemmang",
+      "urls": ["https://tinnhiemmang.vn/canh-bao-lua-dao"],
+      "headed": false
+    }
+  ],
+  "facebook": {
+    "groupUrls": [],
+    "maxPosts": 25,
+    "headed": true
+  },
+  "cleaner": {
+    "requireVnContext": true,
+    "minSignalScore": 20
+  }
+}

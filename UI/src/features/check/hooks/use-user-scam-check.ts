@@ -2,11 +2,15 @@
 
 import { useRef, useState } from "react"
 import { useUserQuota } from "./use-user-quota"
-import { checkScamContent } from "../services/check.service"
+import {
+  checkScamContent,
+  mapBackendDtoToScanResponse,
+} from "../services/check.service"
 import {
   normalizeScamCheckRequest,
   validateScamCheck,
 } from "../utils/check-validation"
+import { findGuestQuickDemo } from "../utils/guest-quick-demo"
 import { useUserQuotaStore } from "../store/user-quota.store"
 import type { CheckScanResponse, CheckType } from "../types/check.types"
 import type { ScamCheckInputType } from "../types/scam-check.types"
@@ -105,6 +109,17 @@ export function useUserScamCheck() {
     const validationError = validateScamCheck(payload)
     setErrors((previous) => ({ ...previous, [type]: validationError }))
     if (validationError) return
+    const demoResult = findGuestQuickDemo(payload.inputType, payload.content)
+    if (demoResult) {
+      const mappedDemo = mapBackendDtoToScanResponse(
+        demoResult,
+        1,
+        payload.inputType,
+        payload.content
+      )
+      setResults((previous) => ({ ...previous, [type]: mappedDemo }))
+      return
+    }
     if (quotaExhausted) {
       setErrors((previous) => ({
         ...previous,

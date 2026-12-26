@@ -16,8 +16,22 @@ import java.util.Optional;
 
 @Repository
 public interface ReportEvidenceRepository extends JpaRepository<ReportEvidence, Long> {
+    @Query("select e from ReportEvidence e where e.report.id = :reportId and e.audioRecording is not null order by e.id")
+    List<ReportEvidence> findAudioByReportId(@Param("reportId") Long reportId);
+
+    default Optional<ReportEvidence> findAudio(Long reportId) {
+        return findAudioByReportId(reportId).stream().findFirst();
+    }
+
+    @Query("""
+            select distinct e.report.id from ReportEvidence e
+            where e.report.id in :reportIds and e.audioRecording is not null
+              and (e.audioRemovalPending is null or e.audioRemovalPending = false)
+            """)
+    java.util.Set<Long> findReportsWithAttachedAudio(@Param("reportIds") Collection<Long> reportIds);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select e from ReportEvidence e where e.id = :id")
+    @Query("select e from ReportEvidence e where e.id = :id and e.audioRecording is null")
     Optional<ReportEvidence> findByIdForAnalysis(@Param("id") Long id);
 
     interface AnalysisCandidate {
@@ -75,13 +89,19 @@ public interface ReportEvidenceRepository extends JpaRepository<ReportEvidence, 
             """, nativeQuery = true)
     List<DuplicateRow> findDuplicateRowsForHashes(@Param("hashes") Collection<String> hashes);
 
-    List<ReportEvidence> findByReportId(Long reportId);
+    @Query("select e from ReportEvidence e where e.report.id = :reportId and e.audioRecording is null")
+    List<ReportEvidence> findByReportId(@Param("reportId") Long reportId);
     @EntityGraph(attributePaths = {"report", "report.reporterUser"})
     List<ReportEvidence> findTop20ByFileHashAndIdNotOrderByIdAsc(String fileHash, Long id);
     long countByFileHashAndIdNot(String fileHash, Long id);
-    List<ReportEvidence> findByReportIdIn(Collection<Long> reportIds);
+    @Query("select e from ReportEvidence e where e.report.id in :reportIds and e.audioRecording is null")
+    List<ReportEvidence> findByReportIdIn(@Param("reportIds") Collection<Long> reportIds);
 
-    List<ReportEvidence> findByReportIdInOrderByCreatedAtAscIdAsc(Collection<Long> reportIds);
+    @Query("""
+            select e from ReportEvidence e where e.report.id in :reportIds and e.audioRecording is null
+            order by e.createdAt, e.id
+            """)
+    List<ReportEvidence> findByReportIdInOrderByCreatedAtAscIdAsc(@Param("reportIds") Collection<Long> reportIds);
 
     boolean existsByReport_ReporterUser_IdAndReport_Indicator_IdInAndReport_StatusAndFileHashIn(
             Long reporterId,

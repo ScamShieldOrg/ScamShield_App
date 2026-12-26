@@ -1,6 +1,7 @@
 package com.be.scamshield.controller;
 
 import com.be.scamshield.config.SecurityConfig;
+import com.be.scamshield.dto.request.UpdateOwnReportRequest;
 import com.be.scamshield.service.IOwnReportService;
 import com.be.scamshield.dto.PaginatedResponse;
 import com.be.scamshield.dto.response.*;
@@ -84,6 +85,22 @@ class UserReportTrackingControllerTest {
                         .content("{\"description\":\"Thông tin bổ sung cho báo cáo\"}"))
                 .andExpect(status().isOk());
         verify(ownReportService).update(eq(41L), any(), any(UserPrincipal.class));
+    }
+
+    @Test
+    void ownerCanAppendNewEvidenceWithoutRestoreFlag() throws Exception {
+        mvc.perform(put(BASE_URL + "/14").with(authentication(auth)).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"Cuộc gọi giả mạo","categoryId":1,"regionCode":"79",
+                                 "evidences":[{"fileUrl":"https://example.org/demo.png","fileName":"demo.png","evidenceType":"PNG"}]}
+                                """))
+                .andExpect(status().isOk());
+        var request = ArgumentCaptor.forClass(UpdateOwnReportRequest.class);
+        verify(ownReportService).update(eq(14L), request.capture(), any(UserPrincipal.class));
+        assertThat(request.getValue().getEvidences()).singleElement().satisfies(item -> {
+            assertThat(item.isRestoreOriginal()).isFalse();
+            assertThat(item.getFileUrl()).isEqualTo("https://example.org/demo.png");
+        });
     }
 
     @Test

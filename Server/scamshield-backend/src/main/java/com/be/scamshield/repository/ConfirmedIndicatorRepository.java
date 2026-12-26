@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.List;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.Set;
 
 public interface ConfirmedIndicatorRepository extends JpaRepository<ConfirmedIndicator, Long>, JpaSpecificationExecutor<ConfirmedIndicator> {
     @Query("""
@@ -43,4 +44,12 @@ public interface ConfirmedIndicatorRepository extends JpaRepository<ConfirmedInd
 
     @Query("SELECT c.indicator.id AS indicatorId, c.id AS id FROM ConfirmedIndicator c WHERE c.indicator.id IN :ids")
     List<IndicatorConfirmation> findConfirmationsByIndicatorIds(@Param("ids") Collection<Long> ids);
+
+    @Query("""
+            SELECT c.indicator.id FROM ConfirmedIndicator c
+            WHERE c.indicator.id IN :ids
+              AND c.status = com.be.scamshield.constant.ConfirmedIndicatorStatus.ACTIVE
+              AND c.retractedAt IS NULL
+            """)
+    Set<Long> findActiveIndicatorIds(@Param("ids") Collection<Long> ids);
 }

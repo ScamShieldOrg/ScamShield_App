@@ -56,6 +56,10 @@ public class OwnReportService implements IOwnReportService {
     @Transactional
     public ReportDetailTrackingResponse update(Long id, UpdateOwnReportRequest request, UserPrincipal principal) {
         Report report = editable(id, principal);
+        var audioEvidence = evidences.findAudio(report.getId()).orElse(null);
+        boolean audioRemovalPending = audioEvidence != null
+                && (request.getDetachAudioRecording() == null
+                    ? audioEvidence.isAudioRemovalPending() : request.getDetachAudioRecording());
         if (request.getDescription() == null || request.getDescription().isBlank()) throw new BadRequestException("Mô tả không được để trống");
         report.setDescription(request.getDescription().strip());
         String message = request.getReportedMessage();
@@ -72,6 +76,7 @@ public class OwnReportService implements IOwnReportService {
                     .orElseThrow(() -> new BadRequestException("Danh mục không tồn tại")));
         }
         LocalDateTime now = LocalDateTime.now(applicationClock);
+        boolean hasImage = false;
         if (request.getEvidences() != null) {
             var previous = evidences.findByReportId(id);
             var byId = new HashMap<Long, ReportEvidence>();
@@ -85,10 +90,12 @@ public class OwnReportService implements IOwnReportService {
                         throw new BadRequestException("Minh chứng không thuộc báo cáo hoặc bị chọn trùng");
                     }
                     applyOriginalImage(originalTarget);
+                    hasImage |= isImage(originalTarget.getEvidenceType());
                     retainedIds.add(originalTarget.getId());
                     continue;
                 }
                 ReportEvidenceType type = resolveEvidenceType(item.getEvidenceType(), item.getFileName(), item.getFileUrl());
+                hasImage |= isImage(type);
                 ReportEvidence prior = null;
                 if (item.getEvidenceId() != null) {
                     prior = byId.get(item.getEvidenceId());
@@ -123,11 +130,23 @@ public class OwnReportService implements IOwnReportService {
                 evidences.save(replacement);
             }
             evidences.deleteAll(previous.stream().filter(item -> !retainedIds.contains(item.getId())).toList());
+        } else if (audioRemovalPending) {
+            hasImage = evidences.findByReportId(id).stream().anyMatch(item -> isImage(item.getEvidenceType()));
+        }
+        if (audioRemovalPending && !hasImage) {
+            throw new BadRequestException("Vui lòng tải lên ít nhất một ảnh JPG hoặc PNG để lưu báo cáo khi bỏ đính kèm bản ghi âm.");
+        }
+        if (audioEvidence != null) {
+            audioEvidence.setAudioRemovalPending(audioRemovalPending);
         }
         report.setUpdatedAt(now);
         reports.save(report);
         audit(report, "UPDATE_OWN_REPORT", "PENDING", now);
         return tracking.getReportDetail(principal.getId(), id);
+    }
+
+    private boolean isImage(ReportEvidenceType type) {
+        return type == ReportEvidenceType.JPG || type == ReportEvidenceType.PNG;
     }
 
     @Transactional

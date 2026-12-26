@@ -3,9 +3,12 @@ package com.be.scamshield.controller;
 import com.be.scamshield.dto.BaseResponse;
 import com.be.scamshield.dto.PaginatedResponse;
 import com.be.scamshield.dto.request.BlacklistResourceFilterRequest;
+import com.be.scamshield.dto.request.CommunityFeedFilterRequest;
 import com.be.scamshield.dto.request.WhitelistResourceFilterRequest;
 import com.be.scamshield.dto.response.BlacklistResourceResponse;
+import com.be.scamshield.dto.response.CommunityFeedItemResponse;
 import com.be.scamshield.dto.response.WhitelistResourceResponse;
+import com.be.scamshield.service.ICommunitySignalService;
 import com.be.scamshield.service.IResourceService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -27,9 +30,10 @@ import java.util.List;
 @RequiredArgsConstructor
 @RequestMapping("/api/resources")
 @SecurityRequirements
-@Tag(name = "Resources", description = "Public blacklist and verified whitelist resources")
+@Tag(name = "Resources", description = "Public blacklist, verified whitelist, and community signal feed resources")
 public class ResourceController {
     private final IResourceService resourceService;
+    private final ICommunitySignalService communitySignalService;
 
     @GetMapping("/blacklist")
     @Operation(summary = "Lấy blacklist được phân trang",
@@ -62,5 +66,14 @@ public class ResourceController {
             @Valid @ModelAttribute @ParameterObject WhitelistResourceFilterRequest filter) {
         return ResponseEntity.ok(new BaseResponse<>(true, "Lấy danh sách trắng thành công",
                 resourceService.getWhiteListResources(filter)));
+    }
+
+    @GetMapping("/community-feed")
+    @Operation(summary = "Lấy nguồn tin cảnh báo cộng đồng (chưa xác minh) được phân trang",
+            description = "Trả về các tín hiệu lừa đảo tổng hợp từ cộng đồng mạng (Facebook, Tín Nhiệm Mạng, Chống Lừa Đảo...) để người dùng tham khảo, tách biệt hoàn toàn với Blacklist đã xác minh.")
+    public ResponseEntity<BaseResponse<PaginatedResponse<CommunityFeedItemResponse>>> getCommunityFeed(
+            @Valid @ModelAttribute @ParameterObject CommunityFeedFilterRequest filter) {
+        return ResponseEntity.ok(new BaseResponse<>(true, "Lấy danh sách cảnh báo cộng đồng thành công",
+                communitySignalService.getPublicCommunityFeed(filter)));
     }
 }
