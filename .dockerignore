@@ -1,0 +1,7 @@
+.git
+UI
+**/node_modules
+**/target
+DataCollector/output
+DataCollector/.pw-profile
+**/.env

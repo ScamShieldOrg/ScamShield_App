@@ -12,3 +12,4 @@ docs
 .ua/
 /plans
 hs_err_pid*.log
+start-local.sh
