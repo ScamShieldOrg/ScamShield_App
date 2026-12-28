@@ -1,8 +1,8 @@
 services:
   scamshield-api:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ../..
+      dockerfile: Server/scamshield-backend/Dockerfile
     image: scamshield-backend:local
     ports:
       - "8080:8080"
