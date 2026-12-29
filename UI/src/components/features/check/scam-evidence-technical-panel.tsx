@@ -27,17 +27,19 @@ function FormattedCouncilSynthesis({ text }: { text: string }) {
   const headerRaw = sanitized.substring(0, splitIdx).trim()
   const bodyRaw = sanitized.substring(splitIdx)
 
-  const statusPart = headerRaw.split(/Tỷ lệ đồng thuận/i)[0].trim()
+  const statusPart = headerRaw
+    .split(/Điểm rủi ro tổng hợp|Tỷ lệ đồng thuận/i)[0]
+    .trim()
   const verdictText = statusPart
     .replace(/\*\*/g, "")
     .replace(/\.\s*$/, "")
     .trim()
 
-  const consensusMatch = headerRaw.match(
-    /Tỷ lệ đồng thuận[^:.]*:\s*([\d.]+%\.?)/i
+  const riskScoreMatch = headerRaw.match(
+    /(?:Điểm rủi ro tổng hợp|Tỷ lệ đồng thuận)[^:.]*:\s*([\d.]+(?:\/100|%)\.?)/i
   )
-  const consensusRate = consensusMatch
-    ? consensusMatch[1].replace(/\.$/, "")
+  const riskScoreText = riskScoreMatch
+    ? riskScoreMatch[1].replace(/\.$/, "").replace(/%$/, "/100")
     : ""
 
   const specRegex = /-\s*\*\*(.*?)\*\*:\s*([\s\S]*?)(?=(?:-\s*\*\*|$))/g
@@ -68,16 +70,16 @@ function FormattedCouncilSynthesis({ text }: { text: string }) {
 
   return (
     <div className="mt-3 space-y-3">
-      {(verdictText || consensusRate) && (
+      {(verdictText || riskScoreText) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {verdictText && (
             <span className="rounded-md bg-muted px-2 py-0.5 font-semibold text-foreground">
               {verdictText}
             </span>
           )}
-          {consensusRate && (
+          {riskScoreText && (
             <span className="rounded-md bg-sky-500/10 px-2 py-0.5 font-medium text-sky-800 tabular-nums dark:text-sky-300">
-              Đồng thuận: <strong>{consensusRate}</strong>
+              Điểm rủi ro AI: <strong>{riskScoreText}</strong>
             </span>
           )}
         </div>

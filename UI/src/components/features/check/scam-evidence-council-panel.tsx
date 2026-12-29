@@ -81,9 +81,16 @@ export function ScamEvidenceCouncilPanel({
                   <Icon aria-hidden="true" size={17} weight="fill" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground">
-                    {spec.title}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="text-sm font-semibold text-foreground">
+                      {spec.title}
+                    </p>
+                    {spec.vote.model_used && (
+                      <span className="rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                        {spec.vote.model_used}
+                      </span>
+                    )}
+                  </div>
                   <p className="truncate text-xs text-muted-foreground">
                     {spec.subtitle}
                   </p>

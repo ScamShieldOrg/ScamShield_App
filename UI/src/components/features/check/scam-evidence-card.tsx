@@ -86,6 +86,29 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
     data.execution_provenance === "TIER2_FORENSIC_COUNCIL" &&
     specialistEntries.length > 0
 
+  const councilAgreementLabel = (() => {
+    if (!isTier2 || specialistEntries.length === 0) return null
+    const targetVote = isDangerous
+      ? "SCAM"
+      : isSuspicious
+        ? "SUSPICIOUS"
+        : isSafe
+          ? "BENIGN"
+          : null
+    if (!targetVote) {
+      return council?.consensus_ratio
+        ? council.consensus_ratio.replace(
+            /Hội đồng|hội đồng/gi,
+            "Chuyên gia AI"
+          )
+        : null
+    }
+    const agreedCount = specialistEntries.filter(
+      (entry) => entry.vote.stance === targetVote
+    ).length
+    return `${agreedCount}/${specialistEntries.length} chuyên gia đồng thuận`
+  })()
+
   const resolvedType = (data.input_type || "").toUpperCase()
   const isPhoneCheck = resolvedType === "PHONE"
   const isUrlCheck = resolvedType === "URL"
@@ -202,15 +225,10 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
           })}
         </div>
 
-        {isTier2 && council?.consensus_ratio && (
+        {isTier2 && councilAgreementLabel && (
           <span className="hidden items-center gap-1.5 text-xs font-medium text-sky-700 tabular-nums sm:inline-flex dark:text-sky-300">
             <Scales aria-hidden="true" size={14} weight="bold" />
-            <span>
-              {council.consensus_ratio.replace(
-                /Hội đồng|hội đồng/gi,
-                "Chuyên gia AI"
-              )}
-            </span>
+            <span>{councilAgreementLabel}</span>
           </span>
         )}
       </div>
