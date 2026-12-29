@@ -16,6 +16,7 @@ import {
 import { toast } from "react-toastify"
 import {
   adminDataCollector,
+  CommunitySignalBatchError,
   type CollectedIndicatorPreview,
   type DataCollectorStatus,
 } from "@/features/admin/services/admin-data-collector"
@@ -35,17 +36,19 @@ const EXTRACTED_FROM_LABELS: Record<string, string> = {
   image_ocr: "Ảnh chụp",
 }
 
-type SourceFilterKey = "ALL" | "FACEBOOK" | "TINNHIEMMANG" | "CHONGLUADAO"
-type ClassifiedSource = "FACEBOOK" | "TINNHIEMMANG" | "CHONGLUADAO" | "OTHER"
+type SourceFilterKey = "ALL" | "TINNHIEMMANG" | "CHONGLUADAO"
+type ClassifiedSource = "TINNHIEMMANG" | "CHONGLUADAO" | "OTHER"
 
 const SITE_LABELS: Record<string, string> = {
   "tinnhiemmang-blacklist": "Tín Nhiệm Mạng (Danh sách cảnh báo)",
   tinnhiemmang: "Tín Nhiệm Mạng (Tin cảnh báo)",
   chongluadao: "Chống Lừa Đảo (chongluadao.vn)",
-  facebook: "Hội nhóm Facebook (Cảnh báo lừa đảo)",
 }
 
 const PAGE_SIZE = 15
+
+// Tạm ẩn nút nạp dữ liệu AI trên giao diện Admin/Moderator (giữ nguyên toàn bộ logic & API).
+const SHOW_AI_RAG_SYNC_BUTTON = false
 
 function formatElapsedTime(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60)
@@ -68,7 +71,6 @@ function classifySourceKey(item: CollectedIndicatorPreview): ClassifiedSource {
   ]
     .join(" ")
     .toLowerCase()
-  if (joined.includes("facebook")) return "FACEBOOK"
   if (joined.includes("tinnhiemmang")) return "TINNHIEMMANG"
   if (joined.includes("chongluadao")) return "CHONGLUADAO"
   return "OTHER"
@@ -76,11 +78,6 @@ function classifySourceKey(item: CollectedIndicatorPreview): ClassifiedSource {
 
 function getSourceBadge(sourceKey: ClassifiedSource, rawSource?: string) {
   switch (sourceKey) {
-    case "FACEBOOK":
-      return {
-        label: "Facebook Group",
-        className: "border-blue-200 bg-blue-50 text-blue-700",
-      }
     case "TINNHIEMMANG":
       return {
         label: "Tín Nhiệm Mạng",
@@ -195,8 +192,6 @@ export function AdminDataCollectorDashboard() {
 
   const [site, setSite] = useState("tinnhiemmang-blacklist")
   const [maxPages, setMaxPages] = useState(2)
-  const [facebookGroupUrl, setFacebookGroupUrl] = useState("")
-  const [maxPosts, setMaxPosts] = useState(25)
   const [runCrawler, setRunCrawler] = useState(true)
   const [onlyNew, setOnlyNew] = useState(true)
   const [sourceFilter, setSourceFilter] = useState<SourceFilterKey>("ALL")
@@ -206,7 +201,6 @@ export function AdminDataCollectorDashboard() {
   const [retryingPoll, setRetryingPoll] = useState(false)
   const [overlayDismissed, setOverlayDismissed] = useState(false)
 
-  const isFacebookSource = site === "facebook"
   const isCollecting = runningManual || Boolean(status?.running)
 
   const handlePolledStatus = useCallback((data: DataCollectorStatus) => {
@@ -341,12 +335,6 @@ export function AdminDataCollectorDashboard() {
         runCrawler,
         site,
         maxPages,
-        ...(isFacebookSource
-          ? {
-              facebookGroupUrl: facebookGroupUrl.trim() || undefined,
-              maxPosts,
-            }
-          : {}),
         onlyNew,
       })
       setStatus(updated)
@@ -386,7 +374,6 @@ export function AdminDataCollectorDashboard() {
   const sourceCounts = useMemo(() => {
     const counts: Record<SourceFilterKey, number> = {
       ALL: recentItems.length,
-      FACEBOOK: 0,
       TINNHIEMMANG: 0,
       CHONGLUADAO: 0,
     }
@@ -419,9 +406,21 @@ export function AdminDataCollectorDashboard() {
     [paginatedItems]
   )
 
+  const allFilteredSelectableIds = useMemo(
+    () =>
+      filteredItems
+        .map((item) => item.signalId)
+        .filter((id): id is number => typeof id === "number"),
+    [filteredItems]
+  )
+
   const allSelectableChecked =
     selectableIds.length > 0 &&
     selectableIds.every((id) => selectedSignalIds.includes(id))
+
+  const allFilteredSelected =
+    allFilteredSelectableIds.length > 0 &&
+    allFilteredSelectableIds.every((id) => selectedSignalIds.includes(id))
 
   function toggleSelectAll() {
     if (allSelectableChecked) {
@@ -431,6 +430,18 @@ export function AdminDataCollectorDashboard() {
     } else {
       setSelectedSignalIds((prev) =>
         Array.from(new Set([...prev, ...selectableIds]))
+      )
+    }
+  }
+
+  function toggleSelectAllFiltered() {
+    if (allFilteredSelected) {
+      setSelectedSignalIds((prev) =>
+        prev.filter((id) => !allFilteredSelectableIds.includes(id))
+      )
+    } else {
+      setSelectedSignalIds((prev) =>
+        Array.from(new Set([...prev, ...allFilteredSelectableIds]))
       )
     }
   }
@@ -461,12 +472,24 @@ export function AdminDataCollectorDashboard() {
       setSelectedSignalIds([])
       await loadStatus()
     } catch (cause: unknown) {
-      const message =
-        cause instanceof Error
-          ? cause.message
-          : "Không thể đẩy tín hiệu vào hàng chờ kiểm duyệt."
-      setError(message)
-      toast.error(message)
+      if (cause instanceof CommunitySignalBatchError) {
+        const completedSet = new Set(cause.completedSignalIds)
+        setSelectedSignalIds((prev) =>
+          prev.filter((id) => !completedSet.has(id))
+        )
+        const { succeeded, skipped } = cause.partialSummary
+        const message = `Đã xử lý một phần (${succeeded} chuyển duyệt, ${skipped} bỏ qua); còn ${cause.remainingSignalIds.length} bản ghi chưa hoàn tất: ${cause.message}`
+        await loadStatus()
+        setError(message)
+        toast.warning(message)
+      } else {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Không thể đẩy tín hiệu vào hàng chờ kiểm duyệt."
+        setError(message)
+        toast.error(message)
+      }
     } finally {
       setPromoting(false)
     }
@@ -478,30 +501,58 @@ export function AdminDataCollectorDashboard() {
     setError(null)
     try {
       const res = await adminDataCollector.syncSignalsToRag(selectedSignalIds)
+      let operationError: string | null = null
       if (res.succeeded > 0 && res.failed === 0) {
         toast.success(
           `Đã nạp ${res.succeeded} kịch bản (đã che SĐT, STK, email theo mẫu) vào kho dữ liệu AI.`
         )
+        setSelectedSignalIds([])
       } else if (res.succeeded > 0) {
-        toast.warning(
-          `Đồng bộ dữ liệu AI: ${res.succeeded} thành công, ${res.failed} thất bại.`
+        const firstReason = res.items?.find(
+          (item) => item.status === "FAILED"
+        )?.message
+        operationError = firstReason
+          ? `Đồng bộ dữ liệu AI: ${res.succeeded} thành công, ${res.failed} thất bại (${firstReason}).`
+          : `Đồng bộ dữ liệu AI: ${res.succeeded} thành công, ${res.failed} thất bại.`
+        toast.warning(operationError)
+        const failedIds = new Set(
+          res.items
+            ?.filter((item) => item.status === "FAILED")
+            .map((item) => item.signalId) ?? []
         )
+        setSelectedSignalIds((prev) => prev.filter((id) => failedIds.has(id)))
       } else {
-        const firstReason = res.items?.[0]?.message
-        toast.error(
+        const firstReason =
+          res.items?.find((item) => item.status === "FAILED")?.message ??
+          res.items?.[0]?.message
+        operationError =
           firstReason ||
-            `Đồng bộ dữ liệu AI thất bại (${res.failed}/${res.totalRequested}).`
-        )
+          `Đồng bộ dữ liệu AI thất bại (${res.failed}/${res.totalRequested}).`
+        toast.error(operationError)
       }
-      setSelectedSignalIds([])
       await loadStatus()
+      if (operationError) {
+        setError(operationError)
+      }
     } catch (cause: unknown) {
-      const message =
-        cause instanceof Error
-          ? cause.message
-          : "Không thể đồng bộ dữ liệu sang AI RAG."
-      setError(message)
-      toast.error(message)
+      if (cause instanceof CommunitySignalBatchError) {
+        const completedSet = new Set(cause.completedSignalIds)
+        setSelectedSignalIds((prev) =>
+          prev.filter((id) => !completedSet.has(id))
+        )
+        const { succeeded, failed } = cause.partialSummary
+        const message = `Đã đồng bộ một phần (${succeeded} thành công${failed > 0 ? `, ${failed} lỗi` : ""}); còn ${cause.remainingSignalIds.length} bản ghi chưa hoàn tất: ${cause.message}`
+        await loadStatus()
+        setError(message)
+        toast.warning(message)
+      } else {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Không thể đồng bộ dữ liệu sang AI RAG."
+        setError(message)
+        toast.error(message)
+      }
     } finally {
       setSyncingRag(false)
     }
@@ -509,7 +560,6 @@ export function AdminDataCollectorDashboard() {
 
   const sourceFilterOptions: { key: SourceFilterKey; label: string }[] = [
     { key: "ALL", label: "Tất cả" },
-    { key: "FACEBOOK", label: "Facebook" },
     { key: "TINNHIEMMANG", label: "Tín Nhiệm Mạng" },
     { key: "CHONGLUADAO", label: "Chống Lừa Đảo" },
   ]
@@ -573,41 +623,22 @@ export function AdminDataCollectorDashboard() {
               </option>
               <option value="tinnhiemmang">Tín Nhiệm Mạng (Tin cảnh báo)</option>
               <option value="chongluadao">Chống Lừa Đảo (chongluadao.vn)</option>
-              <option value="facebook">
-                Hội nhóm Facebook (Cảnh báo lừa đảo)
-              </option>
             </select>
           </label>
 
-          {isFacebookSource ? (
-            <label className="block text-sm">
-              <span className="font-medium text-slate-700">
-                Số bài viết tối đa
-              </span>
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={maxPosts}
-                onChange={(e) => setMaxPosts(Number(e.target.value) || 25)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </label>
-          ) : (
-            <label className="block text-sm">
-              <span className="font-medium text-slate-700">
-                Số trang mới nhất
-              </span>
-              <input
-                type="number"
-                min={1}
-                max={10}
-                value={maxPages}
-                onChange={(e) => setMaxPages(Number(e.target.value) || 1)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </label>
-          )}
+          <label className="block text-sm">
+            <span className="font-medium text-slate-700">
+              Số trang mới nhất
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={10}
+              value={maxPages}
+              onChange={(e) => setMaxPages(Number(e.target.value) || 1)}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </label>
 
           <label className="flex items-center gap-2 pt-6 text-sm font-medium text-slate-700">
             <input
@@ -629,31 +660,14 @@ export function AdminDataCollectorDashboard() {
             Chỉ lấy tin mới (bỏ qua tin đã có)
           </label>
         </div>
-
-        {isFacebookSource && (
-          <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-3">
-            <label className="block text-sm">
-              <span className="font-medium text-blue-900">
-                Đường dẫn nhóm Facebook cần thu thập (tùy chọn)
-              </span>
-              <input
-                type="url"
-                value={facebookGroupUrl}
-                onChange={(e) => setFacebookGroupUrl(e.target.value)}
-                placeholder="https://www.facebook.com/groups/canhbaoluadao (để trống để dùng danh sách nhóm mặc định)"
-                className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400"
-              />
-            </label>
-            <p className="mt-1.5 text-xs text-blue-800">
-              Hệ thống sẽ tự động mở rộng bài viết, bình luận và đọc thông tin
-              từ ảnh chụp (nếu có) bằng phiên đăng nhập đã cấu hình sẵn.
-            </p>
-          </div>
-        )}
       </div>
 
       {/* Thẻ tổng quan thu thập & đồng bộ */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div
+        className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${
+          SHOW_AI_RAG_SYNC_BUTTON ? "lg:grid-cols-4" : "lg:grid-cols-3"
+        }`}
+      >
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
             <Clock className="h-4 w-4 text-sky-600" />
@@ -687,16 +701,18 @@ export function AdminDataCollectorDashboard() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
-            <Brain className="h-4 w-4 text-indigo-600" />
-            Dữ liệu hỗ trợ AI
+        {SHOW_AI_RAG_SYNC_BUTTON && (
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
+              <Brain className="h-4 w-4 text-indigo-600" />
+              Dữ liệu hỗ trợ AI
+            </div>
+            <div className="mt-2 text-lg font-semibold text-slate-900">
+              {status?.ragSyncedCount ?? 0} / {status?.totalSignalsCount ?? 0}{" "}
+              bản ghi
+            </div>
           </div>
-          <div className="mt-2 text-lg font-semibold text-slate-900">
-            {status?.ragSyncedCount ?? 0} / {status?.totalSignalsCount ?? 0} bản
-            ghi
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Bảng dữ liệu vừa thu thập */}
@@ -707,12 +723,29 @@ export function AdminDataCollectorDashboard() {
               Dữ liệu cộng đồng mới nhất ({filteredItems.length} bản ghi)
             </h2>
             <p className="text-xs text-slate-500">
-              Chọn bản ghi để chuyển sang hàng chờ kiểm duyệt Danh sách đen hoặc
-              bổ sung vào kho dữ liệu hỗ trợ AI.
+              {SHOW_AI_RAG_SYNC_BUTTON
+                ? "Chọn bản ghi để chuyển sang hàng chờ kiểm duyệt Danh sách đen hoặc bổ sung vào kho dữ liệu hỗ trợ AI."
+                : "Chọn bản ghi để chuyển sang hàng chờ kiểm duyệt Danh sách đen."}
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto">
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {allFilteredSelectableIds.length > 0 && (
+              <button
+                type="button"
+                onClick={toggleSelectAllFiltered}
+                disabled={promoting || syncingRag}
+                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+                  allFilteredSelected
+                    ? "border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700 dark:border-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+                    : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
+                }`}
+              >
+                {allFilteredSelected
+                  ? `Bỏ chọn tất cả (${allFilteredSelectableIds.length})`
+                  : `Chọn tất cả (${allFilteredSelectableIds.length})`}
+              </button>
+            )}
             {sourceFilterOptions.map((opt) => {
               const active = sourceFilter === opt.key
               return (
@@ -739,8 +772,17 @@ export function AdminDataCollectorDashboard() {
 
         {selectedSignalIds.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-200 bg-indigo-50/70 px-4 py-2.5">
-            <div className="flex items-center gap-2 text-xs font-medium text-indigo-950">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-indigo-950">
               <span>Đã chọn {selectedSignalIds.length} bản ghi</span>
+              {!allFilteredSelected && allFilteredSelectableIds.length > selectedSignalIds.length && (
+                <button
+                  type="button"
+                  onClick={toggleSelectAllFiltered}
+                  className="text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
+                >
+                  Chọn tất cả {allFilteredSelectableIds.length} bản ghi
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setSelectedSignalIds([])}
@@ -761,15 +803,19 @@ export function AdminDataCollectorDashboard() {
                   ? "Đang chuyển duyệt..."
                   : "Chuyển sang hàng chờ kiểm duyệt"}
               </button>
-              <button
-                type="button"
-                onClick={() => void handleSyncRagSelected()}
-                disabled={promoting || syncingRag}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
-              >
-                <Brain className="h-3.5 w-3.5" />
-                {syncingRag ? "Đang nạp dữ liệu AI..." : "Nạp vào kho dữ liệu AI"}
-              </button>
+              {SHOW_AI_RAG_SYNC_BUTTON && (
+                <button
+                  type="button"
+                  onClick={() => void handleSyncRagSelected()}
+                  disabled={promoting || syncingRag}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <Brain className="h-3.5 w-3.5" />
+                  {syncingRag
+                    ? "Đang nạp dữ liệu AI..."
+                    : "Nạp vào kho dữ liệu AI"}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -896,11 +942,13 @@ export function AdminDataCollectorDashboard() {
                           >
                             {blBadge.label}
                           </span>
-                          <span
-                            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${ragBadge.className}`}
-                          >
-                            {ragBadge.label}
-                          </span>
+                          {SHOW_AI_RAG_SYNC_BUTTON && (
+                            <span
+                              className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${ragBadge.className}`}
+                            >
+                              {ragBadge.label}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td
@@ -1018,7 +1066,7 @@ export function AdminDataCollectorDashboard() {
                 <div
                   className="h-full rounded-full bg-emerald-600 transition-all duration-500"
                   style={{
-                    width: `${Math.min(92, Math.max(12, Math.round((elapsedSeconds / (isFacebookSource ? 120 : 60)) * 100)))}%`,
+                    width: `${Math.min(92, Math.max(12, Math.round((elapsedSeconds / 60) * 100)))}%`,
                   }}
                 />
               </div>
@@ -1029,11 +1077,7 @@ export function AdminDataCollectorDashboard() {
                     {formatElapsedTime(elapsedSeconds)}
                   </strong>
                 </span>
-                <span>
-                  {isFacebookSource
-                    ? "Ước tính: 1–3 phút"
-                    : "Ước tính: 15–90 giây"}
-                </span>
+                <span>Ước tính: 15–90 giây</span>
               </div>
             </div>
 

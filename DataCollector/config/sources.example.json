@@ -15,11 +15,6 @@
       "headed": false
     }
   ],
-  "facebook": {
-    "groupUrls": [],
-    "maxPosts": 25,
-    "headed": true
-  },
   "cleaner": {
     "requireVnContext": true,
     "minSignalScore": 20

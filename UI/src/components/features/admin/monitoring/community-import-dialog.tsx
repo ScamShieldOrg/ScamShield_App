@@ -39,8 +39,8 @@ const SAMPLE_TEST_RECORDS: CommunityImportRecordPayload[] = [
     riskScore: 75,
     verdict: "SCAM",
     totalReports: 3,
-    sources: ["facebook_group", "tinnhiemmang.vn"],
-    extractedFrom: ["post_text", "comment"],
+    sources: ["tinnhiemmang.vn", "chongluadao.vn"],
+    extractedFrom: ["post_text"],
     evidenceSummary:
       "Số giả danh nhân viên ngân hàng Vietcombank yêu cầu đọc mã OTP xác thực sinh trắc học",
   },
@@ -54,7 +54,7 @@ const SAMPLE_TEST_RECORDS: CommunityImportRecordPayload[] = [
     riskScore: 80,
     verdict: "NEEDS_MANUAL_VERIFY",
     totalReports: 2,
-    sources: ["facebook_group"],
+    sources: ["tinnhiemmang.vn"],
     evidenceSummary:
       "Tổng đài Vietcombank (thuộc Whitelist VERIFIED — phải bị bỏ qua)",
   },
@@ -67,7 +67,7 @@ const SAMPLE_TEST_RECORDS: CommunityImportRecordPayload[] = [
     riskScore: 50,
     verdict: "SUSPICIOUS",
     totalReports: 1,
-    sources: ["facebook_group"],
+    sources: ["chongluadao.vn"],
     evidenceSummary: "Số điện thoại của người bị hại (vai trò VICTIM — phải từ chối)",
   },
 ]
@@ -556,7 +556,7 @@ export function CommunityImportDialog({
                   onChange={(e) => setImportReason(e.target.value)}
                   placeholder={
                     importMode === "DIRECT_CONFIRM"
-                      ? "Ví dụ: Đợt đối chiếu đa nguồn Facebook + Tín Nhiệm Mạng đã rà soát CSV..."
+                      ? "Ví dụ: Đợt đối chiếu đa nguồn Chống Lừa Đảo + Tín Nhiệm Mạng đã rà soát CSV..."
                       : "Ví dụ: Nhập đợt tín hiệu cộng đồng ngày 14/12 vào hàng chờ kiểm duyệt"
                   }
                   className="w-full flex-1 rounded-lg border border-input bg-card p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"

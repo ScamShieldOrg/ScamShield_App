@@ -23,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,6 +36,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -149,56 +149,42 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
         }
     }
 
+    private static final Set<String> ALLOWED_SITES = Set.of(
+            "tinnhiemmang-blacklist",
+            "tinnhiemmang",
+            "chongluadao"
+    );
+
     private String toFriendlyErrorMessage(String raw) {
         String lower = raw == null ? "" : raw.toLowerCase(Locale.ROOT);
-        if (lower.contains("requires login")
-                || lower.contains("login or verification")
-                || lower.contains("human verification")
-                || lower.contains("manual login")) {
-            return "Nguồn Facebook yêu cầu đăng nhập hoặc xác minh. Vui lòng đăng nhập lưu phiên 1 lần trong DataCollector (.pw-profile) trước khi thu thập.";
-        }
         if (lower.contains("vượt quá thời gian chờ") || lower.contains("timed out") || lower.contains("timeout")) {
-            return "Quá thời gian chờ phản hồi từ trang nguồn. Vui lòng thử lại hoặc giảm số trang/bài viết.";
+            return "Quá thời gian chờ phản hồi từ trang nguồn. Vui lòng thử lại hoặc giảm số trang.";
         }
         if (lower.contains("cloudflare") || lower.contains("blocked")) {
             return "Trang nguồn tạm thời chặn truy cập tự động. Vui lòng thử lại sau hoặc chọn nguồn khác.";
         }
+        if (lower.contains("cannot find package 'playwright'") || lower.contains("err_module_not_found")) {
+            return "Chưa cài đặt thư viện cho DataCollector. Vui lòng chạy 'npm install' trong thư mục DataCollector.";
+        }
+        if (lower.contains("executable doesn't exist") || lower.contains("playwright install")) {
+            return "Chưa cài trình duyệt Chromium cho Playwright. Vui lòng chạy 'npx playwright install chromium' trong thư mục DataCollector.";
+        }
+        if (lower.contains("cannot run program") || lower.contains("createprocess error=2")) {
+            return "Không tìm thấy Node.js trên máy chủ để chạy DataCollector. Vui lòng kiểm tra cấu hình DATA_COLLECTOR_NODE.";
+        }
         return "Không thể thu thập dữ liệu từ nguồn đã chọn. Vui lòng kiểm tra kết nối mạng hoặc cấu hình nguồn.";
     }
 
-    static String validateFacebookGroupUrl(String rawUrl) {
-        String trimmed = rawUrl.trim();
-        try {
-            URI uri = URI.create(trimmed);
-            String scheme = uri.getScheme();
-            String host = uri.getHost();
-            if (scheme == null || !"https".equalsIgnoreCase(scheme)
-                    || uri.getUserInfo() != null
-                    || host == null) {
-                throw new BadRequestException("URL nhóm Facebook không hợp lệ (chỉ chấp nhận liên kết https://...facebook.com).");
-            }
-            String lowerHost = host.toLowerCase(Locale.ROOT);
-            if (!"facebook.com".equals(lowerHost) && !lowerHost.endsWith(".facebook.com")) {
-                throw new BadRequestException("URL nhóm Facebook không hợp lệ (chỉ chấp nhận liên kết https://...facebook.com).");
-            }
-            return trimmed;
-        } catch (BadRequestException ex) {
-            throw ex;
-        } catch (IllegalArgumentException ex) {
-            throw new BadRequestException("URL nhóm Facebook không hợp lệ (chỉ chấp nhận liên kết https://...facebook.com).");
-        }
-    }
-
     private Path runPlaywrightAndClean(Path collectorDir, Path runRoot, DataCollectorRunRequest req) throws Exception {
-        String site = (req.getSite() == null || req.getSite().isBlank()) ? "tinnhiemmang-blacklist" : req.getSite().trim();
-        int pages = Math.max(1, Math.min(10, req.getMaxPages()));
-
-        String validatedFbUrl = null;
-        if ("facebook".equalsIgnoreCase(site)
-                && req.getFacebookGroupUrl() != null
-                && !req.getFacebookGroupUrl().isBlank()) {
-            validatedFbUrl = validateFacebookGroupUrl(req.getFacebookGroupUrl());
+        String site = (req.getSite() == null || req.getSite().isBlank())
+                ? "tinnhiemmang-blacklist"
+                : req.getSite().trim().toLowerCase(Locale.ROOT);
+        if (!ALLOWED_SITES.contains(site)) {
+            throw new BadRequestException(
+                    "Nguồn thu thập không được hỗ trợ. Chỉ hỗ trợ các nguồn công khai hợp lệ (tinnhiemmang-blacklist, tinnhiemmang, chongluadao)."
+            );
         }
+        int pages = Math.max(1, Math.min(10, req.getMaxPages()));
 
         Path runRawDir = runRoot.resolve("raw");
         Path runCleanedDir = runRoot.resolve("cleaned");
@@ -212,36 +198,20 @@ public class DataCollectorServiceImpl implements IDataCollectorService {
         crawlCmd.add(nodeExecutable);
         crawlCmd.add("src/cli.mjs");
         crawlCmd.add("crawl");
+        crawlCmd.add("vn-web");
+        crawlCmd.add("--site");
+        crawlCmd.add(site);
+        crawlCmd.add("--out");
+        crawlCmd.add(rawDirArg);
 
-        if ("facebook".equalsIgnoreCase(site)) {
-            int maxPosts = Math.max(1, Math.min(100, req.getMaxPosts() > 0 ? req.getMaxPosts() : 25));
-            crawlCmd.add("facebook");
-            crawlCmd.add("--headless");
-            crawlCmd.add("--max-posts");
-            crawlCmd.add(String.valueOf(maxPosts));
-            crawlCmd.add("--out");
-            crawlCmd.add(rawDirArg);
-            if (validatedFbUrl != null) {
-                crawlCmd.add("--group-url");
-                crawlCmd.add(validatedFbUrl);
-            }
-            execCommand(collectorDir, crawlCmd, 180);
-        } else {
-            crawlCmd.add("vn-web");
-            crawlCmd.add("--site");
-            crawlCmd.add(site);
-            crawlCmd.add("--out");
-            crawlCmd.add(rawDirArg);
-
-            if ("tinnhiemmang-blacklist".equals(site)) {
-                String urls = IntStream.rangeClosed(1, pages)
-                        .mapToObj(p -> "https://tinnhiemmang.vn/website-lua-dao?page=" + p)
-                        .collect(Collectors.joining(","));
-                crawlCmd.add("--url");
-                crawlCmd.add(urls);
-            }
-            execCommand(collectorDir, crawlCmd, 90);
+        if ("tinnhiemmang-blacklist".equals(site)) {
+            String urls = IntStream.rangeClosed(1, pages)
+                    .mapToObj(p -> "https://tinnhiemmang.vn/website-lua-dao?page=" + p)
+                    .collect(Collectors.joining(","));
+            crawlCmd.add("--url");
+            crawlCmd.add(urls);
         }
+        execCommand(collectorDir, crawlCmd, 90);
 
         List<String> cleanCmd = new ArrayList<>();
         cleanCmd.add(nodeExecutable);

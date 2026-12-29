@@ -437,16 +437,22 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
             }
 
             CommunitySignal signal = optSignal.get();
-            String maskedText = buildMaskedRagDocument(signal, taxonomyNames);
-            String sanitizedSourceUrl = sanitizeOutboundRagUrl(signal.getSourceName(), signal.getSourceUrl());
+            RagSyncStatus previousRagStatus = signal.getRagSyncStatus() != null
+                    ? signal.getRagSyncStatus()
+                    : RagSyncStatus.NOT_SYNCED;
+            String maskedText = truncate(buildMaskedRagDocument(signal, taxonomyNames), 50000);
+            String sanitizedSourceUrl = truncate(sanitizeOutboundRagUrl(signal.getSourceName(), signal.getSourceUrl()), 1000);
+            String safeSource = (signal.getSourceName() != null && !signal.getSourceName().isBlank())
+                    ? truncate(signal.getSourceName().trim(), 100)
+                    : "community";
             IngestPayload payload = new IngestPayload(
                     "community-signal-" + signal.getId(),
-                    signal.getSourceName(),
+                    safeSource,
                     sanitizedSourceUrl,
-                    signal.getCategoryCode(),
-                    signal.getIndicatorType().name(),
-                    signal.getRiskScore(),
-                    signal.getReportedAt(),
+                    truncate(signal.getCategoryCode(), 64),
+                    truncate(signal.getIndicatorType().name(), 32),
+                    Math.max(0, Math.min(100, signal.getRiskScore())),
+                    truncate(signal.getReportedAt(), 64),
                     maskedText
             );
 
@@ -463,7 +469,7 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
                         .action("COMMUNITY_SIGNAL_RAG_SYNC")
                         .entityType("COMMUNITY_SIGNAL")
                         .entityId(signal.getId())
-                        .previousValue(RagSyncStatus.NOT_SYNCED.name())
+                        .previousValue(previousRagStatus.name())
                         .newValue(RagSyncStatus.SYNCED.name())
                         .reasonCode("RAG_INGEST")
                         .reason(reason)
@@ -489,7 +495,7 @@ public class CommunitySignalServiceImpl implements ICommunitySignalService {
                         .action("COMMUNITY_SIGNAL_RAG_SYNC_FAILED")
                         .entityType("COMMUNITY_SIGNAL")
                         .entityId(signal.getId())
-                        .previousValue(signal.getRagSyncStatus().name())
+                        .previousValue(previousRagStatus.name())
                         .newValue(RagSyncStatus.FAILED.name())
                         .reasonCode(result.errorCode() != null ? result.errorCode() : "RAG_INGEST_FAILED")
                         .reason(truncate(result.message(), 500))

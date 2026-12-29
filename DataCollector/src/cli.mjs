@@ -3,7 +3,6 @@ import path from 'node:path';
 import { saveRawOutput } from './crawlers/base-crawler.mjs';
 import { crawlTruecaller } from './crawlers/truecaller-crawler.mjs';
 import { crawlVnScamWeb } from './crawlers/vn-scam-web-crawler.mjs';
-import { crawlFacebookGroup } from './crawlers/facebook-group-crawler.mjs';
 import { cleanAndAggregateRecords } from './cleaner/aggregator.mjs';
 import { exportCleanedData } from './exporter/scamshield-exporter.mjs';
 import { importCleanedToScamShield } from './exporter/api-importer.mjs';
@@ -106,30 +105,20 @@ async function saveSeenKeys(stateFile, existingKeys, newRecords) {
   await fs.writeFile(stateFile, JSON.stringify([...merged], null, 2), 'utf8');
 }
 
-async function loadFacebookConfig(configPath = 'config/facebook.local.json') {
-  try {
-    return JSON.parse(await fs.readFile(configPath, 'utf8'));
-  } catch {
-    return {};
-  }
-}
-
 function printUsage() {
   console.log(`
 ScamShield DataCollector CLI (Playwright + Vietnamese Scam Cleaner)
 
 Commands:
   crawl truecaller --phones <list> [--phones-file <path>] [--headed] [--profile ./.pw-profile] [--out output/raw]
-  crawl vn-web [--site chongluadao|tinnhiemmang|checkscam|sodienthoai] [--url <url>] [--queries <list>] [--headed] [--out output/raw]
-  crawl facebook --group-url <url> [--max-posts 25] [--headed] [--no-comments] [--max-comments 10] [--no-ocr] [--ocr-all] [--max-images 3] [--profile ./.pw-profile] [--out output/raw]
+  crawl vn-web [--site chongluadao|tinnhiemmang|tinnhiemmang-blacklist|checkscam|sodienthoai] [--url <url>] [--queries <list>] [--headed] [--out output/raw]
   clean --input <rawDirOrFile> [--out output/cleaned] [--require-vn] [--min-signal 20] [--keep-victims] [--only-new]
   import --input <cleanedJsonPath> [--api-url http://localhost:8080] [--token <adminJwt>] [--mode STAGING_QUEUE|DIRECT_CONFIRM] [--reason "..."]
   pipeline --config <sources.json> [--out output] [--only-new]
 
 Examples:
   node src/cli.mjs crawl truecaller --phones 0912345678,0987654321 --headed
-  node src/cli.mjs crawl vn-web --site checkscam --queries 0912345678
-  node src/cli.mjs crawl facebook --group-url https://www.facebook.com/groups/canhbaoluadao --max-posts 30 --headed
+  node src/cli.mjs crawl vn-web --site tinnhiemmang-blacklist --url "https://tinnhiemmang.vn/website-lua-dao?page=1"
   node src/cli.mjs clean --input output/raw --out output/cleaned --require-vn
 `);
 }
@@ -162,26 +151,6 @@ async function main() {
         queries,
         headed,
         profileDir: flags.profile || null,
-      });
-    } else if (subcommand === 'facebook') {
-      const fbConfigPath = flags.config || 'config/facebook.local.json';
-      const fbConfig = await loadFacebookConfig(fbConfigPath);
-      const cliGroupUrls = await readListArg(flags['group-url'], flags['groups-file']);
-      const groupUrls = cliGroupUrls.length > 0 ? cliGroupUrls : fbConfig.groupUrls || [];
-      const maxPosts = Number(flags['max-posts'] || fbConfig.maxPosts || 25);
-      records = await crawlFacebookGroup({
-        groupUrls,
-        maxPosts,
-        headed: flags.headless ? false : (fbConfig.headed ?? true),
-        profileDir,
-        email: process.env.FB_EMAIL || fbConfig.email || '',
-        password: process.env.FB_PASSWORD || fbConfig.password || '',
-        autoRequestJoin: fbConfig.autoRequestJoin ?? true,
-        includeComments: flags['no-comments'] ? false : (fbConfig.includeComments ?? true),
-        maxCommentsPerPost: Number(flags['max-comments'] || fbConfig.maxCommentsPerPost || 10),
-        enableOcr: flags['no-ocr'] ? false : (fbConfig.enableOcr ?? true),
-        ocrAllImages: Boolean(flags['ocr-all'] ?? fbConfig.ocrAllImages ?? false),
-        maxImagesPerPost: Number(flags['max-images'] || fbConfig.maxImagesPerPost || 3),
       });
     } else {
       throw new Error(`Unknown crawl target: ${subcommand}`);
@@ -288,33 +257,6 @@ async function main() {
         await saveRawOutput(webRows, rawDir, job.site || 'vn-web');
         allRaw.push(...webRows);
       }
-    }
-
-    const fbLocalConfig = await loadFacebookConfig(flags['fb-config'] || 'config/facebook.local.json');
-    const fbGroupUrls = config.facebook?.groupUrls?.length ? config.facebook.groupUrls : fbLocalConfig.groupUrls || [];
-    if (fbGroupUrls.length) {
-      const fb = await crawlFacebookGroup({
-        groupUrls: fbGroupUrls,
-        maxPosts: config.facebook?.maxPosts || fbLocalConfig.maxPosts || 25,
-        headed: flags.headless ? false : (config.facebook?.headed ?? fbLocalConfig.headed ?? true),
-        profileDir,
-        email: process.env.FB_EMAIL || config.facebook?.email || fbLocalConfig.email || '',
-        password: process.env.FB_PASSWORD || config.facebook?.password || fbLocalConfig.password || '',
-        autoRequestJoin: config.facebook?.autoRequestJoin ?? fbLocalConfig.autoRequestJoin ?? true,
-        includeComments: flags['no-comments']
-          ? false
-          : (config.facebook?.includeComments ?? fbLocalConfig.includeComments ?? true),
-        maxCommentsPerPost: Number(
-          flags['max-comments'] || config.facebook?.maxCommentsPerPost || fbLocalConfig.maxCommentsPerPost || 10
-        ),
-        enableOcr: flags['no-ocr'] ? false : (config.facebook?.enableOcr ?? fbLocalConfig.enableOcr ?? true),
-        ocrAllImages: Boolean(flags['ocr-all'] ?? config.facebook?.ocrAllImages ?? fbLocalConfig.ocrAllImages ?? false),
-        maxImagesPerPost: Number(
-          flags['max-images'] || config.facebook?.maxImagesPerPost || fbLocalConfig.maxImagesPerPost || 3
-        ),
-      });
-      await saveRawOutput(fb, rawDir, 'facebook');
-      allRaw.push(...fb);
     }
 
     const stateFile = flags.state || path.join(outRoot, 'state', 'seen_keys.json');

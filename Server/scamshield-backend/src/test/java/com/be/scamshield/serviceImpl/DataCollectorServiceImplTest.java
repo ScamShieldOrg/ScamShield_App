@@ -111,15 +111,14 @@ class DataCollectorServiceImplTest {
     }
 
     @Test
-    void triggerRunRejectsUntrustedFacebookGroupUrlAndResetsRunningFlag() {
+    void triggerRunRejectsFacebookAndUnsupportedSitesAndResetsRunningFlag() {
         DataCollectorRunRequest req = new DataCollectorRunRequest();
         req.setRunCrawler(true);
         req.setSite("facebook");
-        req.setFacebookGroupUrl("https://evil.example/groups/phish");
 
         assertThatThrownBy(() -> service.triggerRun(req, "MANUAL", 1L))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("facebook.com");
+                .hasMessageContaining("không được hỗ trợ");
 
         when(communitySignalService.countTotalSignals()).thenReturn(0L);
         when(communitySignalService.countRagSynced()).thenReturn(0L);
