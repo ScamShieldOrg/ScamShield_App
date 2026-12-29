@@ -232,7 +232,7 @@ export function ScamVerdictBanner({
         }
       : isSafe
         ? {
-            label: "Độ tin cậy cao",
+            label: "An toàn · Rủi ro thấp",
             pill: "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-200",
             dot: "bg-emerald-600 dark:bg-emerald-400",
             border: "border-emerald-500/25 dark:border-emerald-400/25",
@@ -440,6 +440,7 @@ export function ScamVerdictBanner({
             <ScamRiskGauge
               riskScore={riskScore}
               riskLevel={verdict.risk_level}
+              confidence={verdict.confidence ?? null}
               isCuratedLookup={isPhoneCheck || isBankCheck}
             />
           )}
