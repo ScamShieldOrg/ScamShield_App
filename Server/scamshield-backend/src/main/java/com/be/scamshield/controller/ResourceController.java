@@ -70,7 +70,7 @@ public class ResourceController {
 
     @GetMapping("/community-feed")
     @Operation(summary = "Lấy nguồn tin cảnh báo cộng đồng (chưa xác minh) được phân trang",
-            description = "Trả về các tín hiệu lừa đảo tổng hợp từ cộng đồng mạng (Facebook, Tín Nhiệm Mạng, Chống Lừa Đảo...) để người dùng tham khảo, tách biệt hoàn toàn với Blacklist đã xác minh.")
+            description = "Trả về các tín hiệu lừa đảo tổng hợp từ các cổng cảnh báo cộng đồng công khai (Tín Nhiệm Mạng, Chống Lừa Đảo...) để người dùng tham khảo, tách biệt hoàn toàn với Blacklist đã xác minh.")
     public ResponseEntity<BaseResponse<PaginatedResponse<CommunityFeedItemResponse>>> getCommunityFeed(
             @Valid @ModelAttribute @ParameterObject CommunityFeedFilterRequest filter) {
         return ResponseEntity.ok(new BaseResponse<>(true, "Lấy danh sách cảnh báo cộng đồng thành công",

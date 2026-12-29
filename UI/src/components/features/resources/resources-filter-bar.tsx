@@ -54,7 +54,6 @@ const COMMUNITY_SOURCE_OPTIONS: {
   label: string
 }[] = [
   { id: "all", label: "Tất cả nguồn" },
-  { id: "facebook", label: "Facebook Group" },
   { id: "tinnhiemmang", label: "Tín Nhiệm Mạng" },
   { id: "chongluadao", label: "Chống Lừa Đảo" },
 ]

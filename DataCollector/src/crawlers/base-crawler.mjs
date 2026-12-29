@@ -43,7 +43,7 @@ export async function randomDelay(minMs = 1200, maxMs = 2800) {
 
 /**
  * Launch a Playwright Chromium browser context.
- * When `profileDir` is provided, uses a persistent context so user logins (e.g. Truecaller, Facebook) are preserved.
+ * When `profileDir` is provided, uses a persistent context so user logins (e.g. Truecaller) are preserved.
  */
 export async function openBrowserSession({ headed = false, profileDir = null, slowMo = 0 } = {}) {
   const executablePath = resolveChromiumExecutable(headed);
