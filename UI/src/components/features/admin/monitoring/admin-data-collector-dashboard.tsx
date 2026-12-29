@@ -16,6 +16,7 @@ import {
 import { toast } from "react-toastify"
 import {
   adminDataCollector,
+  CommunitySignalBatchError,
   type CollectedIndicatorPreview,
   type DataCollectorStatus,
 } from "@/features/admin/services/admin-data-collector"
@@ -471,12 +472,24 @@ export function AdminDataCollectorDashboard() {
       setSelectedSignalIds([])
       await loadStatus()
     } catch (cause: unknown) {
-      const message =
-        cause instanceof Error
-          ? cause.message
-          : "Không thể đẩy tín hiệu vào hàng chờ kiểm duyệt."
-      setError(message)
-      toast.error(message)
+      if (cause instanceof CommunitySignalBatchError) {
+        const completedSet = new Set(cause.completedSignalIds)
+        setSelectedSignalIds((prev) =>
+          prev.filter((id) => !completedSet.has(id))
+        )
+        const { succeeded, skipped } = cause.partialSummary
+        const message = `Đã xử lý một phần (${succeeded} chuyển duyệt, ${skipped} bỏ qua); còn ${cause.remainingSignalIds.length} bản ghi chưa hoàn tất: ${cause.message}`
+        await loadStatus()
+        setError(message)
+        toast.warning(message)
+      } else {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Không thể đẩy tín hiệu vào hàng chờ kiểm duyệt."
+        setError(message)
+        toast.error(message)
+      }
     } finally {
       setPromoting(false)
     }
@@ -488,6 +501,7 @@ export function AdminDataCollectorDashboard() {
     setError(null)
     try {
       const res = await adminDataCollector.syncSignalsToRag(selectedSignalIds)
+      let operationError: string | null = null
       if (res.succeeded > 0 && res.failed === 0) {
         toast.success(
           `Đã nạp ${res.succeeded} kịch bản (đã che SĐT, STK, email theo mẫu) vào kho dữ liệu AI.`
@@ -497,30 +511,48 @@ export function AdminDataCollectorDashboard() {
         const firstReason = res.items?.find(
           (item) => item.status === "FAILED"
         )?.message
-        const msg = firstReason
+        operationError = firstReason
           ? `Đồng bộ dữ liệu AI: ${res.succeeded} thành công, ${res.failed} thất bại (${firstReason}).`
           : `Đồng bộ dữ liệu AI: ${res.succeeded} thành công, ${res.failed} thất bại.`
-        setError(msg)
-        toast.warning(msg)
-        setSelectedSignalIds([])
+        toast.warning(operationError)
+        const failedIds = new Set(
+          res.items
+            ?.filter((item) => item.status === "FAILED")
+            .map((item) => item.signalId) ?? []
+        )
+        setSelectedSignalIds((prev) => prev.filter((id) => failedIds.has(id)))
       } else {
-        const firstReason = res.items?.find(
-          (item) => item.status === "FAILED"
-        )?.message ?? res.items?.[0]?.message
-        const msg =
+        const firstReason =
+          res.items?.find((item) => item.status === "FAILED")?.message ??
+          res.items?.[0]?.message
+        operationError =
           firstReason ||
           `Đồng bộ dữ liệu AI thất bại (${res.failed}/${res.totalRequested}).`
-        setError(msg)
-        toast.error(msg)
+        toast.error(operationError)
       }
       await loadStatus()
+      if (operationError) {
+        setError(operationError)
+      }
     } catch (cause: unknown) {
-      const message =
-        cause instanceof Error
-          ? cause.message
-          : "Không thể đồng bộ dữ liệu sang AI RAG."
-      setError(message)
-      toast.error(message)
+      if (cause instanceof CommunitySignalBatchError) {
+        const completedSet = new Set(cause.completedSignalIds)
+        setSelectedSignalIds((prev) =>
+          prev.filter((id) => !completedSet.has(id))
+        )
+        const { succeeded, failed } = cause.partialSummary
+        const message = `Đã đồng bộ một phần (${succeeded} thành công${failed > 0 ? `, ${failed} lỗi` : ""}); còn ${cause.remainingSignalIds.length} bản ghi chưa hoàn tất: ${cause.message}`
+        await loadStatus()
+        setError(message)
+        toast.warning(message)
+      } else {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Không thể đồng bộ dữ liệu sang AI RAG."
+        setError(message)
+        toast.error(message)
+      }
     } finally {
       setSyncingRag(false)
     }
@@ -705,8 +737,8 @@ export function AdminDataCollectorDashboard() {
                 disabled={promoting || syncingRag}
                 className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
                   allFilteredSelected
-                    ? "border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700"
-                    : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                    ? "border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700 dark:border-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+                    : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
                 }`}
               >
                 {allFilteredSelected
@@ -746,7 +778,7 @@ export function AdminDataCollectorDashboard() {
                 <button
                   type="button"
                   onClick={toggleSelectAllFiltered}
-                  className="text-indigo-700 underline hover:text-indigo-900"
+                  className="text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
                 >
                   Chọn tất cả {allFilteredSelectableIds.length} bản ghi
                 </button>
