@@ -7,10 +7,23 @@ import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { ScamAmbientBackdrop } from "@/components/features/check/scam-ambient-backdrop"
 import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 import {
-  FileText,
-  Warning,
-  Globe,
-  ShieldCheck,
+  EmptySearchState,
+  type FilterLoosenOption,
+} from "@/components/shared/empty-search-state"
+import { ErrorRecoveryWidget } from "@/components/shared/error-recovery-widget"
+import {
+  MorphingBarChart,
+  type MorphingBarDataset,
+} from "@/components/features/dashboard/morphing-bar-chart"
+import {
+  ResplittingDonutChart,
+  type ResplittingDonutItem,
+} from "@/components/features/dashboard/resplitting-donut-chart"
+import {
+  RollingMetricCard,
+  type RollingMetricItem,
+} from "@/components/features/dashboard/rolling-metric-card"
+import {
   SlidersHorizontal,
   Bank,
   ShieldWarning,
@@ -20,7 +33,6 @@ import {
   Target,
   TreeStructure,
   ArrowClockwise,
-  WarningCircle,
 } from "@phosphor-icons/react"
 import type { Icon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
@@ -121,8 +133,18 @@ export default function GuestDashboardPage() {
             </div>
           )}
           <StatsGrid summary={summary} />
-          <RegionalAnalysis summary={summary} />
-          <TopThreats summary={summary} />
+          <RegionalAnalysis
+            summary={summary}
+            filterOptions={filterOptions}
+            params={params}
+            onFilterChange={updateParams}
+          />
+          <TopThreats
+            summary={summary}
+            filterOptions={filterOptions}
+            params={params}
+            onFilterChange={updateParams}
+          />
         </div>
       )}
     </ScamAmbientBackdrop>
@@ -249,8 +271,84 @@ function StatsGrid({ summary }: { summary: ScamDashboardSummary }) {
   const { reports, verifiedHighRisk, coverage, scamTypes } = summary
   const topHotspot = coverage.hotspots[0]?.regionName
 
+  const hasReportChange =
+    typeof reports.changePercent === "number" &&
+    Number.isFinite(reports.changePercent) &&
+    reports.changePercent > -100
+  const reportChangeRatio = hasReportChange
+    ? (reports.changePercent as number) / 100
+    : 0
+  const reportBase = hasReportChange
+    ? Math.round(reports.total / (1 + reportChangeRatio))
+    : reports.total
+
+  const rollingMetrics: RollingMetricItem[] = [
+    {
+      name: "Báo cáo",
+      title: `Tổng báo cáo (${summary.filters.periodLabel})`,
+      value: reports.total,
+      base: reportBase,
+      hasComparison: hasReportChange,
+    },
+    {
+      name: "Nguy cơ cao",
+      title: "Cảnh báo nguy cơ cao đã xác thực",
+      value: verifiedHighRisk.total,
+      base: verifiedHighRisk.total,
+      hasComparison: false,
+    },
+    {
+      name: "Blacklist",
+      title: "STK & URL đưa vào danh sách đen",
+      value: verifiedHighRisk.blacklistAdditions.total,
+      base: verifiedHighRisk.blacklistAdditions.total,
+      hasComparison: false,
+    },
+  ]
+
+  const hotspots = coverage.hotspots.slice(0, 7)
+  const categories = [...scamTypes.categories]
+    .filter((c) => c.confirmedIndicators > 0)
+    .sort((a, b) => b.confirmedIndicators - a.confirmedIndicators)
+    .slice(0, 6)
+
+  const barDatasets: MorphingBarDataset[] = []
+  if (hotspots.length > 0) {
+    barDatasets.push({
+      key: "hotspots",
+      shortLabel: "KV",
+      title: "Điểm nóng theo địa bàn",
+      periodLabel: summary.filters.periodLabel,
+      changeRatio: hasReportChange ? reportChangeRatio : null,
+      labels: hotspots.map((h) => h.regionCode || h.regionName.slice(0, 4)),
+      fullLabels: hotspots.map((h) => h.regionName),
+      values: hotspots.map((h) => h.reports),
+    })
+  }
+  if (categories.length > 0) {
+    barDatasets.push({
+      key: "categories",
+      shortLabel: "NH",
+      title: "Nhóm hình thức lừa đảo",
+      periodLabel: summary.filters.periodLabel,
+      changeRatio: null,
+      labels: categories.map((_, idx) => `N${idx + 1}`),
+      fullLabels: categories.map((c) => c.name),
+      values: categories.map((c) => c.confirmedIndicators),
+    })
+  }
+
+  const DONUT_COLORS = ["#059669", "#10B981", "#F59E0B", "#E11D48", "#3B82F6", "#8B5CF6"]
+  const donutItems: ResplittingDonutItem[] = categories
+    .slice(0, 5)
+    .map((cat, idx) => ({
+      label: cat.name,
+      value: cat.confirmedIndicators,
+      color: DONUT_COLORS[idx % DONUT_COLORS.length],
+    }))
+
   return (
-    <section className="mx-auto mb-8 w-full max-w-7xl px-4">
+    <section className="mx-auto mb-8 w-full max-w-7xl space-y-6 px-4">
       <CompactStatsStrip
         items={[
           {
@@ -276,13 +374,111 @@ function StatsGrid({ summary }: { summary: ScamDashboardSummary }) {
           },
         ]}
       />
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <RollingMetricCard
+          metrics={rollingMetrics}
+          comparisonLabel={`so với kỳ trước · ${summary.filters.periodLabel}`}
+        />
+        {barDatasets.length > 0 ? (
+          <MorphingBarChart
+            datasets={barDatasets}
+            ariaLabel="Biểu đồ cột xu hướng báo cáo lừa đảo"
+          />
+        ) : (
+          <div className="flex flex-col justify-center rounded-xl border border-black/10 bg-card p-5 text-card-foreground shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]">
+            <EmptySearchState
+              title="Chưa có dữ liệu biểu đồ"
+              subtitle="Chưa ghi nhận điểm nóng địa bàn hoặc nhóm hình thức lừa đảo trong kỳ đã chọn."
+            />
+          </div>
+        )}
+        {donutItems.length > 0 ? (
+          <ResplittingDonutChart
+            eyebrow={`Phân bổ mối đe dọa · ${summary.filters.periodLabel}`}
+            title="Tỷ trọng theo nhóm lừa đảo"
+            items={donutItems}
+            totalLabel="Tổng đối tượng"
+            subLabel="Nhấn để ẩn/hiện nhóm"
+          />
+        ) : (
+          <div className="flex flex-col justify-between gap-4 rounded-xl border border-black/10 bg-card p-5 text-card-foreground shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]">
+            <div className="space-y-0.5">
+              <p className="text-xs font-medium text-muted-foreground">
+                Phân bổ mối đe dọa · {summary.filters.periodLabel}
+              </p>
+              <h3 className="font-heading text-base font-semibold tracking-[-0.02em] text-foreground">
+                Tỷ trọng theo nhóm lừa đảo
+              </h3>
+            </div>
+            <EmptySearchState
+              title="Chưa có nhóm lừa đảo được xác thực"
+              subtitle="Thử mở rộng khoảng thời gian hoặc bỏ bộ lọc để xem phân bổ theo danh mục."
+            />
+          </div>
+        )}
+      </div>
     </section>
   )
 }
 
-function RegionalAnalysis({ summary }: { summary: ScamDashboardSummary }) {
+function buildDashboardLoosenOptions(
+  filterOptions: ScamDashboardFilters | null,
+  params: ScamDashboardFilterParams,
+  onFilterChange: (patch: Partial<ScamDashboardFilterParams>) => void
+): FilterLoosenOption[] {
+  const options: FilterLoosenOption[] = []
+  if (params.regionCode) {
+    const regionName =
+      filterOptions?.regions.find((r) => r.code === params.regionCode)?.name ??
+      params.regionCode
+    options.push({
+      id: "loosen-region",
+      filterLabel: regionName,
+      resultHint: "Mở rộng ra toàn quốc",
+      onLoosen: () => onFilterChange({ regionCode: undefined }),
+    })
+  }
+  if (params.categoryCode) {
+    const categoryName =
+      filterOptions?.categories.find((c) => c.code === params.categoryCode)
+        ?.name ?? params.categoryCode
+    options.push({
+      id: "loosen-category",
+      filterLabel: categoryName,
+      resultHint: "Xem tất cả danh mục",
+      onLoosen: () => onFilterChange({ categoryCode: undefined }),
+    })
+  }
+  if (params.indicatorType) {
+    options.push({
+      id: "loosen-indicator",
+      filterLabel: params.indicatorType,
+      resultHint: "Xem tất cả loại đối tượng",
+      onLoosen: () => onFilterChange({ indicatorType: undefined }),
+    })
+  }
+  return options
+}
+
+function RegionalAnalysis({
+  summary,
+  filterOptions,
+  params,
+  onFilterChange,
+}: {
+  summary: ScamDashboardSummary
+  filterOptions: ScamDashboardFilters | null
+  params: ScamDashboardFilterParams
+  onFilterChange: (patch: Partial<ScamDashboardFilterParams>) => void
+}) {
   const { hotspots, unlocatedReports } = summary.coverage
   const top = hotspots[0]
+  const loosenOptions = buildDashboardLoosenOptions(
+    filterOptions,
+    params,
+    onFilterChange
+  )
 
   return (
     <section className="mx-auto mb-8 w-full max-w-7xl px-4">
@@ -304,7 +500,10 @@ function RegionalAnalysis({ summary }: { summary: ScamDashboardSummary }) {
 
           <div className="mb-10 flex-1 space-y-7">
             {hotspots.length === 0 && (
-              <EmptyHint text="Chưa có báo cáo nào trong kỳ đã chọn." />
+              <EmptyHint
+                text="Chưa có báo cáo nào trong kỳ đã chọn."
+                suggestions={loosenOptions}
+              />
             )}
             {hotspots.map((h, i) => {
               const color = HOTSPOT_COLORS[i % HOTSPOT_COLORS.length]
@@ -342,21 +541,15 @@ function RegionalAnalysis({ summary }: { summary: ScamDashboardSummary }) {
             )}
           </div>
 
-          <div className="relative flex h-[200px] w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-emerald-50/50 dark:border-slate-700/50 dark:bg-slate-800/30">
-            <div className="absolute inset-0 bg-gradient-to-br from-emerald-100/50 to-blue-100/50 dark:from-emerald-900/20 dark:to-blue-900/20" />
-            <div className="absolute top-[20%] left-[30%] h-3 w-3 animate-pulse rounded-full bg-red-500 shadow-[0_0_15px_rgba(239,68,68,0.8)]" />
-            <div className="absolute top-[50%] right-[35%] h-2 w-2 rounded-full bg-orange-500 shadow-[0_0_10px_rgba(249,115,22,0.8)]" />
-            <div className="absolute bottom-[20%] left-[35%] h-2.5 w-2.5 rounded-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.8)]" />
-            <div className="absolute right-0 bottom-0 left-0 rounded-b-2xl bg-gradient-to-t from-[#0F172A] to-transparent p-4 pt-10">
-              <div className="mb-1 text-[10px] font-bold tracking-widest text-white/70 uppercase">
-                TRỌNG ĐIỂM HOẠT ĐỘNG
-              </div>
-              <div className="flex items-center justify-between text-[15px] font-bold text-white">
-                {top ? top.regionName : "Chưa có dữ liệu"}
-                <div className="flex items-center gap-1.5 rounded-full border border-red-500/20 bg-red-500/20 px-2 py-0.5 text-[10px] tracking-widest text-red-400 uppercase">
-                  <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" />{" "}
-                  Giám sát 24/7
-                </div>
+          <div className="mt-auto rounded-2xl border border-emerald-500/25 bg-emerald-500/8 p-4 dark:bg-emerald-950/30">
+            <div className="mb-1 text-[10px] font-bold tracking-widest text-emerald-700 uppercase dark:text-emerald-300">
+              TRỌNG ĐIỂM HOẠT ĐỘNG
+            </div>
+            <div className="flex items-center justify-between text-[15px] font-bold text-foreground">
+              <span>{top ? top.regionName : "Chưa có dữ liệu"}</span>
+              <div className="flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] tracking-widest text-emerald-700 uppercase dark:text-emerald-300">
+                <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                Giám sát 24/7
               </div>
             </div>
           </div>
@@ -412,7 +605,10 @@ function RegionalAnalysis({ summary }: { summary: ScamDashboardSummary }) {
               </tbody>
             </table>
             {hotspots.length === 0 && (
-              <EmptyHint text="Chưa có dữ liệu địa bàn trong kỳ đã chọn." />
+              <EmptyHint
+                text="Chưa có dữ liệu địa bàn trong kỳ đã chọn."
+                suggestions={loosenOptions}
+              />
             )}
           </div>
         </div>
@@ -421,13 +617,28 @@ function RegionalAnalysis({ summary }: { summary: ScamDashboardSummary }) {
   )
 }
 
-function TopThreats({ summary }: { summary: ScamDashboardSummary }) {
+function TopThreats({
+  summary,
+  filterOptions,
+  params,
+  onFilterChange,
+}: {
+  summary: ScamDashboardSummary
+  filterOptions: ScamDashboardFilters | null
+  params: ScamDashboardFilterParams
+  onFilterChange: (patch: Partial<ScamDashboardFilterParams>) => void
+}) {
   const categories = [...summary.scamTypes.categories]
     .sort((a, b) => b.confirmedIndicators - a.confirmedIndicators)
     .slice(0, 5)
   const totalIndicators = summary.scamTypes.categories.reduce(
     (sum, c) => sum + c.confirmedIndicators,
     0
+  )
+  const loosenOptions = buildDashboardLoosenOptions(
+    filterOptions,
+    params,
+    onFilterChange
   )
 
   return (
@@ -512,7 +723,10 @@ function TopThreats({ summary }: { summary: ScamDashboardSummary }) {
 
           {categories.length === 0 && (
             <div className="md:col-span-2">
-              <EmptyHint text="Chưa có danh mục lừa đảo nào được xác thực trong kỳ." />
+              <EmptyHint
+                text="Chưa có danh mục lừa đảo nào được xác thực trong kỳ."
+                suggestions={loosenOptions}
+              />
             </div>
           )}
 
@@ -544,11 +758,25 @@ function TopThreats({ summary }: { summary: ScamDashboardSummary }) {
   )
 }
 
-function EmptyHint({ text }: { text: string }) {
+function EmptyHint({
+  text,
+  suggestions = [],
+}: {
+  text: string
+  suggestions?: FilterLoosenOption[]
+}) {
   return (
-    <p className="py-6 text-center text-xs font-medium text-slate-400">
-      {text}
-    </p>
+    <div className="py-4">
+      <EmptySearchState
+        title={text}
+        subtitle={
+          suggestions.length > 0
+            ? "Bỏ bớt một bộ lọc bên dưới để mở rộng phạm vi thống kê"
+            : "Thử chọn khoảng thời gian rộng hơn để xem xu hướng tổng quan"
+        }
+        suggestions={suggestions}
+      />
+    </div>
   )
 }
 
@@ -560,14 +788,13 @@ function ErrorState({
   onRetry: () => void
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-4 px-4 py-20 text-center">
-      <WarningCircle weight="fill" className="text-5xl text-red-500" />
-      <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-        {message}
-      </p>
-      <Button onClick={onRetry} variant="outline" className="gap-2">
-        <ArrowClockwise weight="bold" /> Thử lại
-      </Button>
+    <div className="mx-auto w-full max-w-7xl px-4 py-12">
+      <ErrorRecoveryWidget
+        headerTitle="Dashboard tổng hợp"
+        title="Không thể tải dữ liệu thống kê"
+        message={message}
+        onRetry={onRetry}
+      />
     </div>
   )
 }

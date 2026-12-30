@@ -11,6 +11,7 @@ import {
   ChromeAmbientOverlay,
   useChromePointerGlow,
 } from "@/components/shared/chrome-ambient-surface"
+import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 
 const SIDEBAR_STORAGE_KEY = "scamshield.user-sidebar-collapsed"
@@ -79,17 +80,17 @@ export function UserDashboardShell({ children }: UserDashboardShellProps) {
       />
 
       {/* Mobile Drawer Overlay */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <div className="relative z-50 flex w-64 flex-col shadow-2xl">
-            <UserSidebar onCloseMobile={() => setMobileMenuOpen(false)} />
-          </div>
-        </div>
-      )}
+      <Dialog open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <DialogContent
+          variant="drawer-left"
+          aria-label="Điều hướng người dùng"
+          viewportClassName="md:hidden"
+          backdropClassName="md:hidden"
+          className="flex w-64 flex-col bg-transparent p-0"
+        >
+          <UserSidebar onCloseMobile={() => setMobileMenuOpen(false)} />
+        </DialogContent>
+      </Dialog>
 
       {/* Right Column: Seamless Header + Railway-Style Inset Rounded Canvas */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">

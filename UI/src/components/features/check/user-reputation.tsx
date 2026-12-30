@@ -7,6 +7,10 @@ import { formatQuotaReset } from "@/features/check/utils/quota-time"
 import { cn } from "@/lib/utils"
 import { useScamCheckTheme } from "./scam-check-theme"
 import { RankBenefitsTable } from "./rank-benefits-table"
+import {
+  UsageMeter,
+  type UsageMeterRow,
+} from "@/components/shared/usage-meter"
 
 export function UserReputation() {
   const { data, quota, error, isLoading, refresh } = useUserReputation()
@@ -97,17 +101,53 @@ export function UserReputation() {
                 </p>
               </div>
             </div>
-            <div className="mt-6 space-y-2">
+            <div className="mt-6 space-y-3">
               <p className="text-sm text-muted-foreground">
                 {next
                   ? `Còn ${Math.max(0, next.minPoints - points).toLocaleString("vi-VN")} điểm để đạt hạng ${next.name}`
                   : "Bạn đã đạt hạng cao nhất."}
               </p>
-              <progress
-                aria-label="Tiến độ hạng uy tín"
-                value={progress}
-                max={100}
-                className="h-2 w-full accent-primary"
+              <UsageMeter
+                title="Hạn mức & tiến độ uy tín"
+                subtitle={
+                  quota
+                    ? `Hạng ${quota.rankName} · Đặt lại ${formatQuotaReset(quota.resetsAt)} (giờ Việt Nam)`
+                    : "Theo dõi tiến độ đóng góp cộng đồng"
+                }
+                warningText="Lượt kiểm tra hôm nay sắp chạm giới hạn · đóng góp báo cáo để nâng hạng"
+                actionHref="/user/report"
+                actionLabel="Gửi báo cáo cộng đồng để tăng điểm uy tín"
+                rows={
+                  [
+                    {
+                      id: "reputation-progress",
+                      label: next ? `Tiến độ lên hạng ${next.name}` : "Tiến độ hạng tối đa",
+                      current: Math.round(progress),
+                      limit: 100,
+                      unit: "%",
+                      projected: Math.min(100, Math.round(progress) + 12),
+                      warnThreshold: 1.01,
+                    },
+                    ...(quota
+                      ? [
+                          {
+                            id: "daily-quota",
+                            label: "Lượt kiểm tra hôm nay",
+                            current: quota.used,
+                            limit: Math.max(1, quota.limit),
+                            unit: "lượt",
+                            projected: Math.min(
+                              Math.max(1, quota.limit) * 1.25,
+                              quota.used + Math.max(2, Math.round(quota.limit * 0.25))
+                            ),
+                            overrunNote:
+                              "Dự kiến chạm giới hạn hôm nay nếu tiếp tục quét với tần suất hiện tại",
+                            warnThreshold: 0.8,
+                          },
+                        ]
+                      : []),
+                  ] satisfies UsageMeterRow[]
+                }
               />
               <p className="text-xs text-muted-foreground">
                 Điểm đóng góp được cập nhật sau khi báo cáo được kiểm duyệt.

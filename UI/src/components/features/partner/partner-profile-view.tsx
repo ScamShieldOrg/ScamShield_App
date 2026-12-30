@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { SkeletonCard } from "@/components/shared/skeleton-card"
 import {
   getPartnerProfile,
   getPartnerProfileError,
@@ -69,7 +70,13 @@ export function PartnerProfileView() {
           </Button>
         </div>
       )}
-      {!profile && !loadError && <p role="status">Đang tải hồ sơ đối tác…</p>}
+      {!profile && !loadError && (
+        <SkeletonCard
+          count={3}
+          variant="profile"
+          statusText="Đang tải hồ sơ đối tác…"
+        />
+      )}
       {profile && (
         <>
           <PartnerProfileSection title="Thông tin doanh nghiệp">

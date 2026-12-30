@@ -19,6 +19,11 @@ import {
   type SpecialistEntry,
 } from "./scam-evidence-council-panel"
 import { ScamEvidenceTechnicalPanel } from "./scam-evidence-technical-panel"
+import {
+  TraceableSources,
+  type TraceableSentence,
+  type TraceableSource,
+} from "@/components/features/check/traceable-sources"
 
 interface ScamEvidenceCardProps {
   data: CheckScanResponse
@@ -238,13 +243,44 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
         <AnimatePresence mode="wait" initial={false}>
           {/* TAB A: INTERACTIVE AI SPECIALIST ACCORDIONS (TIER 2) */}
           {currentTab === "council" && isTier2 && (
-            <ScamEvidenceCouncilPanel
-              entries={specialistEntries}
-              openSpecialistId={openSpecialistId}
-              onToggleSpecialist={(id) =>
-                setOpenSpecialistId(openSpecialistId === id ? null : id)
-              }
-            />
+            <div className="space-y-4">
+              <TraceableSources
+                heading="Tóm tắt lập luận có nguồn trích dẫn"
+                sourcesHeading="Chuyên gia & nguồn kiểm chứng"
+                sentences={specialistEntries.map(
+                  (entry, idx): TraceableSentence => ({
+                    text: entry.vote.rationale.trim(),
+                    citations: [idx + 1],
+                  })
+                )}
+                sources={specialistEntries.map(
+                  (entry, idx): TraceableSource => {
+                    const colors = ["#059669", "#D97706", "#0284C7"]
+                    const excerpt =
+                      entry.highlightText ||
+                      entry.vote.rationale.slice(0, 96)
+                    return {
+                      badge: entry.title.charAt(0).toUpperCase(),
+                      domain: entry.vote.model_used || "Chuyên gia AI ScamShield",
+                      title: entry.title,
+                      quoteBefore: entry.highlightLabel
+                        ? `${entry.highlightLabel}: `
+                        : "Nhận định chính: ",
+                      quoteHighlight: excerpt,
+                      quoteAfter: "",
+                      color: colors[idx % colors.length],
+                    }
+                  }
+                )}
+              />
+              <ScamEvidenceCouncilPanel
+                entries={specialistEntries}
+                openSpecialistId={openSpecialistId}
+                onToggleSpecialist={(id) =>
+                  setOpenSpecialistId(openSpecialistId === id ? null : id)
+                }
+              />
+            </div>
           )}
 
           {/* TAB B: CONCISE CONTEXT-AWARE SIGNALS */}
