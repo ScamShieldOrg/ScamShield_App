@@ -2,9 +2,9 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import "./lucian-095.css"
+import "./morphing-bar-chart.css"
 
-export interface LucianBarDataset {
+export interface MorphingBarDataset {
   key: string
   shortLabel: string
   title: string
@@ -15,8 +15,8 @@ export interface LucianBarDataset {
   values: number[]
 }
 
-interface LucianBarChartProps {
-  datasets: LucianBarDataset[]
+interface MorphingBarChartProps {
+  datasets: MorphingBarDataset[]
   unitSuffix?: string
   ariaLabel?: string
   className?: string
@@ -24,12 +24,12 @@ interface LucianBarChartProps {
 
 const viNf = new Intl.NumberFormat("vi-VN")
 
-export function LucianBarChart({
+export function MorphingBarChart({
   datasets,
   unitSuffix = "",
   ariaLabel = "Biểu đồ cột xu hướng báo cáo",
   className = "",
-}: LucianBarChartProps) {
+}: MorphingBarChartProps) {
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {

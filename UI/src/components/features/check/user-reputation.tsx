@@ -8,9 +8,9 @@ import { cn } from "@/lib/utils"
 import { useScamCheckTheme } from "./scam-check-theme"
 import { RankBenefitsTable } from "./rank-benefits-table"
 import {
-  LucianUsageMeter,
-  type LucianUsageMeterRow,
-} from "@/components/lucian/lucian-usage-meter"
+  UsageMeter,
+  type UsageMeterRow,
+} from "@/components/ui/usage-meter"
 
 export function UserReputation() {
   const { data, quota, error, isLoading, refresh } = useUserReputation()
@@ -107,7 +107,7 @@ export function UserReputation() {
                   ? `Còn ${Math.max(0, next.minPoints - points).toLocaleString("vi-VN")} điểm để đạt hạng ${next.name}`
                   : "Bạn đã đạt hạng cao nhất."}
               </p>
-              <LucianUsageMeter
+              <UsageMeter
                 title="Hạn mức & tiến độ uy tín"
                 subtitle={
                   quota
@@ -146,7 +146,7 @@ export function UserReputation() {
                           },
                         ]
                       : []),
-                  ] satisfies LucianUsageMeterRow[]
+                  ] satisfies UsageMeterRow[]
                 }
               />
               <p className="text-xs text-muted-foreground">

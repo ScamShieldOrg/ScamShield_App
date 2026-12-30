@@ -8,11 +8,11 @@ import { BrandLogo } from "@/components/shared/brand-logo"
 import { AdminSidebar } from "./admin-sidebar"
 import { ADMIN_NAV_ITEMS } from "@/config/navigation/admin-nav"
 import {
-  LucianCommandPalette,
-  type LucianCommandItem,
-} from "@/components/lucian/lucian-command-palette"
+  CommandPalette,
+  type CommandPaletteItem,
+} from "@/components/ui/command-palette"
 
-const ADMIN_COMMANDS: LucianCommandItem[] = [
+const ADMIN_COMMANDS: CommandPaletteItem[] = [
   ...ADMIN_NAV_ITEMS.map((item, idx) => ({
     id: `admin-${item.href}`,
     group: "Quản trị hệ thống",
@@ -129,7 +129,7 @@ export function AdminDashboardShell({
         className="min-w-0 px-4 py-6 outline-none sm:px-6 md:ml-56 md:px-8 md:py-8 lg:px-10"
       >
         <div className="mb-5 flex items-center justify-end">
-          <LucianCommandPalette
+          <CommandPalette
             commands={ADMIN_COMMANDS}
             triggerLabel="Đi tới trang quản trị…"
             placeholder="Tìm trang Quản trị hoặc Kiểm duyệt…"

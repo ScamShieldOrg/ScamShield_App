@@ -14,7 +14,7 @@ import {
   X,
 } from "@phosphor-icons/react"
 import { useAuthStore } from "@/store/auth.store"
-import { lucianToast } from "@/lib/lucian-toast"
+import { appToast } from "@/lib/app-toast"
 
 interface PartnerQuickJump {
   id: string
@@ -169,7 +169,7 @@ export function PartnerHeader({
 
   const handleMarkAllRead = () => {
     setAlerts((prev) => prev.map((a) => ({ ...a, unread: false })))
-    lucianToast.success("Đã đánh dấu tất cả cảnh báo là đã đọc")
+    appToast.success("Đã đánh dấu tất cả cảnh báo là đã đọc")
   }
 
   return (

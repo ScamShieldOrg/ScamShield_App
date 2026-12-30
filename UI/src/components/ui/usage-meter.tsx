@@ -3,9 +3,9 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import "./lucian-299.css"
+import "./usage-meter.css"
 
-export interface LucianUsageMeterRow {
+export interface UsageMeterRow {
   id: string
   label: string
   current: number
@@ -16,10 +16,10 @@ export interface LucianUsageMeterRow {
   warnThreshold?: number
 }
 
-interface LucianUsageMeterProps {
+interface UsageMeterProps {
   title: string
   subtitle?: string
-  rows: LucianUsageMeterRow[]
+  rows: UsageMeterRow[]
   warningText?: string
   actionHref?: string
   actionLabel?: string
@@ -34,7 +34,7 @@ function formatMetric(value: number, unit?: string) {
   return unit ? `${formatted} ${unit}` : formatted
 }
 
-export function LucianUsageMeter({
+export function UsageMeter({
   title,
   subtitle,
   rows,
@@ -43,7 +43,7 @@ export function LucianUsageMeter({
   actionLabel,
   showForecastToggle = true,
   className = "",
-}: LucianUsageMeterProps) {
+}: UsageMeterProps) {
   const [forecastOn, setForecastOn] = useState(false)
 
   const hasWarning = rows.some((row) => {

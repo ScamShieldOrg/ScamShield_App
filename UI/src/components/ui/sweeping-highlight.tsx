@@ -2,17 +2,17 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import "./lucian-281.css"
+import "./sweeping-highlight.css"
 
-export interface LucianSweepSegment {
+export interface SweepSegment {
   id: string
   text: string
   highlighted: boolean
   toneColor?: string
 }
 
-interface LucianSweepingHighlightProps {
-  segments: LucianSweepSegment[]
+interface SweepingHighlightProps {
+  segments: SweepSegment[]
   selectedId?: string | null
   onSelectSegment?: (id: string) => void
   showControls?: boolean
@@ -25,13 +25,13 @@ const PEN_COLORS = [
   { id: "emerald", label: "Màu ngọc lục bảo", color: "#10B981" },
 ] as const
 
-export function LucianSweepingHighlight({
+export function SweepingHighlight({
   segments,
   selectedId = null,
   onSelectSegment,
   showControls = false,
   className = "",
-}: LucianSweepingHighlightProps) {
+}: SweepingHighlightProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [penColor, setPenColor] = useState<string>(PEN_COLORS[0].color)
   const [sweepState, setSweepState] = useState<"idle" | "on" | "off">("idle")

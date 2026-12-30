@@ -6,7 +6,7 @@ import {
   Slide,
   type ToastContainerProps,
 } from "react-toastify"
-import { LucianStackingToasts } from "@/components/lucian/lucian-stacking-toasts"
+import { StackingToasts } from "@/components/ui/stacking-toasts"
 
 export function ToastContainer(props: ToastContainerProps) {
   const { resolvedTheme } = useTheme()
@@ -27,7 +27,7 @@ export function ToastContainer(props: ToastContainerProps) {
         transition={Slide}
         {...props}
       />
-      <LucianStackingToasts />
+      <StackingToasts />
     </>
   )
 }

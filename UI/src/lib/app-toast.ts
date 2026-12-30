@@ -1,28 +1,28 @@
 // Lucian UX/UI Prompt #070 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#070
 
-export type LucianToastKind = "ok" | "err" | "info" | "wait"
+export type AppToastKind = "ok" | "err" | "info" | "wait"
 
-export interface LucianToastAction {
+export interface AppToastAction {
   label: string
   onClick: () => void
 }
 
-export interface LucianToastItem {
+export interface AppToastItem {
   id: number
-  kind: LucianToastKind
+  kind: AppToastKind
   title: string
   description?: string
-  action?: LucianToastAction
+  action?: AppToastAction
   durationMs: number
   leaving?: boolean
   leaveDir?: 1 | -1
 }
 
-type Listener = (items: LucianToastItem[]) => void
+type Listener = (items: AppToastItem[]) => void
 
 const DEFAULT_DURATION_MS = 4500
 let seq = 0
-let items: LucianToastItem[] = []
+let items: AppToastItem[] = []
 const listeners = new Set<Listener>()
 
 function emit() {
@@ -31,10 +31,10 @@ function emit() {
 }
 
 function push(
-  kind: LucianToastKind,
+  kind: AppToastKind,
   title: string,
   description?: string,
-  action?: LucianToastAction,
+  action?: AppToastAction,
   durationMs = DEFAULT_DURATION_MS
 ): number {
   const id = ++seq
@@ -68,7 +68,7 @@ function dismiss(id: number, dir?: 1 | -1) {
 
 function update(
   id: number,
-  patch: Partial<Omit<LucianToastItem, "id">>
+  patch: Partial<Omit<AppToastItem, "id">>
 ) {
   let changed = false
   items = items.map((item) => {
@@ -79,7 +79,7 @@ function update(
   if (changed) emit()
 }
 
-export const lucianToast = {
+export const appToast = {
   subscribe(listener: Listener): () => void {
     listeners.add(listener)
     listener(items.slice())
@@ -87,16 +87,16 @@ export const lucianToast = {
       listeners.delete(listener)
     }
   },
-  getSnapshot(): LucianToastItem[] {
+  getSnapshot(): AppToastItem[] {
     return items
   },
-  success(title: string, description?: string, action?: LucianToastAction) {
+  success(title: string, description?: string, action?: AppToastAction) {
     return push("ok", title, description, action)
   },
-  error(title: string, description?: string, action?: LucianToastAction) {
+  error(title: string, description?: string, action?: AppToastAction) {
     return push("err", title, description, action, 5500)
   },
-  info(title: string, description?: string, action?: LucianToastAction) {
+  info(title: string, description?: string, action?: AppToastAction) {
     return push("info", title, description, action)
   },
   loading(title: string, description?: string) {
@@ -111,7 +111,7 @@ export const lucianToast = {
           durationMs: DEFAULT_DURATION_MS,
         })
       },
-      reject(errTitle: string, errDescription?: string, action?: LucianToastAction) {
+      reject(errTitle: string, errDescription?: string, action?: AppToastAction) {
         update(id, {
           kind: "err",
           title: errTitle,

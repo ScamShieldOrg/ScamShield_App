@@ -2,18 +2,18 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import "./lucian-097.css"
+import "./resplitting-donut-chart.css"
 
-export interface LucianDonutItem {
+export interface ResplittingDonutItem {
   label: string
   value: number
   color: string
 }
 
-interface LucianDonutChartProps {
+interface ResplittingDonutChartProps {
   eyebrow: string
   title: string
-  items: LucianDonutItem[]
+  items: ResplittingDonutItem[]
   totalLabel?: string
   subLabel?: string
   unitLabel?: string
@@ -22,7 +22,7 @@ interface LucianDonutChartProps {
 
 const viNf = new Intl.NumberFormat("vi-VN")
 
-export function LucianDonutChart({
+export function ResplittingDonutChart({
   eyebrow,
   title,
   items,
@@ -30,7 +30,7 @@ export function LucianDonutChart({
   subLabel = "Nhấn danh mục để lọc",
   unitLabel = "",
   className = "",
-}: LucianDonutChartProps) {
+}: ResplittingDonutChartProps) {
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {

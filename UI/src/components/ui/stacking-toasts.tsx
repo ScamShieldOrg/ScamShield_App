@@ -3,20 +3,20 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import {
-  lucianToast,
-  type LucianToastItem,
-  type LucianToastKind,
-} from "@/lib/lucian-toast"
-import "./lucian-070.css"
+  appToast,
+  type AppToastItem,
+  type AppToastKind,
+} from "@/lib/app-toast"
+import "./stacking-toasts.css"
 
-const KIND_COLOR: Record<LucianToastKind, string> = {
+const KIND_COLOR: Record<AppToastKind, string> = {
   ok: "var(--ux-mint)",
   err: "var(--ux-danger)",
   info: "var(--ux-accent)",
   wait: "var(--ux-warn)",
 }
 
-function ToastIcon({ kind }: { kind: LucianToastKind }) {
+function ToastIcon({ kind }: { kind: AppToastKind }) {
   if (kind === "ok") {
     return (
       <svg viewBox="0 0 18 18">
@@ -41,12 +41,12 @@ function ToastIcon({ kind }: { kind: LucianToastKind }) {
   return <i />
 }
 
-const EMPTY_LIST: LucianToastItem[] = []
+const EMPTY_LIST: AppToastItem[] = []
 
-export function LucianStackingToasts() {
+export function StackingToasts() {
   const toasts = useSyncExternalStore(
-    lucianToast.subscribe,
-    lucianToast.getSnapshot,
+    appToast.subscribe,
+    appToast.getSnapshot,
     () => EMPTY_LIST
   )
   const [open, setOpen] = useState(false)
@@ -110,7 +110,7 @@ export function LucianStackingToasts() {
             )
           }
           if (next <= 0) {
-            lucianToast.dismiss(front.id)
+            appToast.dismiss(front.id)
           }
         }
       }
@@ -231,7 +231,7 @@ export function LucianStackingToasts() {
                 dragRef.current = null
                 drag.el.classList.remove("drag")
                 if (Math.abs(drag.dx) > 90) {
-                  lucianToast.dismiss(t.id, drag.dx > 0 ? 1 : -1)
+                  appToast.dismiss(t.id, drag.dx > 0 ? 1 : -1)
                 } else {
                   drag.el.style.setProperty("--dx", "0px")
                   drag.el.style.setProperty("--o", "1")
@@ -259,7 +259,7 @@ export function LucianStackingToasts() {
                   className="u070-act"
                   onClick={() => {
                     t.action?.onClick()
-                    lucianToast.dismiss(t.id)
+                    appToast.dismiss(t.id)
                   }}
                 >
                   {t.action.label}
@@ -269,7 +269,7 @@ export function LucianStackingToasts() {
                 type="button"
                 className="u070-x"
                 aria-label="Đóng thông báo"
-                onClick={() => lucianToast.dismiss(t.id)}
+                onClick={() => appToast.dismiss(t.id)}
               >
                 <svg viewBox="0 0 14 14" aria-hidden="true">
                   <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />

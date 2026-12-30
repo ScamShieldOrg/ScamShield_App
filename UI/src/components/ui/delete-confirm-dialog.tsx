@@ -3,9 +3,9 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
-import "./lucian-436.css"
+import "./delete-confirm-dialog.css"
 
-export interface LucianDeleteConfirmProps {
+export interface DeleteConfirmDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
@@ -16,7 +16,7 @@ export interface LucianDeleteConfirmProps {
   onConfirm: () => void | Promise<void>
 }
 
-export function LucianDeleteConfirm({
+export function DeleteConfirmDialog({
   open,
   onOpenChange,
   title,
@@ -25,7 +25,7 @@ export function LucianDeleteConfirm({
   cancelLabel = "Hủy",
   doneMessage = "Đã hoàn tất",
   onConfirm,
-}: LucianDeleteConfirmProps) {
+}: DeleteConfirmDialogProps) {
   const uid = useId().replace(/:/g, "")
   const [phase, setPhase] = useState<"idle" | "deleting" | "gone">("idle")
   const [liveText, setLiveText] = useState("")

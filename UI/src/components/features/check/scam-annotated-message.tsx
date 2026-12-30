@@ -22,7 +22,7 @@ import {
   type AnnotatedSegment,
   type AnnotationKind,
 } from "./scam-input-helpers"
-import { LucianSweepingHighlight } from "@/components/lucian/lucian-sweeping-highlight"
+import { SweepingHighlight } from "@/components/ui/sweeping-highlight"
 
 interface ScamAnnotatedMessageProps {
   rawText: string
@@ -131,7 +131,7 @@ export function ScamAnnotatedMessage({
         )}
       </div>
 
-      <LucianSweepingHighlight
+      <SweepingHighlight
         selectedId={activeSegment?.id ?? null}
         onSelectSegment={(id) => setSelectedId(selectedId === id ? null : id)}
         segments={segments.map((seg) => {

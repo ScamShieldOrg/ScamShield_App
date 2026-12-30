@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useState } from "react"
 import { motion } from "motion/react"
 import {
-  LucianAgentSteps,
-  LucianThinkingText,
-} from "@/components/lucian/lucian-agent-steps"
+  AgentTaskSteps,
+  ThinkingText,
+} from "@/components/ui/agent-task-steps"
 
 /**
  * A stage the calling flow actually observes. Omit it when the caller cannot
@@ -116,7 +116,7 @@ export function Tier2LoadingIndicator({
       className="relative w-full space-y-3 overflow-hidden rounded-2xl border border-border bg-card/95 p-4 text-card-foreground shadow-sm sm:p-5 dark:border-white/12"
     >
       <div className="space-y-1">
-        <LucianThinkingText
+        <ThinkingText
           thinkingLabel={headline}
           thoughts={thoughts}
           defaultExpanded={false}
@@ -126,7 +126,7 @@ export function Tier2LoadingIndicator({
         </p>
       </div>
 
-      <LucianAgentSteps
+      <AgentTaskSteps
         steps={steps}
         activeIndex={activeIndex}
         elapsedSeconds={seconds}

@@ -27,9 +27,9 @@ import { cn } from "@/lib/utils"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 import {
-  LucianSwipeDeleteButton,
-  LucianSwipeUndoRow,
-} from "@/components/lucian/lucian-swipe-undo"
+  SwipeDeleteButton,
+  SwipeUndoRow,
+} from "@/components/ui/swipe-undo"
 import {
   getHistoryRiskMeta,
   formatHistoryTarget,
@@ -320,7 +320,7 @@ export function HistoryDataTable({
           </div>
         ) : (
           <>
-            {/* Mobile Card List (< md): Zero horizontal overflow + Lucian #071 swipe-to-delete */}
+            {/* Mobile Card List (< md): Zero horizontal overflow + swipe-to-delete */}
             <ul className="divide-y divide-border/70 md:hidden">
               {items.map((item) => {
                 const isSelected = selectedIds.includes(item.id)
@@ -361,7 +361,7 @@ export function HistoryDataTable({
                         </div>
                       </div>
                       {onDeleteItem && (
-                        <LucianSwipeDeleteButton
+                        <SwipeDeleteButton
                           ariaLabel={`Xóa bản ghi ${item.targetValue}`}
                           onClick={() => onDeleteItem(item.id)}
                         />
@@ -412,12 +412,12 @@ export function HistoryDataTable({
                 return (
                   <li key={item.id}>
                     {onDeleteItem ? (
-                      <LucianSwipeUndoRow
+                      <SwipeUndoRow
                         ariaLabel={`Bản ghi ${item.targetValue}`}
                         onDelete={() => onDeleteItem(item.id)}
                       >
                         {rowContent}
-                      </LucianSwipeUndoRow>
+                      </SwipeUndoRow>
                     ) : (
                       rowContent
                     )}
@@ -550,7 +550,7 @@ export function HistoryDataTable({
                               </span>
                             </Link>
                             {onDeleteItem && (
-                              <LucianSwipeDeleteButton
+                              <SwipeDeleteButton
                                 ariaLabel={`Xóa bản ghi ${item.targetValue}`}
                                 onClick={() => onDeleteItem(item.id)}
                               />

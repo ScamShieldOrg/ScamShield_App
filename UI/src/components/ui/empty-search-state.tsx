@@ -1,30 +1,30 @@
 // Lucian UX/UI Prompt #092 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#092
 "use client"
 
-import "./lucian-092.css"
+import "./empty-search-state.css"
 
-export interface LucianFilterLoosenOption {
+export interface FilterLoosenOption {
   id: string
   filterLabel: string
   resultHint: string
   onLoosen: () => void
 }
 
-export interface LucianEmptySearchProps {
+export interface EmptySearchStateProps {
   title: string
   subtitle: string
-  suggestions?: LucianFilterLoosenOption[]
+  suggestions?: FilterLoosenOption[]
   quickActions?: Array<{ label: string; onClick: () => void }>
   className?: string
 }
 
-export function LucianEmptySearch({
+export function EmptySearchState({
   title,
   subtitle,
   suggestions = [],
   quickActions = [],
   className = "",
-}: LucianEmptySearchProps) {
+}: EmptySearchStateProps) {
   return (
     <div className={`ux u092 ${className}`.trim()} role="status">
       <div className="u092-none">

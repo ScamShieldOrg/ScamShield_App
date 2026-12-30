@@ -4,9 +4,9 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useRouter } from "next/navigation"
-import "./lucian-046.css"
+import "./command-palette.css"
 
-export interface LucianCommandItem {
+export interface CommandPaletteItem {
   id: string
   group: string
   label: string
@@ -18,8 +18,8 @@ export interface LucianCommandItem {
   onSelect?: () => void
 }
 
-interface LucianCommandPaletteProps {
-  commands: LucianCommandItem[]
+interface CommandPaletteProps {
+  commands: CommandPaletteItem[]
   triggerLabel?: string
   placeholder?: string
   className?: string
@@ -45,12 +45,12 @@ function highlightMatch(label: string, query: string) {
   )
 }
 
-export function LucianCommandPalette({
+export function CommandPalette({
   commands,
   triggerLabel = "Tìm nhanh lệnh…",
   placeholder = "Tìm trang quản trị, kiểm duyệt hoặc thao tác…",
   className = "",
-}: LucianCommandPaletteProps) {
+}: CommandPaletteProps) {
   const router = useRouter()
   const rawId = useId()
   const uid = `u046-${rawId.replace(/:/g, "")}`
@@ -97,7 +97,7 @@ export function LucianCommandPalette({
   }, [commands, query])
 
   const grouped = useMemo(() => {
-    const map: Array<{ group: string; items: Array<{ cmd: LucianCommandItem; flatIndex: number }> }> = []
+    const map: Array<{ group: string; items: Array<{ cmd: CommandPaletteItem; flatIndex: number }> }> = []
     let idx = 0
     filtered.forEach((cmd) => {
       let bucket = map.find((g) => g.group === cmd.group)
@@ -150,7 +150,7 @@ export function LucianCommandPalette({
     }
   }, [activeIdx, filtered.length, open, query])
 
-  const executeCommand = (cmd: LucianCommandItem) => {
+  const executeCommand = (cmd: CommandPaletteItem) => {
     setDoneMsg(`Đang mở “${cmd.label}”`)
     window.clearTimeout(closeTimerRef.current)
     closeTimerRef.current = window.setTimeout(() => {

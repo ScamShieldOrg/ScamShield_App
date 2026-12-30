@@ -2,9 +2,9 @@
 "use client"
 
 import { useEffect, useId, useRef } from "react"
-import "./lucian-098.css"
+import "./rolling-metric-card.css"
 
-export interface LucianRollingMetricItem {
+export interface RollingMetricItem {
   name: string
   title: string
   value: number
@@ -15,8 +15,8 @@ export interface LucianRollingMetricItem {
   decimals?: number
 }
 
-interface LucianRollingMetricProps {
-  metrics: LucianRollingMetricItem[]
+interface RollingMetricCardProps {
+  metrics: RollingMetricItem[]
   comparisonLabel?: string
   livePulse?: boolean
   className?: string
@@ -38,12 +38,12 @@ function buildSeededSeries(seed: number, target: number, vol: number, n: number)
   return out
 }
 
-export function LucianRollingMetric({
+export function RollingMetricCard({
   metrics,
   comparisonLabel = "so với kỳ trước",
   livePulse = true,
   className = "",
-}: LucianRollingMetricProps) {
+}: RollingMetricCardProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const rawId = useId()
   const gradId = `u098-gd-${rawId.replace(/:/g, "")}`

@@ -12,8 +12,8 @@ import {
   hasActiveHistoryFilters,
 } from "@/components/features/history/history-helpers"
 import { ScamErrorCallout } from "@/components/features/check/scam-error-callout"
-import { LucianUndoSnackbar } from "@/components/lucian/lucian-swipe-undo"
-import { lucianToast } from "@/lib/lucian-toast"
+import { UndoSnackbar } from "@/components/ui/swipe-undo"
+import { appToast } from "@/lib/app-toast"
 import {
   getScamCheckHistory,
   deleteHistoryItems,
@@ -138,7 +138,7 @@ export default function UserHistoryPage() {
 
     try {
       await deleteHistoryItems(target.ids)
-      lucianToast.success(`Đã xóa ${target.count} bản ghi lịch sử`)
+      appToast.success(`Đã xóa ${target.count} bản ghi lịch sử`)
       setLastFailedDelete(null)
       setSelectedIds([])
       setRefreshKey((prev) => prev + 1)
@@ -339,7 +339,7 @@ export default function UserHistoryPage() {
         />
 
         {pendingDelete && (
-          <LucianUndoSnackbar
+          <UndoSnackbar
             count={pendingDelete.count}
             durationMs={UNDO_SECONDS * 1000}
             onUndo={handleUndoDelete}

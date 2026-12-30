@@ -6,16 +6,16 @@ import { usePathname } from "next/navigation"
 import { Bell, Check, List, SignOut, X } from "@phosphor-icons/react"
 import { BrandLogo } from "@/components/shared/brand-logo"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
-import { LucianDeleteConfirm } from "@/components/lucian/lucian-delete-confirm"
+import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog"
 import {
-  LucianCommandPalette,
-  type LucianCommandItem,
-} from "@/components/lucian/lucian-command-palette"
+  CommandPalette,
+  type CommandPaletteItem,
+} from "@/components/ui/command-palette"
 import { ADMIN_NAV_ITEMS } from "@/config/navigation/admin-nav"
 import { useLogout } from "@/hooks/use-logout"
 import { authServices } from "@/features/auth/services/auth-services"
 import { useAuthStore } from "@/store/auth.store"
-import { lucianToast } from "@/lib/lucian-toast"
+import { appToast } from "@/lib/app-toast"
 
 interface ModeratorHeaderProps {
   className?: string
@@ -29,7 +29,7 @@ const MODERATOR_NAV_LINKS = [
   { href: "/moderator/indicators", label: "Thẩm định đối tác" },
 ]
 
-const MODERATOR_COMMANDS: LucianCommandItem[] = [
+const MODERATOR_COMMANDS: CommandPaletteItem[] = [
   ...MODERATOR_NAV_LINKS.map((item, idx) => ({
     id: `mod-${item.href}`,
     group: "Cổng Kiểm duyệt",
@@ -158,7 +158,7 @@ export function ModeratorHeader({ className = "" }: ModeratorHeaderProps) {
 
   const handleMarkAllRead = () => {
     setNotices((prev) => prev.map((item) => ({ ...item, unread: false })))
-    lucianToast.success("Đã đánh dấu tất cả thông báo là đã đọc")
+    appToast.success("Đã đánh dấu tất cả thông báo là đã đọc")
   }
 
   return (
@@ -224,7 +224,7 @@ export function ModeratorHeader({ className = "" }: ModeratorHeaderProps) {
         {/* Right: Command Palette, Notifications & Officer Profile */}
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="hidden sm:block">
-            <LucianCommandPalette
+            <CommandPalette
               commands={MODERATOR_COMMANDS}
               triggerLabel="Tìm nhanh…"
               placeholder="Tìm hàng chờ kiểm duyệt hoặc trang quản trị…"
@@ -414,8 +414,8 @@ export function ModeratorHeader({ className = "" }: ModeratorHeaderProps) {
         </DialogContent>
       </Dialog>
 
-      {/* Ported Lucian #436 Logout Confirmation Dialog */}
-      <LucianDeleteConfirm
+      {/* Logout Confirmation Dialog */}
+      <DeleteConfirmDialog
         open={logoutConfirmOpen}
         onOpenChange={setLogoutConfirmOpen}
         title="Đăng xuất phiên kiểm duyệt?"

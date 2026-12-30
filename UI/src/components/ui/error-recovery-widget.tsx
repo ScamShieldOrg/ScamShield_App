@@ -2,9 +2,9 @@
 "use client"
 
 import { useCallback, useEffect, useId, useRef, useState } from "react"
-import "./lucian-090.css"
+import "./error-recovery-widget.css"
 
-export interface LucianErrorWidgetProps {
+export interface ErrorRecoveryWidgetProps {
   headerTitle?: string
   title: string
   message: string
@@ -14,7 +14,7 @@ export interface LucianErrorWidgetProps {
   className?: string
 }
 
-export function LucianErrorWidget({
+export function ErrorRecoveryWidget({
   headerTitle = "Kết nối dữ liệu",
   title,
   message,
@@ -22,7 +22,7 @@ export function LucianErrorWidget({
   autoRetrySeconds = 12,
   onRetry,
   className = "",
-}: LucianErrorWidgetProps) {
+}: ErrorRecoveryWidgetProps) {
   const uid = useId().replace(/:/g, "")
   const [status, setStatus] = useState<"wait" | "try">("wait")
   const [attempts, setAttempts] = useState(1)

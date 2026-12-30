@@ -2,24 +2,24 @@
 "use client"
 
 import { useEffect, useRef, type ReactNode } from "react"
-import "./lucian-071.css"
+import "./swipe-undo.css"
 
 const TRASH_PATH =
   "M4 6.5h14M9 6.5V4.5h4v2M6 6.5l1 11a1.5 1.5 0 0 0 1.5 1.4h5a1.5 1.5 0 0 0 1.5-1.4l1-11"
 
-export interface LucianSwipeUndoRowProps {
+export interface SwipeUndoRowProps {
   ariaLabel: string
   onDelete: () => void
   children: ReactNode
   className?: string
 }
 
-export function LucianSwipeUndoRow({
+export function SwipeUndoRow({
   ariaLabel,
   onDelete,
   children,
   className = "",
-}: LucianSwipeUndoRowProps) {
+}: SwipeUndoRowProps) {
   const rowRef = useRef<HTMLDivElement>(null)
   const bgRef = useRef<HTMLSpanElement>(null)
   const dragRef = useRef<{ down: boolean; startX: number; dx: number }>({
@@ -125,7 +125,7 @@ export function LucianSwipeUndoRow({
   )
 }
 
-export function LucianSwipeDeleteButton({
+export function SwipeDeleteButton({
   ariaLabel,
   onClick,
 }: {
@@ -147,19 +147,19 @@ export function LucianSwipeDeleteButton({
   )
 }
 
-export interface LucianUndoSnackbarProps {
+export interface UndoSnackbarProps {
   count: number
   durationMs?: number
   onUndo: () => void
   onCommit: () => void
 }
 
-export function LucianUndoSnackbar({
+export function UndoSnackbar({
   count,
   durationMs = 6000,
   onUndo,
   onCommit,
-}: LucianUndoSnackbarProps) {
+}: UndoSnackbarProps) {
   const undoBtnRef = useRef<HTMLButtonElement>(null)
   const pausedRef = useRef(false)
   const onCommitRef = useRef(onCommit)

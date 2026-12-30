@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { LucianSkeletonCard } from "@/components/lucian/lucian-skeleton-card"
+import { SkeletonCard } from "@/components/ui/skeleton-card"
 import {
   getPartnerProfile,
   getPartnerProfileError,
@@ -71,7 +71,7 @@ export function PartnerProfileView() {
         </div>
       )}
       {!profile && !loadError && (
-        <LucianSkeletonCard
+        <SkeletonCard
           count={3}
           variant="profile"
           statusText="Đang tải hồ sơ đối tác…"

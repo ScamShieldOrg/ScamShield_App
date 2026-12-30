@@ -7,22 +7,22 @@ import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { ScamAmbientBackdrop } from "@/components/features/check/scam-ambient-backdrop"
 import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 import {
-  LucianEmptySearch,
-  type LucianFilterLoosenOption,
-} from "@/components/lucian/lucian-empty-search"
-import { LucianErrorWidget } from "@/components/lucian/lucian-error-widget"
+  EmptySearchState,
+  type FilterLoosenOption,
+} from "@/components/ui/empty-search-state"
+import { ErrorRecoveryWidget } from "@/components/ui/error-recovery-widget"
 import {
-  LucianBarChart,
-  type LucianBarDataset,
-} from "@/components/lucian/lucian-bar-chart"
+  MorphingBarChart,
+  type MorphingBarDataset,
+} from "@/components/ui/morphing-bar-chart"
 import {
-  LucianDonutChart,
-  type LucianDonutItem,
-} from "@/components/lucian/lucian-donut-chart"
+  ResplittingDonutChart,
+  type ResplittingDonutItem,
+} from "@/components/ui/resplitting-donut-chart"
 import {
-  LucianRollingMetric,
-  type LucianRollingMetricItem,
-} from "@/components/lucian/lucian-rolling-metric"
+  RollingMetricCard,
+  type RollingMetricItem,
+} from "@/components/ui/rolling-metric-card"
 import {
   FileText,
   Warning,
@@ -285,7 +285,7 @@ function StatsGrid({ summary }: { summary: ScamDashboardSummary }) {
     Math.round(verifiedHighRisk.blacklistAdditions.total * 0.95)
   )
 
-  const rollingMetrics: LucianRollingMetricItem[] = [
+  const rollingMetrics: RollingMetricItem[] = [
     {
       name: "Báo cáo",
       title: `Tổng báo cáo (${summary.filters.periodLabel})`,
@@ -314,7 +314,7 @@ function StatsGrid({ summary }: { summary: ScamDashboardSummary }) {
     .sort((a, b) => b.confirmedIndicators - a.confirmedIndicators)
     .slice(0, 6)
 
-  const barDatasets: LucianBarDataset[] = [
+  const barDatasets: MorphingBarDataset[] = [
     {
       key: "hotspots",
       shortLabel: "KV",
@@ -368,7 +368,7 @@ function StatsGrid({ summary }: { summary: ScamDashboardSummary }) {
   ]
 
   const DONUT_COLORS = ["#059669", "#10B981", "#F59E0B", "#E11D48", "#3B82F6", "#8B5CF6"]
-  const donutItems: LucianDonutItem[] =
+  const donutItems: ResplittingDonutItem[] =
     categories.length > 0
       ? categories.slice(0, 5).map((cat, idx) => ({
           label: cat.name,
@@ -410,15 +410,15 @@ function StatsGrid({ summary }: { summary: ScamDashboardSummary }) {
       />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <LucianRollingMetric
+        <RollingMetricCard
           metrics={rollingMetrics}
           comparisonLabel={`so với kỳ trước · ${summary.filters.periodLabel}`}
         />
-        <LucianBarChart
+        <MorphingBarChart
           datasets={barDatasets}
           ariaLabel="Biểu đồ cột xu hướng báo cáo lừa đảo"
         />
-        <LucianDonutChart
+        <ResplittingDonutChart
           eyebrow={`Phân bổ mối đe dọa · ${summary.filters.periodLabel}`}
           title="Tỷ trọng theo nhóm lừa đảo"
           items={
@@ -438,8 +438,8 @@ function buildDashboardLoosenOptions(
   filterOptions: ScamDashboardFilters | null,
   params: ScamDashboardFilterParams,
   onFilterChange: (patch: Partial<ScamDashboardFilterParams>) => void
-): LucianFilterLoosenOption[] {
-  const options: LucianFilterLoosenOption[] = []
+): FilterLoosenOption[] {
+  const options: FilterLoosenOption[] = []
   if (params.regionCode) {
     const regionName =
       filterOptions?.regions.find((r) => r.code === params.regionCode)?.name ??
@@ -775,11 +775,11 @@ function EmptyHint({
   suggestions = [],
 }: {
   text: string
-  suggestions?: LucianFilterLoosenOption[]
+  suggestions?: FilterLoosenOption[]
 }) {
   return (
     <div className="py-4">
-      <LucianEmptySearch
+      <EmptySearchState
         title={text}
         subtitle={
           suggestions.length > 0
@@ -801,7 +801,7 @@ function ErrorState({
 }) {
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-12">
-      <LucianErrorWidget
+      <ErrorRecoveryWidget
         headerTitle="Dashboard tổng hợp"
         title="Không thể tải dữ liệu thống kê"
         message={message}

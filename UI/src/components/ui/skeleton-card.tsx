@@ -1,21 +1,21 @@
 // Lucian UX/UI Prompt #439 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#439
 "use client"
 
-import "./lucian-439.css"
+import "./skeleton-card.css"
 
-export interface LucianSkeletonCardProps {
+export interface SkeletonCardProps {
   count?: number
   variant?: "metric" | "profile"
   statusText?: string
   className?: string
 }
 
-export function LucianSkeletonCard({
+export function SkeletonCard({
   count = 1,
   variant = "metric",
   statusText = "Đang tải dữ liệu…",
   className = "",
-}: LucianSkeletonCardProps) {
+}: SkeletonCardProps) {
   const cards = Array.from({ length: count }, (_, idx) => idx)
 
   return (

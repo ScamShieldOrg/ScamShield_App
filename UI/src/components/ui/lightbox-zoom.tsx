@@ -3,9 +3,9 @@
 
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import "./lucian-061.css"
+import "./lightbox-zoom.css"
 
-interface LucianLightboxZoomProps {
+interface LightboxZoomProps {
   src: string
   alt: string
   caption?: string
@@ -15,7 +15,7 @@ interface LucianLightboxZoomProps {
   className?: string
 }
 
-export function LucianLightboxZoom({
+export function LightboxZoom({
   src,
   alt,
   caption = "Nhấp đúp để phóng to 2× · Kéo xuống hoặc nhấn Esc để đóng",
@@ -23,7 +23,7 @@ export function LucianLightboxZoom({
   onLoad,
   onError,
   className = "",
-}: LucianLightboxZoomProps) {
+}: LightboxZoomProps) {
   const [open, setOpen] = useState(false)
   const [ready, setReady] = useState(false)
   const [zoom, setZoom] = useState(1)

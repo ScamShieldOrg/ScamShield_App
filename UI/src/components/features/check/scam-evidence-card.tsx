@@ -20,10 +20,10 @@ import {
 } from "./scam-evidence-council-panel"
 import { ScamEvidenceTechnicalPanel } from "./scam-evidence-technical-panel"
 import {
-  LucianTraceableSources,
-  type LucianTraceableSentence,
-  type LucianTraceableSource,
-} from "@/components/lucian/lucian-traceable-sources"
+  TraceableSources,
+  type TraceableSentence,
+  type TraceableSource,
+} from "@/components/ui/traceable-sources"
 
 interface ScamEvidenceCardProps {
   data: CheckScanResponse
@@ -244,17 +244,17 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
           {/* TAB A: INTERACTIVE AI SPECIALIST ACCORDIONS (TIER 2) */}
           {currentTab === "council" && isTier2 && (
             <div className="space-y-4">
-              <LucianTraceableSources
+              <TraceableSources
                 heading="Tóm tắt lập luận có nguồn trích dẫn"
                 sourcesHeading="Chuyên gia & nguồn kiểm chứng"
                 sentences={specialistEntries.map(
-                  (entry, idx): LucianTraceableSentence => ({
+                  (entry, idx): TraceableSentence => ({
                     text: entry.vote.rationale.trim(),
                     citations: [idx + 1],
                   })
                 )}
                 sources={specialistEntries.map(
-                  (entry, idx): LucianTraceableSource => {
+                  (entry, idx): TraceableSource => {
                     const colors = ["#059669", "#D97706", "#0284C7"]
                     const excerpt =
                       entry.highlightText ||

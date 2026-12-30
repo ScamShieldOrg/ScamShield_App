@@ -2,16 +2,16 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import "./lucian-454.css"
-import "./lucian-453.css"
+import "./agent-task-steps.css"
+import "./thinking-text.css"
 
-export interface LucianAgentStepItem {
+export interface AgentTaskStepItem {
   label: string
   meta?: string
 }
 
-export interface LucianAgentStepsProps {
-  steps: LucianAgentStepItem[]
+export interface AgentTaskStepsProps {
+  steps: AgentTaskStepItem[]
   activeIndex: number
   elapsedSeconds: number
   isDone?: boolean
@@ -20,7 +20,7 @@ export interface LucianAgentStepsProps {
   ariaLabel?: string
 }
 
-export function LucianAgentSteps({
+export function AgentTaskSteps({
   steps,
   activeIndex,
   elapsedSeconds,
@@ -28,7 +28,7 @@ export function LucianAgentSteps({
   workingLabel = "Đang phân tích",
   doneLabel = "Hoàn tất",
   ariaLabel = "Các bước kiểm tra",
-}: LucianAgentStepsProps) {
+}: AgentTaskStepsProps) {
   const denom = Math.max(1, steps.length - 1)
   const clampedActive = Math.max(0, Math.min(steps.length - 1, activeIndex))
   const fillProgress = isDone
@@ -121,7 +121,7 @@ export function LucianAgentSteps({
   )
 }
 
-export interface LucianThinkingTextProps {
+export interface ThinkingTextProps {
   thinkingLabel: string
   doneLabel?: string
   thoughts: string[]
@@ -129,13 +129,13 @@ export interface LucianThinkingTextProps {
   defaultExpanded?: boolean
 }
 
-export function LucianThinkingText({
+export function ThinkingText({
   thinkingLabel,
   doneLabel = "Đã phân tích xong",
   thoughts,
   isDone = false,
   defaultExpanded = false,
-}: LucianThinkingTextProps) {
+}: ThinkingTextProps) {
   const uid = useId().replace(/:/g, "")
   const [expanded, setExpanded] = useState(defaultExpanded)
   const [visibleCount, setVisibleCount] = useState(1)

@@ -2,14 +2,14 @@
 "use client"
 
 import { Fragment, useRef, useState } from "react"
-import "./lucian-224.css"
+import "./traceable-sources.css"
 
-export interface LucianTraceableSentence {
+export interface TraceableSentence {
   text: string
   citations: number[]
 }
 
-export interface LucianTraceableSource {
+export interface TraceableSource {
   badge: string
   domain: string
   title: string
@@ -19,21 +19,21 @@ export interface LucianTraceableSource {
   color: string
 }
 
-interface LucianTraceableSourcesProps {
+interface TraceableSourcesProps {
   heading?: string
   sourcesHeading?: string
-  sentences: LucianTraceableSentence[]
-  sources: LucianTraceableSource[]
+  sentences: TraceableSentence[]
+  sources: TraceableSource[]
   className?: string
 }
 
-export function LucianTraceableSources({
+export function TraceableSources({
   heading = "Tổng hợp lập luận có trích dẫn",
   sourcesHeading = "Nguồn dẫn chứng",
   sentences,
   sources,
   className = "",
-}: LucianTraceableSourcesProps) {
+}: TraceableSourcesProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [activeSentence, setActiveSentence] = useState<number | null>(null)
   const [activeSource, setActiveSource] = useState<number | null>(null)

@@ -16,8 +16,8 @@ import type { Icon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { useEducationHub } from "@/features/education/hooks/use-education-hub"
 import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
-import { LucianEmptySearch } from "@/components/lucian/lucian-empty-search"
-import { LucianErrorWidget } from "@/components/lucian/lucian-error-widget"
+import { EmptySearchState } from "@/components/ui/empty-search-state"
+import { ErrorRecoveryWidget } from "@/components/ui/error-recovery-widget"
 import {
   useScamCheckTheme,
   type ScamCheckThemeConfig,
@@ -162,7 +162,7 @@ function LibrarySection({
 
       {scenarios.length === 0 ? (
         <div className="py-8">
-          <LucianEmptySearch
+          <EmptySearchState
             title={
               activeCategoryLabel
                 ? `Chưa có ca nào thuộc “${activeCategoryLabel}”`
@@ -364,7 +364,7 @@ function ErrorState({
 }) {
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-12">
-      <LucianErrorWidget
+      <ErrorRecoveryWidget
         headerTitle="Học viện phòng chống lừa đảo"
         title="Không thể tải thư viện tình huống"
         message={message}

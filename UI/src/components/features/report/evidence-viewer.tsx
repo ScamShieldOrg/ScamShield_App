@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import type { ButtonHTMLAttributes } from "react"
 import { ArrowClockwise, FileX, ImageSquare, ShieldCheck, X } from "@phosphor-icons/react"
-import { LucianLightboxZoom } from "@/components/lucian/lucian-lightbox-zoom"
+import { LightboxZoom } from "@/components/ui/lightbox-zoom"
 
 class ExpiredEvidenceLink extends Error {}
 
@@ -266,7 +266,7 @@ function EvidencePreviewPane({ name, getUrl, caption, comparison, imageRef, onIm
         ) : preview.type.startsWith("video/") ? (
           <video controls aria-label={name} src={preview.url} onError={() => setError("Không phát được video minh chứng.")} className="mx-auto max-h-[65dvh] max-w-full" />
         ) : (
-          <LucianLightboxZoom
+          <LightboxZoom
             src={preview.url}
             alt={name}
             imageRef={imageRef}

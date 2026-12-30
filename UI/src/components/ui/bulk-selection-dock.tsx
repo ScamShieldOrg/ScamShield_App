@@ -1,32 +1,32 @@
 // Lucian UX/UI Prompt #178 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#178
 "use client"
 
-import "./lucian-178.css"
+import "./bulk-selection-dock.css"
 
-export interface LucianBulkAction {
+export interface BulkSelectionAction {
   id: string
   label: string
   variant?: "default" | "primary" | "danger"
   onClick: () => void
 }
 
-interface LucianBulkDockProps {
+interface BulkSelectionDockProps {
   selectedCount: number
   itemUnit?: string
-  actions: LucianBulkAction[]
+  actions: BulkSelectionAction[]
   onClear: () => void
   undoLabel?: string | null
   onUndo?: () => void
 }
 
-export function LucianBulkDock({
+export function BulkSelectionDock({
   selectedCount,
   itemUnit = "mục",
   actions,
   onClear,
   undoLabel = null,
   onUndo,
-}: LucianBulkDockProps) {
+}: BulkSelectionDockProps) {
   if (selectedCount === 0 && !undoLabel) return null
 
   return (

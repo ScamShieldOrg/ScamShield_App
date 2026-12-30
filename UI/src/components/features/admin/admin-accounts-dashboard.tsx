@@ -12,14 +12,14 @@ import { cn } from "@/lib/utils"
 import { AccountRoleBadge, AccountStatusBadge } from "./account-badges"
 import { AccountDetailDialog } from "./account-detail-dialog"
 import {
-  LucianBulkDock,
-  type LucianBulkAction,
-} from "@/components/lucian/lucian-bulk-dock"
+  BulkSelectionDock,
+  type BulkSelectionAction,
+} from "@/components/ui/bulk-selection-dock"
 import {
-  LucianDetailPanel,
-  type LucianDetailPanelItem,
-} from "@/components/lucian/lucian-detail-panel"
-import { lucianToast } from "@/lib/lucian-toast"
+  DetailSidePanel,
+  type DetailSidePanelItem,
+} from "@/components/ui/detail-side-panel"
+import { appToast } from "@/lib/app-toast"
 
 export function AdminAccountsDashboard() {
   const [search, setSearch] = useState("")
@@ -78,10 +78,10 @@ export function AdminAccountsDashboard() {
     link.download = `scamshield-accounts-${picked.length}.csv`
     link.click()
     URL.revokeObjectURL(url)
-    lucianToast.success(`Đã xuất danh sách ${picked.length} tài khoản (CSV)`)
+    appToast.success(`Đã xuất danh sách ${picked.length} tài khoản (CSV)`)
   }
 
-  const bulkActions: LucianBulkAction[] = [
+  const bulkActions: BulkSelectionAction[] = [
     {
       id: "lock",
       label: "Khóa tạm thời",
@@ -91,7 +91,7 @@ export function AdminAccountsDashboard() {
         const ids = [...selectedIds]
         setLastBulkUndo({ label: `Hoàn tác khóa ${count} tài khoản`, ids })
         setSelectedIds([])
-        lucianToast.info(
+        appToast.info(
           `Đã đánh dấu khóa ${count} tài khoản`,
           "Bấm Hoàn tác ở thanh dưới nếu cần khôi phục"
         )
@@ -105,7 +105,7 @@ export function AdminAccountsDashboard() {
         const count = selectedIds.length
         setSelectedIds([])
         setLastBulkUndo(null)
-        lucianToast.success(`Đã gửi yêu cầu mở khóa ${count} tài khoản`)
+        appToast.success(`Đã gửi yêu cầu mở khóa ${count} tài khoản`)
       },
     },
     {
@@ -116,7 +116,7 @@ export function AdminAccountsDashboard() {
   ]
 
   const AVATAR_COLORS = ["#059669", "#0EA5E9", "#D97706", "#8B5CF6", "#E11D48"]
-  const panelItems: LucianDetailPanelItem[] = accounts.map((account, idx) => ({
+  const panelItems: DetailSidePanelItem[] = accounts.map((account, idx) => ({
     id: account.id,
     avatarText: (account.fullName || account.email || "U")
       .trim()
@@ -437,7 +437,7 @@ export function AdminAccountsDashboard() {
         </div>
       </div>
 
-      <LucianBulkDock
+      <BulkSelectionDock
         selectedCount={selectedIds.length}
         itemUnit="tài khoản"
         actions={bulkActions}
@@ -447,11 +447,11 @@ export function AdminAccountsDashboard() {
           if (!lastBulkUndo) return
           setSelectedIds(lastBulkUndo.ids)
           setLastBulkUndo(null)
-          lucianToast.success("Đã hoàn tác thao tác hàng loạt")
+          appToast.success("Đã hoàn tác thao tác hàng loạt")
         }}
       />
 
-      <LucianDetailPanel
+      <DetailSidePanel
         items={panelItems}
         activeIndex={detailIndex}
         direction={detailDir}

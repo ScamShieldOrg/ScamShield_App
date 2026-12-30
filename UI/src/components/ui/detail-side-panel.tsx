@@ -3,28 +3,28 @@
 
 import { useEffect, useRef } from "react"
 import Link from "next/link"
-import "./lucian-273.css"
+import "./detail-side-panel.css"
 
-export interface LucianDetailPanelMetric {
+export interface DetailSidePanelMetric {
   label: string
   value: string
 }
 
-export interface LucianDetailPanelItem {
+export interface DetailSidePanelItem {
   id: string | number
   avatarText: string
   avatarColor?: string
   title: string
   subtitle: string
-  metrics: LucianDetailPanelMetric[]
+  metrics: DetailSidePanelMetric[]
   highlightsTitle?: string
   highlights?: string[]
   fullPageHref?: string
   fullPageLabel?: string
 }
 
-interface LucianDetailPanelProps {
-  items: LucianDetailPanelItem[]
+interface DetailSidePanelProps {
+  items: DetailSidePanelItem[]
   activeIndex: number | null
   direction?: -1 | 0 | 1
   onSelectIndex: (index: number, dir: -1 | 1) => void
@@ -32,14 +32,14 @@ interface LucianDetailPanelProps {
   extraActions?: React.ReactNode
 }
 
-export function LucianDetailPanel({
+export function DetailSidePanel({
   items,
   activeIndex,
   direction = 0,
   onSelectIndex,
   onClose,
   extraActions,
-}: LucianDetailPanelProps) {
+}: DetailSidePanelProps) {
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const isOpen = activeIndex !== null && activeIndex >= 0 && activeIndex < items.length
   const item = isOpen ? items[activeIndex] : null
