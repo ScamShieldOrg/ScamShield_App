@@ -5,7 +5,7 @@ import { motion } from "motion/react"
 import {
   AgentTaskSteps,
   ThinkingText,
-} from "@/components/ui/agent-task-steps"
+} from "@/components/features/check/agent-task-steps"
 
 /**
  * A stage the calling flow actually observes. Omit it when the caller cannot

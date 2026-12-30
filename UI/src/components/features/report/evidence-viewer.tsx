@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import type { ButtonHTMLAttributes } from "react"
 import { ArrowClockwise, FileX, ImageSquare, ShieldCheck, X } from "@phosphor-icons/react"
-import { LightboxZoom } from "@/components/ui/lightbox-zoom"
+import { LightboxZoom } from "@/components/features/report/lightbox-zoom"
 
 class ExpiredEvidenceLink extends Error {}
 

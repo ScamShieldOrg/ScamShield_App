@@ -12,7 +12,7 @@ import {
   hasActiveHistoryFilters,
 } from "@/components/features/history/history-helpers"
 import { ScamErrorCallout } from "@/components/features/check/scam-error-callout"
-import { UndoSnackbar } from "@/components/ui/swipe-undo"
+import { UndoSnackbar } from "@/components/features/history/swipe-undo"
 import { appToast } from "@/lib/app-toast"
 import {
   getScamCheckHistory,
@@ -29,6 +29,7 @@ const UNDO_SECONDS = 6
 interface PendingDelete {
   ids: string[]
   count: number
+  token: number
 }
 
 export default function UserHistoryPage() {
@@ -62,6 +63,7 @@ export default function UserHistoryPage() {
   const hasLoadedRef = useRef(false)
   const pendingDeleteRef = useRef<PendingDelete | null>(null)
   const commitInFlightRef = useRef(false)
+  const deleteTokenRef = useRef(0)
 
   useEffect(() => {
     pendingDeleteRef.current = pendingDelete
@@ -253,7 +255,11 @@ export default function UserHistoryPage() {
 
     setDeleteError(null)
     setSelectedIds([])
-    setPendingDelete({ ids: targetIds, count: targetIds.length })
+    setPendingDelete({
+      ids: targetIds,
+      count: targetIds.length,
+      token: ++deleteTokenRef.current,
+    })
   }
 
   const handleRequestDeleteItem = (id: string) => {
@@ -261,7 +267,11 @@ export default function UserHistoryPage() {
     setSelectedIds((prev) => prev.filter((itemId) => itemId !== id))
     setPendingDelete((prev) => {
       const merged = prev ? Array.from(new Set([...prev.ids, id])) : [id]
-      return { ids: merged, count: merged.length }
+      return {
+        ids: merged,
+        count: merged.length,
+        token: ++deleteTokenRef.current,
+      }
     })
   }
 
@@ -340,6 +350,7 @@ export default function UserHistoryPage() {
 
         {pendingDelete && (
           <UndoSnackbar
+            key={pendingDelete.token}
             count={pendingDelete.count}
             durationMs={UNDO_SECONDS * 1000}
             onUndo={handleUndoDelete}

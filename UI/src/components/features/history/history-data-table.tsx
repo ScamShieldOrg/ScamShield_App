@@ -29,7 +29,7 @@ import { ScamTactileSurface } from "@/components/features/check/scam-tactile-sur
 import {
   SwipeDeleteButton,
   SwipeUndoRow,
-} from "@/components/ui/swipe-undo"
+} from "@/components/features/history/swipe-undo"
 import {
   getHistoryRiskMeta,
   formatHistoryTarget,

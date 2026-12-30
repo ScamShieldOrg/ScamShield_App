@@ -22,7 +22,7 @@ import {
   type AnnotatedSegment,
   type AnnotationKind,
 } from "./scam-input-helpers"
-import { SweepingHighlight } from "@/components/ui/sweeping-highlight"
+import { SweepingHighlight } from "@/components/features/check/sweeping-highlight"
 
 interface ScamAnnotatedMessageProps {
   rawText: string

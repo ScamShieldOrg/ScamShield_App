@@ -6,7 +6,7 @@ import {
   Slide,
   type ToastContainerProps,
 } from "react-toastify"
-import { StackingToasts } from "@/components/ui/stacking-toasts"
+import { StackingToasts } from "@/components/shared/stacking-toasts"
 
 export function ToastContainer(props: ToastContainerProps) {
   const { resolvedTheme } = useTheme()

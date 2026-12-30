@@ -13,8 +13,8 @@ import {
   getModeratorDashboard,
   type ModeratorDashboardData,
 } from "@/features/moderator/services/moderator-dashboard.service"
-import { SkeletonCard } from "@/components/ui/skeleton-card"
-import { ErrorRecoveryWidget } from "@/components/ui/error-recovery-widget"
+import { SkeletonCard } from "@/components/shared/skeleton-card"
+import { ErrorRecoveryWidget } from "@/components/shared/error-recovery-widget"
 
 const groups = [
   {

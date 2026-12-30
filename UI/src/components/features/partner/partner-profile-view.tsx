@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { SkeletonCard } from "@/components/ui/skeleton-card"
+import { SkeletonCard } from "@/components/shared/skeleton-card"
 import {
   getPartnerProfile,
   getPartnerProfileError,

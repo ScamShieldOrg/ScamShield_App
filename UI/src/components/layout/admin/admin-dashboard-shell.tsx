@@ -10,7 +10,7 @@ import { ADMIN_NAV_ITEMS } from "@/config/navigation/admin-nav"
 import {
   CommandPalette,
   type CommandPaletteItem,
-} from "@/components/ui/command-palette"
+} from "@/components/shared/command-palette"
 
 const ADMIN_COMMANDS: CommandPaletteItem[] = [
   ...ADMIN_NAV_ITEMS.map((item, idx) => ({

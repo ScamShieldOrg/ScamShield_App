@@ -16,8 +16,8 @@ import type { Icon } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { useEducationHub } from "@/features/education/hooks/use-education-hub"
 import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
-import { EmptySearchState } from "@/components/ui/empty-search-state"
-import { ErrorRecoveryWidget } from "@/components/ui/error-recovery-widget"
+import { EmptySearchState } from "@/components/shared/empty-search-state"
+import { ErrorRecoveryWidget } from "@/components/shared/error-recovery-widget"
 import {
   useScamCheckTheme,
   type ScamCheckThemeConfig,

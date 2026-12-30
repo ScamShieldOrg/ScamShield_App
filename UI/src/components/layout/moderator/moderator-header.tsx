@@ -6,11 +6,11 @@ import { usePathname } from "next/navigation"
 import { Bell, Check, List, SignOut, X } from "@phosphor-icons/react"
 import { BrandLogo } from "@/components/shared/brand-logo"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
-import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog"
+import { DeleteConfirmDialog } from "@/components/shared/delete-confirm-dialog"
 import {
   CommandPalette,
   type CommandPaletteItem,
-} from "@/components/ui/command-palette"
+} from "@/components/shared/command-palette"
 import { ADMIN_NAV_ITEMS } from "@/config/navigation/admin-nav"
 import { useLogout } from "@/hooks/use-logout"
 import { authServices } from "@/features/auth/services/auth-services"

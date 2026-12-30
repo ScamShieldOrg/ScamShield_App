@@ -23,7 +23,7 @@ import {
   TraceableSources,
   type TraceableSentence,
   type TraceableSource,
-} from "@/components/ui/traceable-sources"
+} from "@/components/features/check/traceable-sources"
 
 interface ScamEvidenceCardProps {
   data: CheckScanResponse

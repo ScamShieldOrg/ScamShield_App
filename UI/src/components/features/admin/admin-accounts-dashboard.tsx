@@ -14,12 +14,18 @@ import { AccountDetailDialog } from "./account-detail-dialog"
 import {
   BulkSelectionDock,
   type BulkSelectionAction,
-} from "@/components/ui/bulk-selection-dock"
+} from "@/components/shared/bulk-selection-dock"
 import {
   DetailSidePanel,
   type DetailSidePanelItem,
-} from "@/components/ui/detail-side-panel"
+} from "@/components/shared/detail-side-panel"
 import { appToast } from "@/lib/app-toast"
+
+function escapeCsvCell(value: string | number | null | undefined): string {
+  const raw = String(value ?? "")
+  const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
+  return `"${neutralized.replace(/"/g, '""')}"`
+}
 
 export function AdminAccountsDashboard() {
   const [search, setSearch] = useState("")
@@ -30,10 +36,7 @@ export function AdminAccountsDashboard() {
   const [error, setError] = useState<string | null>(null)
   const [revision, setRevision] = useState(0)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
-  const [lastBulkUndo, setLastBulkUndo] = useState<{
-    label: string
-    ids: number[]
-  } | null>(null)
+  const [isBulkUpdating, setIsBulkUpdating] = useState(false)
   const [detailIndex, setDetailIndex] = useState<number | null>(null)
   const [detailDir, setDetailDir] = useState<-1 | 0 | 1>(0)
   const accounts = loading ? [] : (result?.items ?? [])
@@ -61,12 +64,12 @@ export function AdminAccountsDashboard() {
     const header = "ID,HoTen,Email,VaiTro,TrangThai,BaoCao"
     const lines = picked.map((a) =>
       [
-        a.userCode || `#${a.id}`,
-        `"${(a.fullName || "").replace(/"/g, '""')}"`,
-        a.email,
-        a.roleLabel,
-        a.statusLabel,
-        a.reportCount,
+        escapeCsvCell(a.userCode || `#${a.id}`),
+        escapeCsvCell(a.fullName),
+        escapeCsvCell(a.email),
+        escapeCsvCell(a.roleLabel),
+        escapeCsvCell(a.statusLabel),
+        escapeCsvCell(a.reportCount),
       ].join(",")
     )
     const blob = new Blob([`${header}\n${lines.join("\n")}`], {
@@ -81,32 +84,78 @@ export function AdminAccountsDashboard() {
     appToast.success(`Đã xuất danh sách ${picked.length} tài khoản (CSV)`)
   }
 
+  const handleBulkStatusUpdate = async (
+    targetStatus: "SUSPENDED" | "ACTIVE"
+  ) => {
+    if (isBulkUpdating || selectedIds.length === 0) return
+    const ids = [...selectedIds]
+    const actionLabel =
+      targetStatus === "SUSPENDED" ? "khóa tạm thời" : "mở khóa"
+    const reason =
+      targetStatus === "SUSPENDED"
+        ? "Khóa tạm thời hàng loạt bởi quản trị viên"
+        : "Mở khóa hàng loạt bởi quản trị viên"
+
+    setIsBulkUpdating(true)
+    try {
+      const results = await Promise.allSettled(
+        ids.map((id) => adminUsers.updateStatus(id, targetStatus, reason))
+      )
+      const failedIds: number[] = []
+      let succeededCount = 0
+      results.forEach((res, idx) => {
+        if (res.status === "fulfilled") {
+          succeededCount += 1
+        } else {
+          failedIds.push(ids[idx])
+        }
+      })
+
+      setSelectedIds(failedIds)
+      if (succeededCount > 0) {
+        setLoading(true)
+        setRevision((value) => value + 1)
+      }
+
+      if (failedIds.length === 0) {
+        appToast.success(
+          `Đã ${actionLabel} thành công ${succeededCount} tài khoản`
+        )
+      } else if (succeededCount > 0) {
+        appToast.info(
+          `Đã ${actionLabel} ${succeededCount}/${ids.length} tài khoản`,
+          `${failedIds.length} tài khoản thất bại vẫn đang được chọn để thử lại.`
+        )
+      } else {
+        appToast.error(
+          `Không thể ${actionLabel} ${failedIds.length} tài khoản đã chọn`
+        )
+      }
+    } finally {
+      setIsBulkUpdating(false)
+    }
+  }
+
+  const handleBulkSuspend = () => {
+    void handleBulkStatusUpdate("SUSPENDED")
+  }
+
+  const handleBulkActivate = () => {
+    void handleBulkStatusUpdate("ACTIVE")
+  }
+
   const bulkActions: BulkSelectionAction[] = [
     {
       id: "lock",
-      label: "Khóa tạm thời",
+      label: isBulkUpdating ? "Đang xử lý..." : "Khóa tạm thời",
       variant: "danger",
-      onClick: () => {
-        const count = selectedIds.length
-        const ids = [...selectedIds]
-        setLastBulkUndo({ label: `Hoàn tác khóa ${count} tài khoản`, ids })
-        setSelectedIds([])
-        appToast.info(
-          `Đã đánh dấu khóa ${count} tài khoản`,
-          "Bấm Hoàn tác ở thanh dưới nếu cần khôi phục"
-        )
-      },
+      onClick: handleBulkSuspend,
     },
     {
       id: "unlock",
-      label: "Mở khóa",
+      label: isBulkUpdating ? "Đang xử lý..." : "Mở khóa",
       variant: "primary",
-      onClick: () => {
-        const count = selectedIds.length
-        setSelectedIds([])
-        setLastBulkUndo(null)
-        appToast.success(`Đã gửi yêu cầu mở khóa ${count} tài khoản`)
-      },
+      onClick: handleBulkActivate,
     },
     {
       id: "export",
@@ -442,13 +491,6 @@ export function AdminAccountsDashboard() {
         itemUnit="tài khoản"
         actions={bulkActions}
         onClear={() => setSelectedIds([])}
-        undoLabel={lastBulkUndo?.label ?? null}
-        onUndo={() => {
-          if (!lastBulkUndo) return
-          setSelectedIds(lastBulkUndo.ids)
-          setLastBulkUndo(null)
-          appToast.success("Đã hoàn tác thao tác hàng loạt")
-        }}
       />
 
       <DetailSidePanel

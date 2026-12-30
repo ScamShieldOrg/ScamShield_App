@@ -10,7 +10,7 @@ import { RankBenefitsTable } from "./rank-benefits-table"
 import {
   UsageMeter,
   type UsageMeterRow,
-} from "@/components/ui/usage-meter"
+} from "@/components/shared/usage-meter"
 
 export function UserReputation() {
   const { data, quota, error, isLoading, refresh } = useUserReputation()

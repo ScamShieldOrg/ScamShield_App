@@ -9,25 +9,21 @@ import { ScamTactileSurface } from "@/components/features/check/scam-tactile-sur
 import {
   EmptySearchState,
   type FilterLoosenOption,
-} from "@/components/ui/empty-search-state"
-import { ErrorRecoveryWidget } from "@/components/ui/error-recovery-widget"
+} from "@/components/shared/empty-search-state"
+import { ErrorRecoveryWidget } from "@/components/shared/error-recovery-widget"
 import {
   MorphingBarChart,
   type MorphingBarDataset,
-} from "@/components/ui/morphing-bar-chart"
+} from "@/components/features/dashboard/morphing-bar-chart"
 import {
   ResplittingDonutChart,
   type ResplittingDonutItem,
-} from "@/components/ui/resplitting-donut-chart"
+} from "@/components/features/dashboard/resplitting-donut-chart"
 import {
   RollingMetricCard,
   type RollingMetricItem,
-} from "@/components/ui/rolling-metric-card"
+} from "@/components/features/dashboard/rolling-metric-card"
 import {
-  FileText,
-  Warning,
-  Globe,
-  ShieldCheck,
   SlidersHorizontal,
   Bank,
   ShieldWarning,
@@ -274,16 +270,17 @@ function DashboardHeader({
 function StatsGrid({ summary }: { summary: ScamDashboardSummary }) {
   const { reports, verifiedHighRisk, coverage, scamTypes } = summary
   const topHotspot = coverage.hotspots[0]?.regionName
-  const reportChange = (reports.changePercent ?? 8.4) / 100
-  const reportBase = Math.max(1, Math.round(reports.total / (1 + reportChange)))
-  const highRiskBase = Math.max(
-    1,
-    Math.round(verifiedHighRisk.total * 0.92)
-  )
-  const blacklistBase = Math.max(
-    1,
-    Math.round(verifiedHighRisk.blacklistAdditions.total * 0.95)
-  )
+
+  const hasReportChange =
+    typeof reports.changePercent === "number" &&
+    Number.isFinite(reports.changePercent) &&
+    reports.changePercent > -100
+  const reportChangeRatio = hasReportChange
+    ? (reports.changePercent as number) / 100
+    : 0
+  const reportBase = hasReportChange
+    ? Math.round(reports.total / (1 + reportChangeRatio))
+    : reports.total
 
   const rollingMetrics: RollingMetricItem[] = [
     {
@@ -291,95 +288,64 @@ function StatsGrid({ summary }: { summary: ScamDashboardSummary }) {
       title: `Tổng báo cáo (${summary.filters.periodLabel})`,
       value: reports.total,
       base: reportBase,
-      vol: Math.max(2, Math.round(reports.total * 0.015)),
+      hasComparison: hasReportChange,
     },
     {
       name: "Nguy cơ cao",
       title: "Cảnh báo nguy cơ cao đã xác thực",
       value: verifiedHighRisk.total,
-      base: highRiskBase,
-      vol: Math.max(1, Math.round(verifiedHighRisk.total * 0.018)),
+      base: verifiedHighRisk.total,
+      hasComparison: false,
     },
     {
       name: "Blacklist",
       title: "STK & URL đưa vào danh sách đen",
       value: verifiedHighRisk.blacklistAdditions.total,
-      base: blacklistBase,
-      vol: Math.max(1, Math.round(verifiedHighRisk.blacklistAdditions.total * 0.02)),
+      base: verifiedHighRisk.blacklistAdditions.total,
+      hasComparison: false,
     },
   ]
 
   const hotspots = coverage.hotspots.slice(0, 7)
   const categories = [...scamTypes.categories]
+    .filter((c) => c.confirmedIndicators > 0)
     .sort((a, b) => b.confirmedIndicators - a.confirmedIndicators)
     .slice(0, 6)
 
-  const barDatasets: MorphingBarDataset[] = [
-    {
+  const barDatasets: MorphingBarDataset[] = []
+  if (hotspots.length > 0) {
+    barDatasets.push({
       key: "hotspots",
       shortLabel: "KV",
       title: "Điểm nóng theo địa bàn",
       periodLabel: summary.filters.periodLabel,
-      changeRatio: reportChange,
-      labels:
-        hotspots.length > 0
-          ? hotspots.map((h) => h.regionCode || h.regionName.slice(0, 4))
-          : ["HN", "HCM", "ĐN", "HP", "CT"],
-      fullLabels:
-        hotspots.length > 0
-          ? hotspots.map((h) => h.regionName)
-          : ["Hà Nội", "TP.HCM", "Đà Nẵng", "Hải Phòng", "Cần Thơ"],
-      values:
-        hotspots.length > 0
-          ? hotspots.map((h) => h.reports)
-          : [12, 18, 8, 5, 4],
-    },
-    {
+      changeRatio: hasReportChange ? reportChangeRatio : null,
+      labels: hotspots.map((h) => h.regionCode || h.regionName.slice(0, 4)),
+      fullLabels: hotspots.map((h) => h.regionName),
+      values: hotspots.map((h) => h.reports),
+    })
+  }
+  if (categories.length > 0) {
+    barDatasets.push({
       key: "categories",
       shortLabel: "NH",
       title: "Nhóm hình thức lừa đảo",
       periodLabel: summary.filters.periodLabel,
-      changeRatio: 0.06,
-      labels:
-        categories.length > 0
-          ? categories.map((c, idx) => `N${idx + 1}`)
-          : ["N1", "N2", "N3", "N4", "N5"],
-      fullLabels:
-        categories.length > 0
-          ? categories.map((c) => c.name)
-          : ["Giả mạo ngân hàng", "Đầu tư tài chính", "Việc nhẹ lương cao", "Giả danh cơ quan", "Khác"],
-      values:
-        categories.length > 0
-          ? categories.map((c) => c.confirmedIndicators)
-          : [24, 19, 15, 11, 7],
-    },
-    {
-      key: "trend",
-      shortLabel: "TĐ",
-      title: "Tiến độ ghi nhận trong kỳ",
-      periodLabel: summary.filters.periodLabel,
-      changeRatio: reportChange,
-      labels: ["T2", "T3", "T4", "T5", "T6", "T7", "CN"],
-      fullLabels: ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"],
-      values: [0.11, 0.14, 0.12, 0.16, 0.18, 0.15, 0.14].map((w) =>
-        Math.max(1, Math.round(reports.total * w))
-      ),
-    },
-  ]
+      changeRatio: null,
+      labels: categories.map((_, idx) => `N${idx + 1}`),
+      fullLabels: categories.map((c) => c.name),
+      values: categories.map((c) => c.confirmedIndicators),
+    })
+  }
 
   const DONUT_COLORS = ["#059669", "#10B981", "#F59E0B", "#E11D48", "#3B82F6", "#8B5CF6"]
-  const donutItems: ResplittingDonutItem[] =
-    categories.length > 0
-      ? categories.slice(0, 5).map((cat, idx) => ({
-          label: cat.name,
-          value: Math.max(1, cat.confirmedIndicators),
-          color: DONUT_COLORS[idx % DONUT_COLORS.length],
-        }))
-      : hotspots.slice(0, 5).map((h, idx) => ({
-          label: h.regionName,
-          value: Math.max(1, h.reports),
-          color: DONUT_COLORS[idx % DONUT_COLORS.length],
-        }))
+  const donutItems: ResplittingDonutItem[] = categories
+    .slice(0, 5)
+    .map((cat, idx) => ({
+      label: cat.name,
+      value: cat.confirmedIndicators,
+      color: DONUT_COLORS[idx % DONUT_COLORS.length],
+    }))
 
   return (
     <section className="mx-auto mb-8 w-full max-w-7xl space-y-6 px-4">
@@ -414,21 +380,43 @@ function StatsGrid({ summary }: { summary: ScamDashboardSummary }) {
           metrics={rollingMetrics}
           comparisonLabel={`so với kỳ trước · ${summary.filters.periodLabel}`}
         />
-        <MorphingBarChart
-          datasets={barDatasets}
-          ariaLabel="Biểu đồ cột xu hướng báo cáo lừa đảo"
-        />
-        <ResplittingDonutChart
-          eyebrow={`Phân bổ mối đe dọa · ${summary.filters.periodLabel}`}
-          title="Tỷ trọng theo nhóm lừa đảo"
-          items={
-            donutItems.length > 0
-              ? donutItems
-              : [{ label: "Chưa có dữ liệu", value: 1, color: "#059669" }]
-          }
-          totalLabel="Tổng đối tượng"
-          subLabel="Nhấn để ẩn/hiện nhóm"
-        />
+        {barDatasets.length > 0 ? (
+          <MorphingBarChart
+            datasets={barDatasets}
+            ariaLabel="Biểu đồ cột xu hướng báo cáo lừa đảo"
+          />
+        ) : (
+          <div className="flex flex-col justify-center rounded-xl border border-black/10 bg-card p-5 text-card-foreground shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]">
+            <EmptySearchState
+              title="Chưa có dữ liệu biểu đồ"
+              subtitle="Chưa ghi nhận điểm nóng địa bàn hoặc nhóm hình thức lừa đảo trong kỳ đã chọn."
+            />
+          </div>
+        )}
+        {donutItems.length > 0 ? (
+          <ResplittingDonutChart
+            eyebrow={`Phân bổ mối đe dọa · ${summary.filters.periodLabel}`}
+            title="Tỷ trọng theo nhóm lừa đảo"
+            items={donutItems}
+            totalLabel="Tổng đối tượng"
+            subLabel="Nhấn để ẩn/hiện nhóm"
+          />
+        ) : (
+          <div className="flex flex-col justify-between gap-4 rounded-xl border border-black/10 bg-card p-5 text-card-foreground shadow-[0_8px_30px_rgb(15,23,42,0.06),0_1px_2px_rgb(15,23,42,0.04)] dark:border-white/10 dark:shadow-[0_16px_44px_rgb(0,0,0,0.45),inset_0_1px_0_rgb(255,255,255,0.08)]">
+            <div className="space-y-0.5">
+              <p className="text-xs font-medium text-muted-foreground">
+                Phân bổ mối đe dọa · {summary.filters.periodLabel}
+              </p>
+              <h3 className="font-heading text-base font-semibold tracking-[-0.02em] text-foreground">
+                Tỷ trọng theo nhóm lừa đảo
+              </h3>
+            </div>
+            <EmptySearchState
+              title="Chưa có nhóm lừa đảo được xác thực"
+              subtitle="Thử mở rộng khoảng thời gian hoặc bỏ bộ lọc để xem phân bổ theo danh mục."
+            />
+          </div>
+        )}
       </div>
     </section>
   )
