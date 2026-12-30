@@ -206,7 +206,7 @@ public class PartnerDomainVerificationServiceImpl implements PartnerDomainVerifi
         return new DomainVerificationResponse(v.getDomain(), state, HOST + "." + v.getDomain(), HOST,
                 applicant ? "scamshield-verification=" + v.getToken() : null, v.getExpiresAt(),
                 v.getVerifiedAt(), v.getReviewDueAt(), v.getLastCheckedAt(), v.getLastCheckResult(),
-                applicant ? v.getCsrfToken() : null, new SafeBrowsing(v.getSafeBrowsingStatus(), "Google Safe Browsing",
+                applicant ? v.getCsrfToken() : null, new SafeBrowsing(v.getSafeBrowsingStatus(), "Google Safe Browsing + ChongLuaDao",
                 v.getVerifiedAt() == null ? List.of() : List.of("https://" + v.getDomain() + "/", "http://" + v.getDomain() + "/"),
                 threats, v.getSafeBrowsingCheckedAt()));
     }
