@@ -453,7 +453,7 @@ export function ResourcesDirectory({
                 </p>
                 <p className="mt-0.5 opacity-90">
                   Các bản ghi dưới đây được tổng hợp từ phản ánh cộng đồng
-                  (Facebook, Tín Nhiệm Mạng, Chống Lừa Đảo...) và tách biệt hoàn
+                  (Tín Nhiệm Mạng, Chống Lừa Đảo...) và tách biệt hoàn
                   toàn với Danh sách đen đã kiểm duyệt. Hãy tự kiểm chứng qua
                   kênh chính thức, gửi bằng chứng xác thực nếu gặp lừa đảo, hoặc
                   khiếu nại gỡ bỏ nếu có nhầm lẫn.

@@ -60,8 +60,6 @@ export interface DataCollectorRunPayload {
   runCrawler: boolean
   site: string
   maxPages: number
-  facebookGroupUrl?: string
-  maxPosts?: number
   onlyNew: boolean
 }
 
@@ -137,6 +135,91 @@ export class DataCollectorApiError extends Error {
   }
 }
 
+export class CommunitySignalBatchError extends DataCollectorApiError {
+  constructor(
+    message: string,
+    public readonly partialSummary: CommunitySignalActionResponse,
+    public readonly completedSignalIds: number[],
+    public readonly remainingSignalIds: number[],
+    status?: number
+  ) {
+    super(message, status)
+    this.name = "CommunitySignalBatchError"
+  }
+}
+
+async function runBatchedSignalAction(
+  endpoint: string,
+  signalIds: number[],
+  batchSize: number,
+  timeout: number,
+  reason?: string
+): Promise<CommunitySignalActionResponse> {
+  const summary: CommunitySignalActionResponse = {
+    totalRequested: 0,
+    succeeded: 0,
+    skipped: 0,
+    failed: 0,
+    items: [],
+  }
+  const completedSignalIds: number[] = []
+
+  for (let i = 0; i < signalIds.length; i += batchSize) {
+    const chunk = signalIds.slice(i, i + batchSize)
+    try {
+      const part = await unwrap(
+        authorizeApi.post<ApiResponse<CommunitySignalActionResponse>>(
+          endpoint,
+          {
+            signalIds: chunk,
+            ...(reason?.trim() ? { reason: reason.trim() } : {}),
+          },
+          { timeout }
+        )
+      )
+      summary.totalRequested += part.totalRequested
+      summary.succeeded += part.succeeded
+      summary.skipped += part.skipped
+      summary.failed += part.failed
+      const partItems = part.items ?? []
+      summary.items.push(...partItems)
+
+      const failedInChunk = new Set(
+        partItems
+          .filter((item) => item.status === "FAILED")
+          .map((item) => item.signalId)
+      )
+      for (const id of chunk) {
+        if (!failedInChunk.has(id)) {
+          completedSignalIds.push(id)
+        }
+      }
+    } catch (error) {
+      if (summary.totalRequested > 0) {
+        const completedSet = new Set(completedSignalIds)
+        const remainingSignalIds = signalIds.filter(
+          (id) => !completedSet.has(id)
+        )
+        const status =
+          error instanceof DataCollectorApiError ? error.status : undefined
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Không thể kết nối máy chủ."
+        throw new CommunitySignalBatchError(
+          message,
+          summary,
+          completedSignalIds,
+          remainingSignalIds,
+          status
+        )
+      }
+      throw error
+    }
+  }
+  return summary
+}
+
 async function unwrap<T>(
   promise: Promise<{ data: ApiResponse<T> }>
 ): Promise<T> {
@@ -183,14 +266,12 @@ export const adminDataCollector = {
     signalIds: number[],
     reason?: string
   ): Promise<CommunitySignalActionResponse> {
-    return unwrap(
-      authorizeApi.post<ApiResponse<CommunitySignalActionResponse>>(
-        "/api/admin/data-collector/signals/promote",
-        {
-          signalIds,
-          ...(reason?.trim() ? { reason: reason.trim() } : {}),
-        }
-      )
+    return runBatchedSignalAction(
+      "/api/admin/data-collector/signals/promote",
+      signalIds,
+      50,
+      60_000,
+      reason
     )
   },
 
@@ -198,14 +279,12 @@ export const adminDataCollector = {
     signalIds: number[],
     reason?: string
   ): Promise<CommunitySignalActionResponse> {
-    return unwrap(
-      authorizeApi.post<ApiResponse<CommunitySignalActionResponse>>(
-        "/api/admin/data-collector/signals/sync-rag",
-        {
-          signalIds,
-          ...(reason?.trim() ? { reason: reason.trim() } : {}),
-        }
-      )
+    return runBatchedSignalAction(
+      "/api/admin/data-collector/signals/sync-rag",
+      signalIds,
+      10,
+      120_000,
+      reason
     )
   },
 

@@ -6,8 +6,7 @@ Công cụ thu thập (crawl), lọc ngữ cảnh Việt Nam, làm sạch và ch
 
 1. **Cào dữ liệu đa nguồn bằng Playwright (`src/crawlers/`)**:
    - **Truecaller (`truecaller-crawler.mjs`)**: Tra cứu danh tiếng, nhãn spam, số lượt báo cáo, nhà mạng trên `truecaller.com/search/vn/<phone>`. Hỗ trợ lưu phiên đăng nhập (`--profile ./.pw-profile`) để bạn đăng nhập 1 lần qua trình duyệt thật (`--headed`).
-   - **Web chống lừa đảo & tra cứu SĐT Việt Nam (`vn-scam-web-crawler.mjs`)**: Hỗ trợ các preset (`chongluadao`, `tinnhiemmang`, `checkscam`, `sodienthoai`) hoặc bất kỳ `--url` tùy chỉnh nào. Tự động trích xuất SĐT và ngữ cảnh mô tả lừa đảo.
-   - **Hội nhóm Facebook chống lừa đảo (`facebook-group-crawler.mjs`)**: Cuộn feed nhóm, tự động bấm `"Xem thêm"` / `"Xem thêm bình luận"`, trích xuất bài đăng, bình luận, liên kết bài viết, hỗ trợ OCR ảnh chụp màn hình qua Tesseract CLI (`src/cleaner/ocr-client.mjs`) và bóc tách SĐT lừa đảo kèm ngữ cảnh.
+   - **Web chống lừa đảo & tra cứu SĐT Việt Nam (`vn-scam-web-crawler.mjs`)**: Hỗ trợ các nguồn công khai (`chongluadao`, `tinnhiemmang`, `tinnhiemmang-blacklist`, `checkscam`, `sodienthoai`) hoặc bất kỳ `--url` tùy chỉnh nào. Tự động trích xuất SĐT/URL và ngữ cảnh mô tả lừa đảo.
 
 2. **Lọc, làm sạch & chuẩn hóa ngữ cảnh Việt Nam (`src/cleaner/`)**:
    - Chuẩn hóa SĐT Việt Nam (`+84`, `84`, `0xxx`, số bàn `02x`, tổng đài `1800/1900`), loại bỏ số rác/trùng lặp.
@@ -35,27 +34,23 @@ node src/cli.mjs crawl truecaller --phones "0912345678,0987654321" --headed --pr
 
 ### 2. Cào từ các web cộng đồng chống lừa đảo Việt Nam
 ```bash
+node src/cli.mjs crawl vn-web --site tinnhiemmang-blacklist --url "https://tinnhiemmang.vn/website-lua-dao?page=1"
+# Hoặc tin cảnh báo / chongluadao.vn:
 node src/cli.mjs crawl vn-web --site tinnhiemmang
-# Hoặc chongluadao.vn / URL tùy chọn:
 node src/cli.mjs crawl vn-web --site chongluadao
 ```
 
-### 3. Cào từ hội nhóm chống lừa đảo trên Facebook
-```bash
-node src/cli.mjs crawl facebook --group-url https://www.facebook.com/groups/canhbaoluadao --max-posts 30 --headed --profile ./.pw-profile
-```
-
-### 4. Làm sạch, lọc ngữ cảnh VN và xuất JSON / CSV / SQL
+### 3. Làm sạch, lọc ngữ cảnh VN và xuất JSON / CSV / SQL
 ```bash
 node src/cli.mjs clean --input output/raw --out output/cleaned --require-vn --min-signal 20
 ```
 
-### 5. Nạp dữ liệu sạch vào ScamShield Backend qua Admin Staging API (khuyên dùng thay cho SQL trực tiếp)
+### 4. Nạp dữ liệu sạch vào ScamShield Backend qua Admin Staging API (khuyên dùng thay cho SQL trực tiếp)
 ```bash
 node src/cli.mjs import --input output/cleaned/cleaned_scam_phones.json --api-url http://localhost:8080 --token "<ADMIN_JWT>" --mode STAGING_QUEUE
 ```
 
-### 6. Chạy kiểm thử đơn vị & Playwright E2E
+### 5. Chạy kiểm thử đơn vị & Playwright E2E
 ```bash
 npm test
 ```

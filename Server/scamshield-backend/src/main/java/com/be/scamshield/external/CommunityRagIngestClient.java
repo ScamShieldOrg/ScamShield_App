@@ -64,7 +64,7 @@ public class CommunityRagIngestClient {
                 .connectTimeout(Duration.ofMillis(connectTimeout))
                 .build();
         this.endpoint = URI.create(base.toString().replaceAll("/+$", "") + "/api/v1/rag/ingest");
-        this.timeout = Duration.ofMillis(Math.min(requestTimeout, 30_000));
+        this.timeout = Duration.ofMillis(Math.min(Math.max(requestTimeout, 15_000), 60_000));
     }
 
     public record IngestPayload(
@@ -110,13 +110,20 @@ public class CommunityRagIngestClient {
         }
 
         try {
+            String safeSource = (payload.source() != null && !payload.source().isBlank())
+                    ? payload.source().trim()
+                    : "community";
+            if (safeSource.length() > 100) {
+                safeSource = safeSource.substring(0, 100);
+            }
+
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("document_id", payload.documentId());
-            body.put("source", payload.source());
+            body.put("source", safeSource);
             body.put("source_url", payload.sourceUrl());
             body.put("category_code", payload.categoryCode());
             body.put("indicator_type", payload.indicatorType());
-            body.put("risk_score", payload.riskScore());
+            body.put("risk_score", Math.max(0, Math.min(100, payload.riskScore())));
             body.put("reported_at", payload.reportedAt());
             body.put("masked_text", payload.maskedText());
 
@@ -129,11 +136,13 @@ public class CommunityRagIngestClient {
 
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200 && response.statusCode() != 201) {
-                log.warn("[CommunityRAG] Ingest HTTP failure: docId={}, status={}", payload.documentId(), response.statusCode());
-                return IngestResult.failure(
-                        "HTTP_" + response.statusCode(),
-                        "AI Service trả về mã lỗi HTTP " + response.statusCode()
-                );
+                String detail = extractErrorDetail(response.body());
+                log.warn("[CommunityRAG] Ingest HTTP failure: docId={}, status={}, detail={}",
+                        payload.documentId(), response.statusCode(), detail);
+                String message = detail.isBlank()
+                        ? "AI Service trả về mã lỗi HTTP " + response.statusCode()
+                        : "AI Service trả về mã lỗi HTTP " + response.statusCode() + " (" + detail + ")";
+                return IngestResult.failure("HTTP_" + response.statusCode(), message);
             }
 
             try {
@@ -168,6 +177,34 @@ public class CommunityRagIngestClient {
         } catch (Exception ex) {
             log.warn("[CommunityRAG] Ingest unexpected error: docId={}, error={}", payload.documentId(), ex.getMessage());
             return IngestResult.failure("RAG_INGEST_ERROR", "Lỗi đồng bộ RAG: " + ex.getMessage());
+        }
+    }
+
+    private String extractErrorDetail(String responseBody) {
+        if (responseBody == null || responseBody.isBlank()) {
+            return "";
+        }
+        try {
+            JsonNode root = json.readTree(responseBody);
+            String detail = root.path("detail").asText("");
+            if (detail.isBlank()) {
+                JsonNode errNode = root.path("error");
+                if (errNode.isTextual()) {
+                    detail = errNode.asText("");
+                } else if (errNode.isObject()) {
+                    detail = errNode.path("message").asText("");
+                    if (detail.isBlank()) {
+                        detail = errNode.path("code").asText("");
+                    }
+                }
+            }
+            if (detail.isBlank() && root.path("detail").isArray() && !root.path("detail").isEmpty()) {
+                detail = root.path("detail").get(0).path("msg").asText("");
+            }
+            detail = detail.replaceAll("\\s+", " ").trim();
+            return detail.length() > 240 ? detail.substring(0, 240) : detail;
+        } catch (Exception ignored) {
+            return "";
         }
     }
 }

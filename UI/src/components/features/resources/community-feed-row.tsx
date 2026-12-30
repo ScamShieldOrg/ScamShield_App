@@ -22,13 +22,6 @@ interface CommunityFeedRowProps {
 
 function getSourceMeta(sourceName: string, sourceUrl: string | null) {
   const joined = `${sourceName} ${sourceUrl ?? ""}`.toLowerCase()
-  if (joined.includes("facebook")) {
-    return {
-      label: "Facebook Group",
-      className:
-        "border-blue-500/25 bg-blue-500/10 text-blue-800 dark:text-blue-200",
-    }
-  }
   if (joined.includes("tinnhiemmang")) {
     return {
       label: "Tín Nhiệm Mạng",

@@ -14,16 +14,29 @@ import type { RiskLevel } from "@/features/check/types/check.types"
 interface ScamRiskGaugeProps {
   riskScore: number | null
   riskLevel: RiskLevel
+  confidence?: number | null
   isCuratedLookup?: boolean
 }
 
 export function ScamRiskGauge({
   riskScore,
   riskLevel,
+  confidence = null,
   isCuratedLookup = false,
 }: ScamRiskGaugeProps) {
   const prefersReduced = useReducedMotion()
   const [animatedScore, setAnimatedScore] = useState(0)
+
+  const confidencePct =
+    confidence != null && Number.isFinite(confidence)
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(confidence <= 1 ? confidence * 100 : confidence)
+          )
+        )
+      : null
 
   useEffect(() => {
     if (riskScore == null || prefersReduced) return
@@ -76,7 +89,7 @@ export function ScamRiskGauge({
               text: "text-emerald-700 dark:text-emerald-400",
               glow: "bg-emerald-500/12 dark:bg-emerald-500/18",
               seal: "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-              zone: "Độ tin cậy cao",
+              zone: "Rủi ro thấp",
             }
           : {
               stroke: "stroke-slate-500 dark:stroke-slate-400",
@@ -118,6 +131,17 @@ export function ScamRiskGauge({
           </p>
           <p className={cn("text-xs font-medium", tone.text)}>{tone.zone}</p>
         </div>
+        {confidencePct != null && riskLevel !== "UNKNOWN" && (
+          <div
+            title="Mức độ chắc chắn của hệ thống AI về kết luận này (0–100%, càng cao càng chắc chắn)"
+            className="relative mt-0.5 inline-flex items-center gap-1 rounded-full border border-border/80 bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums"
+          >
+            <span>Độ tin cậy AI:</span>
+            <strong className="font-semibold text-foreground">
+              {confidencePct}%
+            </strong>
+          </div>
+        )}
       </div>
     )
   }
@@ -127,10 +151,11 @@ export function ScamRiskGauge({
   return (
     <div
       role="meter"
-      aria-label="Chỉ số nguy cơ"
+      aria-label="Điểm rủi ro"
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={riskScore}
+      title="Điểm rủi ro từ 0 đến 100 — điểm càng cao mức độ nguy hiểm càng lớn"
       className="relative flex flex-col items-center justify-center"
     >
       <div
@@ -188,11 +213,24 @@ export function ScamRiskGauge({
               /100
             </span>
           </div>
-          <span className="mt-1 text-xs font-semibold text-muted-foreground">
-            {tone.zone}
+          <span className="mt-1 text-[11px] font-medium text-muted-foreground">
+            Điểm rủi ro ·{" "}
+            <span className={cn("font-semibold", tone.text)}>{tone.zone}</span>
           </span>
         </div>
       </div>
+
+      {confidencePct != null && riskLevel !== "UNKNOWN" && (
+        <div
+          title="Mức độ chắc chắn của hệ thống AI về kết luận trên (0–100%, càng cao càng chắc chắn — khác với Điểm rủi ro)"
+          className="relative mt-2 inline-flex items-center gap-1 rounded-full border border-border/80 bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums"
+        >
+          <span>Độ tin cậy AI:</span>
+          <strong className="font-semibold text-foreground">
+            {confidencePct}%
+          </strong>
+        </div>
+      )}
     </div>
   )
 }
