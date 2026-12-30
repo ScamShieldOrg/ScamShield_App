@@ -63,4 +63,30 @@ export const adminUsers = {
       throw error
     }
   },
+
+  async updateStatus(
+    id: number,
+    status: "ACTIVE" | "INACTIVE" | "SUSPENDED" | "BANNED",
+    reason?: string
+  ): Promise<AdminAccount> {
+    try {
+      const response = await authorizeApi.put<ApiResponse<AdminAccount>>(
+        `/admin/users/${id}/status`,
+        { status, reason }
+      )
+      if (!response.data.isSuccess || !response.data.data) {
+        throw new Error(
+          response.data.message || "Không thể cập nhật trạng thái tài khoản."
+        )
+      }
+      return response.data.data
+    } catch (error) {
+      if (axios.isAxiosError<ApiResponse<unknown>>(error)) {
+        throw new Error(
+          error.response?.data?.message || "Không thể kết nối máy chủ."
+        )
+      }
+      throw error
+    }
+  },
 }

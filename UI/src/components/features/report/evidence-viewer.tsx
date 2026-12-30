@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import type { ButtonHTMLAttributes } from "react"
 import { ArrowClockwise, FileX, ImageSquare, ShieldCheck, X } from "@phosphor-icons/react"
+import { LightboxZoom } from "@/components/features/report/lightbox-zoom"
 
 class ExpiredEvidenceLink extends Error {}
 
@@ -265,8 +266,13 @@ function EvidencePreviewPane({ name, getUrl, caption, comparison, imageRef, onIm
         ) : preview.type.startsWith("video/") ? (
           <video controls aria-label={name} src={preview.url} onError={() => setError("Không phát được video minh chứng.")} className="mx-auto max-h-[65dvh] max-w-full" />
         ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img ref={imageRef} src={preview.url} alt={name} onLoad={onImageLoad} onError={() => setError("Không hiển thị được ảnh minh chứng.")} className="mx-auto max-h-[65dvh] max-w-full rounded-lg object-contain" />
+          <LightboxZoom
+            src={preview.url}
+            alt={name}
+            imageRef={imageRef}
+            onLoad={onImageLoad}
+            onError={() => setError("Không hiển thị được ảnh minh chứng.")}
+          />
         )}
       </div>
     </div>

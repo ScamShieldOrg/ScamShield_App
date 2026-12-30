@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { AnimatePresence, motion } from "motion/react"
 import {
   CaretDown,
   Check,
@@ -21,6 +20,7 @@ import type { BlackItem } from "@/types/resource"
 import { formatReportPhoneInput } from "@/features/report/utils/report-phone"
 import { resourceService } from "@/features/resources/services/resource.service"
 import { cn } from "@/lib/utils"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { EvidenceViewerButton } from "@/components/features/report/evidence-viewer"
 import {
   formatResourceDate,
@@ -177,308 +177,263 @@ export function ResourceDetailModal({
 }: ResourceDetailModalProps) {
   const isOpen = Boolean(blacklistItem || whitelistItem)
 
-  useEffect(() => {
-    if (!isOpen) return
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !document.querySelector("dialog:modal")) {
-        event.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [isOpen, onClose])
-
   return (
-    <AnimatePresence>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !document.querySelector("dialog:modal")) {
+          onClose()
+        }
+      }}
+    >
       {blacklistItem && (
-        <motion.div
-          key="blacklist-modal-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
-          onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+        <DialogContent
+          variant="modal"
+          className="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-black/10 bg-card shadow-[0_16px_44px_rgb(15,23,42,0.18)] dark:border-white/12 dark:shadow-[0_24px_60px_rgb(0,0,0,0.6),inset_0_1px_0_rgb(255,255,255,0.08)]"
         >
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="blacklist-modal-title"
-            initial={{ opacity: 0, y: 8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.98 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-black/10 bg-card shadow-[0_16px_44px_rgb(15,23,42,0.18)] dark:border-white/12 dark:shadow-[0_24px_60px_rgb(0,0,0,0.6),inset_0_1px_0_rgb(255,255,255,0.08)]"
-          >
-            {/* Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-border/70 p-5">
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-rose-500/25 bg-rose-500/10 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200">
-                  <ShieldWarning aria-hidden="true" size={20} weight="fill" />
-                </div>
-                <div>
-                  <h2
-                    id="blacklist-modal-title"
-                    className="font-heading text-lg font-bold tracking-[-0.02em] text-foreground"
-                  >
-                    Chi tiết cảnh báo
-                  </h2>
-                </div>
+          {/* Header */}
+          <div className="flex items-start justify-between gap-3 border-b border-border/70 p-5">
+            <div className="flex items-center gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-rose-500/25 bg-rose-500/10 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200">
+                <ShieldWarning aria-hidden="true" size={20} weight="fill" />
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Đóng hộp thoại"
-                className="flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                <X aria-hidden="true" size={18} weight="bold" />
-              </button>
-            </div>
-
-            <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
-              <div className="rounded-xl bg-rose-500/8 p-4 sm:p-5 dark:bg-rose-500/12">
-                <p className="text-sm font-semibold text-rose-900 dark:text-rose-200">
-                  {getResourceTypeMeta(blacklistItem.resourceType).label}
-                </p>
-                <p className="mt-1 font-heading text-2xl font-bold [overflow-wrap:anywhere] text-foreground tabular-nums sm:text-3xl">
-                  {blacklistItem.resourceType?.toUpperCase() === "PHONE"
-                    ? formatReportPhoneInput(blacklistItem.title)
-                    : blacklistItem.title}
-                </p>
-                <span className="mt-3 inline-block rounded-full bg-rose-700 px-3 py-1 text-sm font-semibold text-white">
-                  {(blacklistItem.warningCount ?? 0).toLocaleString("vi-VN")}{" "}
-                  báo cáo đã được phê duyệt
-                </span>
-                <p className="mt-2 text-sm text-rose-900 dark:text-rose-200">
-                  {blacklistItem.updatedAt
-                    ? `Cập nhật vào ${formatResourceDate(blacklistItem.updatedAt)}`
-                    : "Chưa cập nhật"}
-                </p>
+              <div>
+                <DialogTitle className="font-heading text-lg font-bold tracking-[-0.02em] text-foreground">
+                  Chi tiết cảnh báo
+                </DialogTitle>
               </div>
-              <dl className="grid gap-3 rounded-xl border border-border p-4 sm:grid-cols-2 sm:gap-5 sm:p-5">
-                <div>
-                  <dt className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                    <Shapes aria-hidden="true" size={18} /> Loại lừa đảo
-                  </dt>
-                  <dd className="mt-1 text-sm break-words text-foreground">
-                    {blacklistItem.categoryName?.trim() ||
-                      blacklistItem.sourceReport?.categoryName?.trim() ||
-                      "Chưa phân loại"}
-                  </dd>
-                </div>
-                <div className="border-t border-border pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
-                  <dt className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                    <FileText aria-hidden="true" size={18} /> Hành vi biểu hiện
-                  </dt>
-                  <dd className="mt-1 text-sm break-words text-foreground">
-                    {blacklistItem.categoryDescription?.trim() ||
-                      "Chưa có thông tin."}
-                  </dd>
-                </div>
-              </dl>
-              <RelatedReport key={blacklistItem.id} item={blacklistItem} />
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng hộp thoại"
+              className="flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <X aria-hidden="true" size={18} weight="bold" />
+            </button>
+          </div>
 
-            {/* Footer */}
-            <div className="flex items-center justify-end gap-2 border-t border-border/70 bg-muted/30 px-5 py-3.5">
-              <button
-                type="button"
-                onClick={onClose}
-                className="inline-flex min-h-10 cursor-pointer items-center rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs transition-[opacity,transform] duration-120 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97]"
-              >
-                Đóng
-              </button>
+          <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
+            <div className="rounded-xl bg-rose-500/8 p-4 sm:p-5 dark:bg-rose-500/12">
+              <p className="text-sm font-semibold text-rose-900 dark:text-rose-200">
+                {getResourceTypeMeta(blacklistItem.resourceType).label}
+              </p>
+              <p className="mt-1 font-heading text-2xl font-bold [overflow-wrap:anywhere] text-foreground tabular-nums sm:text-3xl">
+                {blacklistItem.resourceType?.toUpperCase() === "PHONE"
+                  ? formatReportPhoneInput(blacklistItem.title)
+                  : blacklistItem.title}
+              </p>
+              <span className="mt-3 inline-block rounded-full bg-rose-700 px-3 py-1 text-sm font-semibold text-white">
+                {(blacklistItem.warningCount ?? 0).toLocaleString("vi-VN")}{" "}
+                báo cáo đã được phê duyệt
+              </span>
+              <p className="mt-2 text-sm text-rose-900 dark:text-rose-200">
+                {blacklistItem.updatedAt
+                  ? `Cập nhật vào ${formatResourceDate(blacklistItem.updatedAt)}`
+                  : "Chưa cập nhật"}
+              </p>
             </div>
-          </motion.div>
-        </motion.div>
+            <dl className="grid gap-3 rounded-xl border border-border p-4 sm:grid-cols-2 sm:gap-5 sm:p-5">
+              <div>
+                <dt className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                  <Shapes aria-hidden="true" size={18} /> Loại lừa đảo
+                </dt>
+                <dd className="mt-1 text-sm break-words text-foreground">
+                  {blacklistItem.categoryName?.trim() ||
+                    blacklistItem.sourceReport?.categoryName?.trim() ||
+                    "Chưa phân loại"}
+                </dd>
+              </div>
+              <div className="border-t border-border pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
+                <dt className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                  <FileText aria-hidden="true" size={18} /> Hành vi biểu hiện
+                </dt>
+                <dd className="mt-1 text-sm break-words text-foreground">
+                  {blacklistItem.categoryDescription?.trim() ||
+                    "Chưa có thông tin."}
+                </dd>
+              </div>
+            </dl>
+            <RelatedReport key={blacklistItem.id} item={blacklistItem} />
+          </div>
+
+          {/* Footer */}
+          <div className="flex items-center justify-end gap-2 border-t border-border/70 bg-muted/30 px-5 py-3.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex min-h-10 cursor-pointer items-center rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs transition-[opacity,transform] duration-120 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97]"
+            >
+              Đóng
+            </button>
+          </div>
+        </DialogContent>
       )}
 
-      {whitelistItem && (
-        <motion.div
-          key="whitelist-modal-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
-          onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+      {!blacklistItem && whitelistItem && (
+        <DialogContent
+          variant="modal"
+          className="w-full max-w-lg overflow-hidden rounded-xl border border-black/10 bg-card shadow-[0_16px_44px_rgb(15,23,42,0.18)] dark:border-white/12 dark:shadow-[0_24px_60px_rgb(0,0,0,0.6),inset_0_1px_0_rgb(255,255,255,0.08)]"
         >
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="whitelist-modal-title"
-            initial={{ opacity: 0, y: 8, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.98 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg overflow-hidden rounded-xl border border-black/10 bg-card shadow-[0_16px_44px_rgb(15,23,42,0.18)] dark:border-white/12 dark:shadow-[0_24px_60px_rgb(0,0,0,0.6),inset_0_1px_0_rgb(255,255,255,0.08)]"
-          >
-            {/* Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-border/70 p-5">
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
-                  <ShieldCheck aria-hidden="true" size={20} weight="fill" />
-                </div>
-                <div>
-                  <h2
-                    id="whitelist-modal-title"
-                    className="font-heading text-lg font-bold tracking-[-0.02em] text-foreground"
-                  >
-                    Hồ sơ thẩm định định danh
-                  </h2>
-                  <p className="font-mono text-xs text-muted-foreground tabular-nums">
-                    Mã xác thực: {whitelistItem.id}
-                  </p>
-                </div>
+          {/* Header */}
+          <div className="flex items-start justify-between gap-3 border-b border-border/70 p-5">
+            <div className="flex items-center gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
+                <ShieldCheck aria-hidden="true" size={20} weight="fill" />
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Đóng hộp thoại"
-                className="flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                <X aria-hidden="true" size={18} weight="bold" />
-              </button>
+              <div>
+                <DialogTitle className="font-heading text-lg font-bold tracking-[-0.02em] text-foreground">
+                  Hồ sơ thẩm định định danh
+                </DialogTitle>
+                <p className="font-mono text-xs text-muted-foreground tabular-nums">
+                  Mã xác thực: {whitelistItem.id}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng hộp thoại"
+              className="flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <X aria-hidden="true" size={18} weight="bold" />
+            </button>
+          </div>
+
+          {/* Body */}
+          <div className="divide-y divide-border/70">
+            <div className="space-y-1 bg-muted/30 p-5">
+              <p className="font-heading text-base font-bold text-foreground">
+                {whitelistItem.name}
+              </p>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {whitelistItem.description}
+              </p>
             </div>
 
-            {/* Body */}
-            <div className="divide-y divide-border/70">
-              <div className="space-y-1 bg-muted/30 p-5">
-                <p className="font-heading text-base font-bold text-foreground">
-                  {whitelistItem.name}
-                </p>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  {whitelistItem.description}
-                </p>
+            <dl className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
+              <div className="space-y-1">
+                <dt className="text-xs text-muted-foreground">Trạng thái</dt>
+                <dd className="text-sm font-semibold text-foreground">
+                  {whitelistItem.authority}
+                </dd>
               </div>
+              <div className="space-y-1">
+                <dt className="text-xs text-muted-foreground">
+                  Ngày phê chuẩn
+                </dt>
+                <dd className="text-sm font-semibold text-foreground tabular-nums">
+                  {whitelistItem.verifiedAt}
+                </dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="text-xs text-muted-foreground">Mã số thuế</dt>
+                <dd className="font-mono text-sm font-semibold text-foreground tabular-nums">
+                  {whitelistItem.taxId || "Đang cập nhật"}
+                </dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="text-xs text-muted-foreground">
+                  Lý do phê duyệt
+                </dt>
+                <dd className="text-sm font-medium break-words text-foreground">
+                  {whitelistItem.verificationReason ||
+                    "Đơn vị đã hoàn tất xác minh danh tính"}
+                </dd>
+              </div>
+            </dl>
 
-              <dl className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <dt className="text-xs text-muted-foreground">Trạng thái</dt>
-                  <dd className="text-sm font-semibold text-foreground">
-                    {whitelistItem.authority}
-                  </dd>
-                </div>
-                <div className="space-y-1">
-                  <dt className="text-xs text-muted-foreground">
-                    Ngày phê chuẩn
-                  </dt>
-                  <dd className="text-sm font-semibold text-foreground tabular-nums">
-                    {whitelistItem.verifiedAt}
-                  </dd>
-                </div>
-                <div className="space-y-1">
-                  <dt className="text-xs text-muted-foreground">Mã số thuế</dt>
-                  <dd className="font-mono text-sm font-semibold text-foreground tabular-nums">
-                    {whitelistItem.taxId || "Đang cập nhật"}
-                  </dd>
-                </div>
-                <div className="space-y-1">
-                  <dt className="text-xs text-muted-foreground">
-                    Lý do phê duyệt
-                  </dt>
-                  <dd className="text-sm font-medium break-words text-foreground">
-                    {whitelistItem.verificationReason ||
-                      "Đơn vị đã hoàn tất xác minh danh tính"}
-                  </dd>
-                </div>
-              </dl>
+            <div className="space-y-2.5 p-5">
+              <p className="text-xs font-semibold text-muted-foreground">
+                Kênh liên hệ chính thống
+              </p>
 
-              <div className="space-y-2.5 p-5">
-                <p className="text-xs font-semibold text-muted-foreground">
-                  Kênh liên hệ chính thống
-                </p>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-2.5 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <PhoneCall
-                        aria-hidden="true"
-                        size={16}
-                        weight="bold"
-                        className="shrink-0"
-                      />
-                      <span className="font-mono text-sm font-semibold break-all tabular-nums">
-                        {whitelistItem.hotline}
-                      </span>
-                    </div>
-                    {whitelistItem.hotline !== "Chưa cập nhật" && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onCopy(whitelistItem.hotline, "modal-hotline")
-                        }
-                        className="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-semibold hover:bg-emerald-500/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                      >
-                        {copiedKey === "modal-hotline" ? (
-                          <>
-                            <Check aria-hidden="true" size={14} weight="bold" />
-                            <span>Đã chép</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy aria-hidden="true" size={14} />
-                            <span>Sao chép</span>
-                          </>
-                        )}
-                      </button>
-                    )}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-2.5 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <PhoneCall
+                      aria-hidden="true"
+                      size={16}
+                      weight="bold"
+                      className="shrink-0"
+                    />
+                    <span className="font-mono text-sm font-semibold break-all tabular-nums">
+                      {whitelistItem.hotline}
+                    </span>
                   </div>
+                  {whitelistItem.hotline !== "Chưa cập nhật" && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onCopy(whitelistItem.hotline, "modal-hotline")
+                      }
+                      className="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-semibold hover:bg-emerald-500/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      {copiedKey === "modal-hotline" ? (
+                        <>
+                          <Check aria-hidden="true" size={14} weight="bold" />
+                          <span>Đã chép</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy aria-hidden="true" size={14} />
+                          <span>Sao chép</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
 
-                  <div className="flex items-center justify-between gap-3 rounded-lg border border-sky-500/20 bg-sky-500/10 px-3.5 py-2.5 text-sky-900 dark:bg-sky-500/15 dark:text-sky-200">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Globe
-                        aria-hidden="true"
-                        size={16}
-                        weight="bold"
-                        className="shrink-0"
-                      />
-                      <span className="font-mono text-sm font-medium break-all">
-                        {whitelistItem.website}
-                      </span>
-                    </div>
-                    {whitelistItem.website !== "Chưa cập nhật" && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onCopy(whitelistItem.website, "modal-website")
-                        }
-                        className="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-semibold hover:bg-sky-500/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                      >
-                        {copiedKey === "modal-website" ? (
-                          <>
-                            <Check aria-hidden="true" size={14} weight="bold" />
-                            <span>Đã chép</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy aria-hidden="true" size={14} />
-                            <span>Sao chép</span>
-                          </>
-                        )}
-                      </button>
-                    )}
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-sky-500/20 bg-sky-500/10 px-3.5 py-2.5 text-sky-900 dark:bg-sky-500/15 dark:text-sky-200">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Globe
+                      aria-hidden="true"
+                      size={16}
+                      weight="bold"
+                      className="shrink-0"
+                    />
+                    <span className="font-mono text-sm font-medium break-all">
+                      {whitelistItem.website}
+                    </span>
                   </div>
+                  {whitelistItem.website !== "Chưa cập nhật" && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onCopy(whitelistItem.website, "modal-website")
+                      }
+                      className="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-semibold hover:bg-sky-500/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      {copiedKey === "modal-website" ? (
+                        <>
+                          <Check aria-hidden="true" size={14} weight="bold" />
+                          <span>Đã chép</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy aria-hidden="true" size={14} />
+                          <span>Sao chép</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
+          </div>
 
-            {/* Footer */}
-            <div className="flex items-center justify-end gap-2 border-t border-border/70 bg-muted/30 px-5 py-3.5">
-              <button
-                type="button"
-                onClick={onClose}
-                className="inline-flex min-h-10 cursor-pointer items-center rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs transition-[opacity,transform] duration-120 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97]"
-              >
-                Đóng thông tin
-              </button>
-            </div>
-          </motion.div>
-        </motion.div>
+          {/* Footer */}
+          <div className="flex items-center justify-end gap-2 border-t border-border/70 bg-muted/30 px-5 py-3.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex min-h-10 cursor-pointer items-center rounded-lg bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs transition-[opacity,transform] duration-120 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97]"
+            >
+              Đóng thông tin
+            </button>
+          </div>
+        </DialogContent>
       )}
-    </AnimatePresence>
+    </Dialog>
   )
 }

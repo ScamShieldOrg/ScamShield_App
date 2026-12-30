@@ -11,14 +11,13 @@ import {
   Eye,
   Target,
   ShieldCheck,
-  ArrowClockwise,
-  WarningCircle,
 } from "@phosphor-icons/react"
 import type { Icon } from "@phosphor-icons/react"
-import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useEducationHub } from "@/features/education/hooks/use-education-hub"
 import { PageInfoTooltip } from "@/components/shared/page-info-tooltip"
+import { EmptySearchState } from "@/components/shared/empty-search-state"
+import { ErrorRecoveryWidget } from "@/components/shared/error-recovery-widget"
 import {
   useScamCheckTheme,
   type ScamCheckThemeConfig,
@@ -70,6 +69,10 @@ export default function GuestEducationHubPage() {
           scenarios={hub.scenarios}
           total={hub.totalScenarios}
           loading={loading}
+          activeCategoryLabel={
+            hub.filters.categories.find((c) => c.code === categoryCode)?.name
+          }
+          onResetCategory={() => setCategoryCode(undefined)}
         />
       )}
     </ScamAmbientBackdrop>
@@ -136,10 +139,14 @@ function LibrarySection({
   scenarios,
   total,
   loading,
+  activeCategoryLabel,
+  onResetCategory,
 }: {
   scenarios: EducationContent[]
   total: number
   loading: boolean
+  activeCategoryLabel?: string
+  onResetCategory: () => void
 }) {
   return (
     <section className="mx-auto mb-16 w-full max-w-7xl px-4">
@@ -154,9 +161,32 @@ function LibrarySection({
       </div>
 
       {scenarios.length === 0 ? (
-        <p className="py-16 text-center text-sm font-medium text-slate-400">
-          Chưa có ca giải phẫu nào trong danh mục này.
-        </p>
+        <div className="py-8">
+          <EmptySearchState
+            title={
+              activeCategoryLabel
+                ? `Chưa có ca nào thuộc “${activeCategoryLabel}”`
+                : "Chưa có ca giải phẫu nào"
+            }
+            subtitle={
+              activeCategoryLabel
+                ? "Bỏ bộ lọc danh mục để xem toàn bộ thư viện thủ đoạn thực địa"
+                : "Thư viện đang được cập nhật thêm các tình huống mới"
+            }
+            suggestions={
+              activeCategoryLabel
+                ? [
+                    {
+                      id: "reset-category",
+                      filterLabel: activeCategoryLabel,
+                      resultHint: "Xem tất cả danh mục",
+                      onLoosen: onResetCategory,
+                    },
+                  ]
+                : []
+            }
+          />
+        </div>
       ) : (
         <div
           className={cn(
@@ -333,14 +363,13 @@ function ErrorState({
   onRetry: () => void
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-4 px-4 py-20 text-center">
-      <WarningCircle weight="fill" className="text-5xl text-red-500" />
-      <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-        {message}
-      </p>
-      <Button onClick={onRetry} variant="outline" className="gap-2">
-        <ArrowClockwise weight="bold" /> Thử lại
-      </Button>
+    <div className="mx-auto w-full max-w-7xl px-4 py-12">
+      <ErrorRecoveryWidget
+        headerTitle="Học viện phòng chống lừa đảo"
+        title="Không thể tải thư viện tình huống"
+        message={message}
+        onRetry={onRetry}
+      />
     </div>
   )
 }

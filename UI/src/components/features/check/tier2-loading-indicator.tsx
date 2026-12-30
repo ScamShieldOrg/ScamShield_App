@@ -1,9 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { motion, useReducedMotion } from "motion/react"
-import { CheckCircle, CircleNotch, Clock } from "@phosphor-icons/react"
-import { cn } from "@/lib/utils"
+import { useEffect, useMemo, useState } from "react"
+import { motion } from "motion/react"
+import {
+  AgentTaskSteps,
+  ThinkingText,
+} from "@/components/features/check/agent-task-steps"
 
 /**
  * A stage the calling flow actually observes. Omit it when the caller cannot
@@ -23,19 +25,14 @@ export function Tier2LoadingIndicator({
   inputType = "TEXT",
   stage,
 }: Tier2LoadingIndicatorProps) {
-  const prefersReduced = useReducedMotion()
   const [seconds, setSeconds] = useState(0)
-  const [tabVisible, setTabVisible] = useState(true)
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       setSeconds((prev) => prev + 1)
     }, 1000)
-    const onVisibility = () => setTabVisible(!document.hidden)
-    document.addEventListener("visibilitychange", onVisibility)
     return () => {
       window.clearInterval(timer)
-      document.removeEventListener("visibilitychange", onVisibility)
     }
   }, [])
 
@@ -61,12 +58,27 @@ export function Tier2LoadingIndicator({
     return "Đang rà soát danh sách cảnh báo, đường dẫn và các dấu hiệu thao túng."
   })()
 
-  const steps = aiEligible
-    ? [
-        "Đối chiếu danh sách cảnh báo & danh bạ xác minh",
-        "Phân tích chuyên sâu từ chuyên gia AI",
-      ]
-    : ["Đối chiếu danh sách cảnh báo & danh bạ xác minh"]
+  const steps = useMemo(
+    () =>
+      aiEligible
+        ? [
+            {
+              label: "Đối chiếu danh sách cảnh báo & danh bạ xác minh",
+              meta: "Tầng 1",
+            },
+            {
+              label: "Phân tích chuyên sâu từ chuyên gia AI",
+              meta: "Tầng 2",
+            },
+          ]
+        : [
+            {
+              label: "Đối chiếu danh sách cảnh báo & danh bạ xác minh",
+              meta: "Tầng 1",
+            },
+          ],
+    [aiEligible]
+  )
 
   const activeIndex =
     stage === "AI_ANALYSIS" && aiEligible
@@ -74,8 +86,24 @@ export function Tier2LoadingIndicator({
       : stage === "CURATED_LOOKUP"
         ? 0
         : aiEligible
-          ? (seconds >= 2 ? 1 : 0)
+          ? seconds >= 2
+            ? 1
+            : 0
           : 0
+
+  const thoughts = useMemo(() => {
+    if (!aiEligible) {
+      return [
+        "Chuẩn hóa định danh và đối chiếu cơ sở dữ liệu cảnh báo cộng đồng",
+        "Kiểm tra khớp với danh bạ tổ chức và ngân hàng đã xác minh",
+      ]
+    }
+    return [
+      "Tách trích đường dẫn, số điện thoại và số tài khoản trong nội dung",
+      "Đối chiếu danh sách cảnh báo cộng đồng và danh bạ chính thống",
+      "Đánh giá dấu hiệu giả mạo, tạo áp lực khẩn cấp hoặc yêu cầu chuyển tiền",
+    ]
+  }, [aiEligible])
 
   return (
     <motion.div
@@ -85,117 +113,30 @@ export function Tier2LoadingIndicator({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -4 }}
       transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-      className="relative w-full space-y-4 overflow-hidden rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm dark:border-white/12 dark:shadow-[inset_0_1px_0_rgb(255,255,255,0.06)]"
+      className="relative w-full space-y-3 overflow-hidden rounded-2xl border border-border bg-card/95 p-4 text-card-foreground shadow-sm sm:p-5 dark:border-white/12"
     >
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-sky-500/25 bg-sky-500/10 text-sky-700 dark:border-sky-400/25 dark:bg-sky-500/15 dark:text-sky-300">
-            <div className="inline-flex motion-safe:animate-spin">
-              <CircleNotch aria-hidden="true" size={18} weight="bold" />
-            </div>
-          </div>
-          <div className="min-w-0 space-y-1">
-            <h3 className="font-heading text-sm font-semibold tracking-[-0.01em] text-foreground">
-              {headline}
-            </h3>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {subtitle}
-            </p>
-          </div>
-        </div>
-
-        <span
-          aria-label={`Đã chờ ${seconds} giây`}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2.5 py-1 font-mono text-xs font-medium text-muted-foreground tabular-nums dark:border-white/10"
-        >
-          <Clock aria-hidden="true" size={13} weight="bold" />
-          <span>{seconds}s</span>
-        </span>
+      <div className="space-y-1">
+        <ThinkingText
+          thinkingLabel={headline}
+          thoughts={thoughts}
+          defaultExpanded={false}
+        />
+        <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+          {subtitle}
+        </p>
       </div>
 
-      {/* Smooth GPU-only Railway-style scanning beam (auto-pauses when tab is hidden) */}
-      <div
-        aria-hidden="true"
-        className="relative h-1 w-full overflow-hidden rounded-full bg-muted"
-      >
-        {prefersReduced || !tabVisible ? (
-          <div className="h-full w-1/2 rounded-full bg-primary/60" />
-        ) : (
-          <motion.div
-            className="h-full w-1/3 rounded-full bg-gradient-to-r from-transparent via-primary to-transparent"
-            initial={{ x: "-100%" }}
-            animate={{ x: "400%" }}
-            transition={{
-              duration: 1.35,
-              ease: "easeInOut",
-              repeat: Infinity,
-            }}
-          />
-        )}
-      </div>
-
-      {activeIndex >= 0 && (
-        <div className="divide-y divide-border/70 border-t border-border/70 pt-2">
-          {steps.map((step, index) => {
-            const state =
-              index < activeIndex
-                ? "done"
-                : index === activeIndex
-                  ? "active"
-                  : "pending"
-
-            return (
-              <div
-                key={step}
-                className="flex items-center justify-between gap-3 py-2 text-xs"
-              >
-                <div className="flex items-center gap-2">
-                  {state === "done" ? (
-                    <CheckCircle
-                      aria-hidden="true"
-                      size={16}
-                      weight="fill"
-                      className="shrink-0 text-emerald-600 dark:text-emerald-400"
-                    />
-                  ) : state === "active" ? (
-                    <div className="inline-flex shrink-0 motion-safe:animate-spin">
-                      <CircleNotch
-                        aria-hidden="true"
-                        size={16}
-                        weight="bold"
-                        className="text-primary"
-                      />
-                    </div>
-                  ) : (
-                    <Clock
-                      aria-hidden="true"
-                      size={16}
-                      className="shrink-0 text-muted-foreground"
-                    />
-                  )}
-                  <span
-                    className={cn(
-                      "font-medium",
-                      state === "pending"
-                        ? "text-muted-foreground"
-                        : "text-foreground"
-                    )}
-                  >
-                    {step}
-                  </span>
-                </div>
-                <span className="shrink-0 text-muted-foreground">
-                  {state === "done"
-                    ? "Hoàn tất"
-                    : state === "active"
-                      ? "Đang xử lý"
-                      : "Chờ"}
-                </span>
-              </div>
-            )
-          })}
-        </div>
-      )}
+      <AgentTaskSteps
+        steps={steps}
+        activeIndex={activeIndex}
+        elapsedSeconds={seconds}
+        workingLabel={
+          activeIndex === 1 && aiEligible
+            ? "AI đang phân tích"
+            : "Đang tra cứu dữ liệu"
+        }
+        ariaLabel="Tiến trình kiểm tra an toàn"
+      />
     </motion.div>
   )
 }

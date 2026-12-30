@@ -10,6 +10,7 @@ import {
   InputOTPSlot,
 } from "@/components/ui/input-otp"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 
 export interface InputOTPPatternProps {
   label?: string
@@ -125,8 +126,6 @@ export function OtpVerificationPopup({
     }
   }, [externalError])
 
-  if (!isOpen) return null
-
   function handleSubmit(e?: React.FormEvent) {
     if (e) e.preventDefault()
     if (otp.length < 6) {
@@ -138,12 +137,16 @@ export function OtpVerificationPopup({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex animate-in items-center justify-center bg-black/60 p-4 backdrop-blur-xs duration-200 fade-in">
-      <div
-        className="relative w-full max-w-md animate-in rounded-2xl border border-[#D1DEFF] bg-white p-6 shadow-2xl duration-200 zoom-in-95 dark:border-border dark:bg-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="otp-popup-title"
+    <Dialog
+      open={isOpen}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !isLoading) onClose()
+      }}
+    >
+      <DialogContent
+        variant="modal"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        className="w-full max-w-md rounded-2xl border border-[#D1DEFF] bg-white p-6 shadow-2xl dark:border-border dark:bg-card"
       >
         {/* Close Button */}
         <button
@@ -161,12 +164,9 @@ export function OtpVerificationPopup({
           <div className="mb-3 flex size-12 items-center justify-center rounded-full bg-[#EAEDFF] text-[#131A33] dark:bg-primary/20 dark:text-primary">
             <ShieldCheck size={28} weight="fill" />
           </div>
-          <h2
-            id="otp-popup-title"
-            className="text-lg font-bold text-[#131B2E] dark:text-foreground"
-          >
+          <DialogTitle className="text-lg font-bold text-[#131B2E] dark:text-foreground">
             Xác thực số điện thoại
-          </h2>
+          </DialogTitle>
           <p className="mt-1 max-w-xs text-xs leading-relaxed text-[#545D7C] dark:text-muted-foreground">
             Vui lòng nhập mã OTP 6 chữ số{" "}
             {phoneNumber ? (
@@ -220,7 +220,7 @@ export function OtpVerificationPopup({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }
