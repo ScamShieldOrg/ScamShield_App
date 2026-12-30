@@ -1,0 +1,101 @@
+/* Lucian UX/UI Prompt theme tokens · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/
+   Mapped to ScamShield VN Shield Emerald (#059669 / #10B981 / #34D399) and OKLCH surface/border/text tokens. */
+:root {
+  color-scheme: light;
+  --ux-page: var(--background);
+  --ux-surface: var(--card);
+  --ux-surface-2: var(--muted);
+  --ux-surface-3: var(--secondary);
+  --ux-ink: var(--foreground);
+  --ux-ink-2: var(--muted-foreground);
+  --ux-ink-3: color-mix(in oklch, var(--muted-foreground) 78%, var(--background));
+  --ux-line: var(--border);
+  --ux-line-2: color-mix(in oklch, var(--foreground) 16%, transparent);
+  --ux-accent: #059669;
+  --ux-accent-2: #10B981;
+  --ux-accent-soft: rgba(5, 150, 105, 0.12);
+  --ux-accent-ink: #FFFFFF;
+  --ux-mint: #059669;
+  --ux-warn: #D97706;
+  --ux-danger: #DC2626;
+  --ux-glass: rgba(255, 255, 255, 0.72);
+  --ux-glass-line: rgba(255, 255, 255, 0.88);
+  --ux-shadow: rgba(15, 23, 42, 0.12);
+  --ux-shadow-strong: rgba(15, 23, 42, 0.24);
+  --ux-grad: linear-gradient(120deg, #059669, #10B981 55%, #34D399);
+  --ux-ease: cubic-bezier(.2, .8, .2, 1);
+  --ux-spring: cubic-bezier(.34, 1.45, .64, 1);
+}
+
+.dark,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ux-page: var(--background);
+  --ux-surface: var(--card);
+  --ux-surface-2: var(--muted);
+  --ux-surface-3: var(--secondary);
+  --ux-ink: var(--foreground);
+  --ux-ink-2: var(--muted-foreground);
+  --ux-ink-3: color-mix(in oklch, var(--muted-foreground) 72%, var(--background));
+  --ux-line: var(--border);
+  --ux-line-2: rgba(255, 255, 255, 0.16);
+  --ux-accent: #10B981;
+  --ux-accent-2: #34D399;
+  --ux-accent-soft: rgba(16, 185, 129, 0.16);
+  --ux-accent-ink: #071A12;
+  --ux-mint: #34D399;
+  --ux-warn: #FBBF24;
+  --ux-danger: #F87171;
+  --ux-glass: rgba(255, 255, 255, 0.07);
+  --ux-glass-line: rgba(255, 255, 255, 0.18);
+  --ux-shadow: rgba(0, 0, 0, 0.45);
+  --ux-shadow-strong: rgba(0, 0, 0, 0.72);
+  --ux-grad: linear-gradient(120deg, #059669, #10B981 55%, #34D399);
+}
+
+.ux,
+.ux *,
+.ux *::before,
+.ux *::after {
+  box-sizing: border-box;
+}
+
+.ux {
+  font-family: inherit;
+  color: var(--ux-ink);
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.01em;
+  -webkit-tap-highlight-color: transparent;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+:where(.ux) :is(button, input, textarea, select) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(.ux) button {
+  cursor: pointer;
+}
+
+.ux :focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 3px;
+}
+
+.ux [hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ux,
+  .ux *,
+  .ux *::before,
+  .ux *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

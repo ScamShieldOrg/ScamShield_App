@@ -1,0 +1,29 @@
+/* Lucian UX/UI Prompt #061 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#061 */
+.u061{position:relative;width:100%;max-width:100%;border-radius:16px;background:var(--ux-surface);overflow:hidden;isolation:isolate}
+.u061-th{position:relative;display:block;width:100%;border:0;padding:0;border-radius:12px;overflow:hidden;background:var(--ux-surface-2);cursor:zoom-in;transition:transform .35s var(--ux-spring),opacity .2s}
+.u061-th:hover{transform:scale(.985)}
+.u061-th:focus-visible{outline:2px solid var(--ux-accent);outline-offset:2px}
+.u061-th.away{opacity:.25}
+.u061-th img{display:block;margin:0 auto;max-height:65dvh;max-width:100%;object-fit:contain;border-radius:12px}
+.u061-th-hint{position:absolute;right:10px;bottom:10px;padding:4px 9px;border-radius:999px;background:rgba(7,7,12,.68);color:#fff;font-size:11px;font-weight:750;pointer-events:none}
+.u061-portal{position:fixed;inset:0;z-index:100;isolation:isolate}
+.u061-scrim{position:fixed;inset:0;z-index:5;background:#07070C;opacity:0;pointer-events:none;transition:opacity .4s}
+.u061-portal.is-open .u061-scrim{opacity:var(--so,.92);pointer-events:auto}
+.u061-view{position:fixed;z-index:6;inset:0;overflow:hidden;touch-action:none;display:grid;place-items:center}
+.u061-img{position:relative;max-width:92vw;max-height:84dvh;transform-origin:center center;transition:transform .4s var(--ux-ease);cursor:grab;user-select:none}
+.u061-img.now{transition:none;cursor:grabbing}
+.u061-img img{display:block;max-width:92vw;max-height:84dvh;object-fit:contain;border-radius:12px;pointer-events:none;box-shadow:0 24px 64px -16px rgba(0,0,0,.65)}
+.u061-ui{position:fixed;inset:0;z-index:7;pointer-events:none;opacity:0;transition:opacity .28s}
+.u061-portal.is-open.is-ready .u061-ui{opacity:1}
+.u061-x{position:absolute;right:16px;top:16px;width:42px;height:42px;border:0;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff;pointer-events:auto;transition:transform .3s var(--ux-spring),background .2s}
+.u061-x:hover{background:rgba(0,0,0,.8)}
+.u061-x:active{transform:scale(.88)}
+.u061-x:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.u061-x svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.u061-cap{position:absolute;left:20px;right:20px;bottom:20px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;color:#fff;text-shadow:0 1px 12px rgba(0,0,0,.55)}
+.u061-cap b{display:block;font-size:15px;font-weight:800;letter-spacing:-.02em}
+.u061-cap small{font-size:12px;font-weight:600;opacity:.85}
+.u061-cap em{font-style:normal;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;padding:5px 10px;border-radius:999px;background:rgba(0,0,0,.5)}
+.u061-zoom{position:absolute;left:50%;top:18px;transform:translateX(-50%);height:30px;padding:0 12px;border-radius:999px;display:inline-flex;align-items:center;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:800;opacity:0;transition:opacity .25s}
+.u061-portal.is-zoom .u061-zoom{opacity:1}
+@media (prefers-reduced-motion: reduce){.u061-th,.u061-scrim,.u061-img,.u061-ui,.u061-zoom{transition:none}}

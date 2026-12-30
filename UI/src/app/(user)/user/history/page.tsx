@@ -1,9 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AnimatePresence, MotionConfig, motion } from "motion/react"
-import { ArrowCounterClockwise, Trash } from "@phosphor-icons/react"
-import { toast } from "react-toastify"
+import { AnimatePresence, MotionConfig } from "motion/react"
 import { HistoryFilterBar } from "@/components/features/history/history-filter-bar"
 import { HistoryRiskPills } from "@/components/features/history/history-risk-pills"
 import { HistoryDataTable } from "@/components/features/history/history-data-table"
@@ -14,6 +12,8 @@ import {
   hasActiveHistoryFilters,
 } from "@/components/features/history/history-helpers"
 import { ScamErrorCallout } from "@/components/features/check/scam-error-callout"
+import { LucianUndoSnackbar } from "@/components/lucian/lucian-swipe-undo"
+import { lucianToast } from "@/lib/lucian-toast"
 import {
   getScamCheckHistory,
   deleteHistoryItems,
@@ -51,7 +51,6 @@ export default function UserHistoryPage() {
     useState<PendingDelete | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
-  const [undoSecondsLeft, setUndoSecondsLeft] = useState(UNDO_SECONDS)
   const [hasLoaded, setHasLoaded] = useState(false)
 
   const requestKey = `${debouncedSearch}|${timeRange}|${scamType}|${riskStatus}|${currentPage}|${refreshKey}`
@@ -139,7 +138,7 @@ export default function UserHistoryPage() {
 
     try {
       await deleteHistoryItems(target.ids)
-      toast.success(`Đã xóa ${target.count} bản ghi lịch sử`)
+      lucianToast.success(`Đã xóa ${target.count} bản ghi lịch sử`)
       setLastFailedDelete(null)
       setSelectedIds([])
       setRefreshKey((prev) => prev + 1)
@@ -156,24 +155,6 @@ export default function UserHistoryPage() {
     }
   }, [])
 
-  // Countdown for undoable delete bar
-  useEffect(() => {
-    if (!pendingDelete) return
-
-    const interval = window.setInterval(() => {
-      setUndoSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(interval)
-          void commitDelete(pendingDelete)
-          return 0
-        }
-        return prev - 1
-      })
-    }, 1000)
-
-    return () => window.clearInterval(interval)
-  }, [pendingDelete, commitDelete])
-
   // Keyboard Ctrl+Z / Cmd+Z to undo pending delete
   useEffect(() => {
     if (!pendingDelete) return
@@ -182,7 +163,6 @@ export default function UserHistoryPage() {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
         event.preventDefault()
         setPendingDelete(null)
-        setUndoSecondsLeft(UNDO_SECONDS)
       }
     }
 
@@ -273,13 +253,20 @@ export default function UserHistoryPage() {
 
     setDeleteError(null)
     setSelectedIds([])
-    setUndoSecondsLeft(UNDO_SECONDS)
     setPendingDelete({ ids: targetIds, count: targetIds.length })
+  }
+
+  const handleRequestDeleteItem = (id: string) => {
+    setDeleteError(null)
+    setSelectedIds((prev) => prev.filter((itemId) => itemId !== id))
+    setPendingDelete((prev) => {
+      const merged = prev ? Array.from(new Set([...prev.ids, id])) : [id]
+      return { ids: merged, count: merged.length }
+    })
   }
 
   const handleUndoDelete = () => {
     setPendingDelete(null)
-    setUndoSecondsLeft(UNDO_SECONDS)
   }
 
   const handleRetryFetch = () => {
@@ -309,63 +296,6 @@ export default function UserHistoryPage() {
         />
 
         <AnimatePresence initial={false}>
-          {pendingDelete && (
-            <motion.div
-              key="history-undo-bar"
-              role="status"
-              aria-live="polite"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-amber-950 sm:flex-row sm:items-center sm:justify-between dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-100"
-            >
-              <div className="flex items-center gap-2.5 text-sm">
-                <Trash
-                  aria-hidden="true"
-                  size={18}
-                  weight="bold"
-                  className="shrink-0 text-amber-800 dark:text-amber-300"
-                />
-                <p className="leading-relaxed">
-                  Sẽ xóa{" "}
-                  <strong className="tabular-nums">
-                    {pendingDelete.count}
-                  </strong>{" "}
-                  bản ghi lịch sử sau{" "}
-                  <strong className="font-mono tabular-nums">
-                    {undoSecondsLeft}s
-                  </strong>{" "}
-                  <span className="hidden text-xs opacity-80 sm:inline">
-                    (nhấn Ctrl+Z để hoàn tác)
-                  </span>
-                </p>
-              </div>
-
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleUndoDelete}
-                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground shadow-xs transition-[opacity,transform] duration-120 hover:opacity-90 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  <ArrowCounterClockwise
-                    aria-hidden="true"
-                    size={14}
-                    weight="bold"
-                  />
-                  <span>Hoàn tác</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void commitDelete(pendingDelete)}
-                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-amber-700/25 bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-amber-300/25"
-                >
-                  <span>Xóa ngay</span>
-                </button>
-              </div>
-            </motion.div>
-          )}
-
           {fetchError && (
             <ScamErrorCallout
               key="history-fetch-error"
@@ -401,11 +331,21 @@ export default function UserHistoryPage() {
           onToggleSelect={handleToggleSelect}
           onToggleSelectAll={handleToggleSelectAll}
           onDeleteSelected={handleRequestDeleteSelected}
+          onDeleteItem={handleRequestDeleteItem}
           isLoading={isLoading}
           isDeleting={isDeleting}
           hasActiveFilters={filtersActive}
           onResetFilters={handleResetFilters}
         />
+
+        {pendingDelete && (
+          <LucianUndoSnackbar
+            count={pendingDelete.count}
+            durationMs={UNDO_SECONDS * 1000}
+            onUndo={handleUndoDelete}
+            onCommit={() => void commitDelete(pendingDelete)}
+          />
+        )}
 
         <HistoryPagination
           currentPage={currentPage}

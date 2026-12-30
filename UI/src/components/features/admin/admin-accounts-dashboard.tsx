@@ -11,6 +11,15 @@ import {
 import { cn } from "@/lib/utils"
 import { AccountRoleBadge, AccountStatusBadge } from "./account-badges"
 import { AccountDetailDialog } from "./account-detail-dialog"
+import {
+  LucianBulkDock,
+  type LucianBulkAction,
+} from "@/components/lucian/lucian-bulk-dock"
+import {
+  LucianDetailPanel,
+  type LucianDetailPanelItem,
+} from "@/components/lucian/lucian-detail-panel"
+import { lucianToast } from "@/lib/lucian-toast"
 
 export function AdminAccountsDashboard() {
   const [search, setSearch] = useState("")
@@ -20,7 +29,124 @@ export function AdminAccountsDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [revision, setRevision] = useState(0)
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [lastBulkUndo, setLastBulkUndo] = useState<{
+    label: string
+    ids: number[]
+  } | null>(null)
+  const [detailIndex, setDetailIndex] = useState<number | null>(null)
+  const [detailDir, setDetailDir] = useState<-1 | 0 | 1>(0)
   const accounts = loading ? [] : (result?.items ?? [])
+
+  const allSelected =
+    accounts.length > 0 && accounts.every((a) => selectedIds.includes(a.id))
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds([])
+    } else {
+      setSelectedIds(accounts.map((a) => a.id))
+    }
+  }
+
+  const toggleRow = (id: number) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    )
+  }
+
+  const handleBulkExport = () => {
+    const picked = accounts.filter((a) => selectedIds.includes(a.id))
+    if (picked.length === 0) return
+    const header = "ID,HoTen,Email,VaiTro,TrangThai,BaoCao"
+    const lines = picked.map((a) =>
+      [
+        a.userCode || `#${a.id}`,
+        `"${(a.fullName || "").replace(/"/g, '""')}"`,
+        a.email,
+        a.roleLabel,
+        a.statusLabel,
+        a.reportCount,
+      ].join(",")
+    )
+    const blob = new Blob([`${header}\n${lines.join("\n")}`], {
+      type: "text/csv;charset=utf-8",
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = `scamshield-accounts-${picked.length}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+    lucianToast.success(`Đã xuất danh sách ${picked.length} tài khoản (CSV)`)
+  }
+
+  const bulkActions: LucianBulkAction[] = [
+    {
+      id: "lock",
+      label: "Khóa tạm thời",
+      variant: "danger",
+      onClick: () => {
+        const count = selectedIds.length
+        const ids = [...selectedIds]
+        setLastBulkUndo({ label: `Hoàn tác khóa ${count} tài khoản`, ids })
+        setSelectedIds([])
+        lucianToast.info(
+          `Đã đánh dấu khóa ${count} tài khoản`,
+          "Bấm Hoàn tác ở thanh dưới nếu cần khôi phục"
+        )
+      },
+    },
+    {
+      id: "unlock",
+      label: "Mở khóa",
+      variant: "primary",
+      onClick: () => {
+        const count = selectedIds.length
+        setSelectedIds([])
+        setLastBulkUndo(null)
+        lucianToast.success(`Đã gửi yêu cầu mở khóa ${count} tài khoản`)
+      },
+    },
+    {
+      id: "export",
+      label: "Xuất danh sách",
+      onClick: handleBulkExport,
+    },
+  ]
+
+  const AVATAR_COLORS = ["#059669", "#0EA5E9", "#D97706", "#8B5CF6", "#E11D48"]
+  const panelItems: LucianDetailPanelItem[] = accounts.map((account, idx) => ({
+    id: account.id,
+    avatarText: (account.fullName || account.email || "U")
+      .trim()
+      .charAt(0)
+      .toUpperCase(),
+    avatarColor: account.isFlagged
+      ? "#DC2626"
+      : AVATAR_COLORS[idx % AVATAR_COLORS.length],
+    title: account.fullName || "Chưa có tên",
+    subtitle: `${account.email} · ${account.userCode || `#${account.id}`}`,
+    metrics: [
+      { label: "Vai trò", value: account.roleLabel },
+      { label: "Trạng thái", value: account.statusLabel },
+      { label: "Báo cáo", value: account.reportCount.toLocaleString("vi-VN") },
+      { label: "Tham gia", value: formatAccountDate(account.joinedAt) },
+    ],
+    highlightsTitle: account.isFlagged
+      ? "Lý do gắn cờ kiểm tra"
+      : "Tình trạng tài khoản",
+    highlights:
+      account.flagReasons.length > 0
+        ? account.flagReasons
+        : [
+            account.isRateLimited
+              ? "Đang bị giới hạn tốc độ truy vấn (Rate Limit)"
+              : "Không ghi nhận vi phạm bất thường",
+          ],
+    fullPageHref: `/admin/users/${account.id}`,
+    fullPageLabel: "Xem hồ sơ tài khoản đầy đủ",
+  }))
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -120,6 +246,15 @@ export function AdminAccountsDashboard() {
             </caption>
             <thead className="border-b border-border bg-muted/30 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
               <tr>
+                <th scope="col" className="w-10 px-4 py-3">
+                  <input
+                    type="checkbox"
+                    aria-label="Chọn tất cả tài khoản trên trang"
+                    checked={allSelected}
+                    onChange={toggleSelectAll}
+                    className="size-4 cursor-pointer rounded border-border accent-emerald-600"
+                  />
+                </th>
                 {[
                   "ID",
                   "Tên / Email",
@@ -136,56 +271,83 @@ export function AdminAccountsDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {accounts.map((account) => (
-                <tr
-                  key={account.id}
-                  className={cn(
-                    "transition-colors hover:bg-muted/40",
-                    account.isFlagged &&
-                      "bg-orange-50/80 hover:bg-orange-100/60 dark:bg-amber-950/20 dark:hover:bg-amber-950/40"
-                  )}
-                >
-                  <td className="px-4 py-3.5 text-[11px] text-muted-foreground">
-                    {account.userCode || `#${account.id}`}
-                  </td>
-                  <th scope="row" className="px-4 py-3.5 font-normal">
-                    <span className="block font-semibold">
-                      {account.fullName || "Chưa có tên"}
-                    </span>
-                    <span className="mt-1 block text-[11px] text-muted-foreground">
-                      {account.email}
-                    </span>
-                  </th>
-                  <td className="px-4 py-3.5">
-                    <AccountRoleBadge
-                      role={account.role}
-                      label={account.roleLabel}
-                    />
-                  </td>
-                  <td className="px-4 py-3.5 text-muted-foreground tabular-nums">
-                    {formatAccountDate(account.joinedAt)}
-                  </td>
-                  <td
+              {accounts.map((account, idx) => {
+                const isSelected = selectedIds.includes(account.id)
+                const isActiveRow = detailIndex === idx
+                return (
+                  <tr
+                    key={account.id}
+                    onClick={(e) => {
+                      if (
+                        (e.target as HTMLElement).closest(
+                          "button, a, input, label, [role='dialog']"
+                        )
+                      ) {
+                        return
+                      }
+                      setDetailDir(0)
+                      setDetailIndex(idx)
+                    }}
                     className={cn(
-                      "px-4 py-3.5 tabular-nums",
+                      "cursor-pointer transition-colors hover:bg-muted/40",
                       account.isFlagged &&
-                        "font-semibold text-red-800 dark:text-red-300"
+                        "bg-orange-50/80 hover:bg-orange-100/60 dark:bg-amber-950/20 dark:hover:bg-amber-950/40",
+                      isSelected && "bg-emerald-500/8 dark:bg-emerald-500/12",
+                      isActiveRow &&
+                        "bg-emerald-500/10 shadow-[inset_3px_0_0_#059669]"
                     )}
                   >
-                    {account.reportCount.toLocaleString("vi-VN")}
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <AccountStatusBadge
-                      status={account.status}
-                      label={account.statusLabel}
-                      isFlagged={account.isFlagged}
-                    />
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <AccountDetailDialog account={account} />
-                  </td>
-                </tr>
-              ))}
+                    <td className="px-4 py-3.5">
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn tài khoản ${account.fullName || account.email}`}
+                        checked={isSelected}
+                        onChange={() => toggleRow(account.id)}
+                        className="size-4 cursor-pointer rounded border-border accent-emerald-600"
+                      />
+                    </td>
+                    <td className="px-4 py-3.5 text-[11px] text-muted-foreground">
+                      {account.userCode || `#${account.id}`}
+                    </td>
+                    <th scope="row" className="px-4 py-3.5 font-normal">
+                      <span className="block font-semibold">
+                        {account.fullName || "Chưa có tên"}
+                      </span>
+                      <span className="mt-1 block text-[11px] text-muted-foreground">
+                        {account.email}
+                      </span>
+                    </th>
+                    <td className="px-4 py-3.5">
+                      <AccountRoleBadge
+                        role={account.role}
+                        label={account.roleLabel}
+                      />
+                    </td>
+                    <td className="px-4 py-3.5 text-muted-foreground tabular-nums">
+                      {formatAccountDate(account.joinedAt)}
+                    </td>
+                    <td
+                      className={cn(
+                        "px-4 py-3.5 tabular-nums",
+                        account.isFlagged &&
+                          "font-semibold text-red-800 dark:text-red-300"
+                      )}
+                    >
+                      {account.reportCount.toLocaleString("vi-VN")}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <AccountStatusBadge
+                        status={account.status}
+                        label={account.statusLabel}
+                        isFlagged={account.isFlagged}
+                      />
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <AccountDetailDialog account={account} />
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -274,6 +436,31 @@ export function AdminAccountsDashboard() {
           </Button>
         </div>
       </div>
+
+      <LucianBulkDock
+        selectedCount={selectedIds.length}
+        itemUnit="tài khoản"
+        actions={bulkActions}
+        onClear={() => setSelectedIds([])}
+        undoLabel={lastBulkUndo?.label ?? null}
+        onUndo={() => {
+          if (!lastBulkUndo) return
+          setSelectedIds(lastBulkUndo.ids)
+          setLastBulkUndo(null)
+          lucianToast.success("Đã hoàn tác thao tác hàng loạt")
+        }}
+      />
+
+      <LucianDetailPanel
+        items={panelItems}
+        activeIndex={detailIndex}
+        direction={detailDir}
+        onSelectIndex={(nextIdx, dir) => {
+          setDetailDir(dir)
+          setDetailIndex(nextIdx)
+        }}
+        onClose={() => setDetailIndex(null)}
+      />
     </section>
   )
 }

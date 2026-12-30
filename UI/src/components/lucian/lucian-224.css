@@ -1,0 +1,31 @@
+/* Lucian UX/UI Prompt #224 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#224 */
+.u224{position:relative;width:100%;max-width:100%;border-radius:18px;background:var(--ux-surface);box-shadow:0 0 0 1px var(--ux-line);color:var(--ux-ink);padding:16px}
+.u224-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.u224-hdr small{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--ux-ink-3)}
+.u224-an{margin:0;font-size:13.5px;line-height:1.78;font-weight:550;color:var(--ux-ink-2)}
+.u224-an>span{transition:color .2s,background-size .3s;background:linear-gradient(transparent 86%,color-mix(in srgb,var(--ux-accent) 65%,transparent) 86%) no-repeat 0 0/0 100%}
+.u224-an>span.is-hl{color:var(--ux-ink);background-size:100% 100%}
+.u224-ct{display:inline-grid;place-items:center;min-width:18px;height:18px;margin:0 2px;padding:0 4px;border:0;border-radius:5px;background:var(--ux-surface-2);box-shadow:inset 0 0 0 1px var(--ux-line);color:var(--ux-ink-2);font:inherit;font-size:10px;font-weight:900;line-height:1;vertical-align:1px;cursor:pointer;transition:background .15s,color .15s}
+.u224-ct.is-on{background:var(--ux-accent);color:var(--ux-accent-ink);box-shadow:none}
+.u224-ct:focus-visible{outline:2px solid var(--ux-accent);outline-offset:1px}
+.u224-pv{position:absolute;z-index:20;width:min(280px,calc(100% - 24px));padding:11px 12px;border-radius:13px;background:var(--ux-surface);box-shadow:0 0 0 1px var(--ux-line),0 18px 34px -12px var(--ux-shadow-strong);transform:translate(-50%,calc(-100% - 8px)) scale(.94);transform-origin:50% 100%;opacity:0;pointer-events:none;transition:opacity .15s,transform .22s cubic-bezier(.3,1.5,.5,1)}
+.u224-pv.is-on{opacity:1;transform:translate(-50%,calc(-100% - 8px))}
+.u224-pv.is-below{transform:translate(-50%,26px) scale(.94);transform-origin:50% 0}
+.u224-pv.is-below.is-on{transform:translate(-50%,26px)}
+.u224-pv header{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:800;color:var(--ux-ink-3)}
+.u224-pv header i{width:18px;height:18px;border-radius:5px;display:grid;place-items:center;color:#fff;font-style:normal;font-size:10px;font-weight:900}
+.u224-pv b{display:block;margin-top:5px;font-size:12px;font-weight:850;color:var(--ux-ink)}
+.u224-pv p{margin:4px 0 0;font-size:11px;line-height:1.5;font-weight:550;color:var(--ux-ink-2)}
+.u224-pv mark{background:color-mix(in srgb,#FACC15 45%,transparent);color:var(--ux-ink);border-radius:3px;padding:0 2px}
+.u224-sr{margin-top:14px;padding-top:12px;border-top:1px solid var(--ux-line)}
+.u224-sr>small{display:block;font-size:11px;font-weight:800;color:var(--ux-ink-3)}
+.u224-sl{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:8px}
+.u224-sc{padding:10px;border-radius:12px;background:var(--ux-surface-2);box-shadow:inset 0 0 0 1px var(--ux-line);cursor:pointer;text-align:left;border:0;color:inherit;transition:transform .25s cubic-bezier(.3,1.5,.5,1),box-shadow .2s,background .2s}
+.u224-sc.is-on{transform:translateY(-3px);background:var(--ux-surface);box-shadow:0 0 0 1.5px var(--ux-accent),0 10px 20px -12px var(--ux-shadow-strong)}
+.u224-sc header{display:flex;align-items:center;gap:6px}
+.u224-sc header i{flex:none;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;color:#fff;font-style:normal;font-size:10px;font-weight:900}
+.u224-sc header em{font-style:normal;font-size:10px;font-weight:900;color:var(--ux-ink-3)}
+.u224-sc b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:6px;font-size:11.5px;line-height:1.35;font-weight:800;color:var(--ux-ink)}
+.u224-sc small{display:block;margin-top:3px;font-size:10px;font-weight:650;color:var(--ux-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u224-sc:focus-visible{outline:2px solid var(--ux-accent);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){.u224-an>span,.u224-pv,.u224-sc{transition:none}}

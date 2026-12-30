@@ -13,6 +13,8 @@ import {
   getModeratorDashboard,
   type ModeratorDashboardData,
 } from "@/features/moderator/services/moderator-dashboard.service"
+import { LucianSkeletonCard } from "@/components/lucian/lucian-skeleton-card"
+import { LucianErrorWidget } from "@/components/lucian/lucian-error-widget"
 
 const groups = [
   {
@@ -74,29 +76,23 @@ export function ModeratorDashboard() {
       </header>
 
       {error ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-border bg-card p-5 text-sm"
-        >
-          <p>Không thể tải số liệu kiểm duyệt.</p>
-          <button
-            type="button"
-            className="mt-2 underline"
-            onClick={() => {
+        <div className="py-4">
+          <LucianErrorWidget
+            headerTitle="Tổng quan kiểm duyệt"
+            title="Không thể tải số liệu kiểm duyệt"
+            message="Máy chủ hiện chưa phản hồi. Hệ thống sẽ tự động thử kết nối lại."
+            onRetry={() => {
               setError(false)
               setAttempt((value) => value + 1)
             }}
-          >
-            Thử lại
-          </button>
+          />
         </div>
       ) : !data ? (
-        <p
-          role="status"
-          className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground"
-        >
-          Đang tải số liệu kiểm duyệt…
-        </p>
+        <LucianSkeletonCard
+          count={3}
+          variant="metric"
+          statusText="Đang tải số liệu kiểm duyệt…"
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {groups.map((group) => {

@@ -27,6 +27,10 @@ import { cn } from "@/lib/utils"
 import { useScamCheckTheme } from "@/components/features/check/scam-check-theme"
 import { ScamTactileSurface } from "@/components/features/check/scam-tactile-surface"
 import {
+  LucianSwipeDeleteButton,
+  LucianSwipeUndoRow,
+} from "@/components/lucian/lucian-swipe-undo"
+import {
   getHistoryRiskMeta,
   formatHistoryTarget,
   getHistoryTargetMeta,
@@ -41,6 +45,7 @@ interface HistoryDataTableProps {
   onToggleSelect: (id: string) => void
   onToggleSelectAll: () => void
   onDeleteSelected: () => void
+  onDeleteItem?: (id: string) => void
   isLoading?: boolean
   isDeleting?: boolean
   hasActiveFilters?: boolean
@@ -188,6 +193,7 @@ export function HistoryDataTable({
   onToggleSelect,
   onToggleSelectAll,
   onDeleteSelected,
+  onDeleteItem,
   isLoading = false,
   isDeleting = false,
   hasActiveFilters = false,
@@ -314,15 +320,14 @@ export function HistoryDataTable({
           </div>
         ) : (
           <>
-            {/* Mobile Card List (< md): Zero horizontal overflow */}
+            {/* Mobile Card List (< md): Zero horizontal overflow + Lucian #071 swipe-to-delete */}
             <ul className="divide-y divide-border/70 md:hidden">
               {items.map((item) => {
                 const isSelected = selectedIds.includes(item.id)
                 const targetMeta = getHistoryTargetMeta(item.targetType)
                 const secondaryText = getHistorySecondaryText(item.targetValue, item.snippet, item.targetType, targetMeta)
-                return (
-                  <li
-                    key={item.id}
+                const rowContent = (
+                  <div
                     className={cn(
                       "space-y-3 p-4 transition-colors",
                       theme.tableRowHover,
@@ -355,6 +360,12 @@ export function HistoryDataTable({
                           </p>
                         </div>
                       </div>
+                      {onDeleteItem && (
+                        <LucianSwipeDeleteButton
+                          ariaLabel={`Xóa bản ghi ${item.targetValue}`}
+                          onClick={() => onDeleteItem(item.id)}
+                        />
+                      )}
                     </div>
 
                     {secondaryText && (
@@ -395,6 +406,21 @@ export function HistoryDataTable({
                         </span>
                       </Link>
                     </div>
+                  </div>
+                )
+
+                return (
+                  <li key={item.id}>
+                    {onDeleteItem ? (
+                      <LucianSwipeUndoRow
+                        ariaLabel={`Bản ghi ${item.targetValue}`}
+                        onDelete={() => onDeleteItem(item.id)}
+                      >
+                        {rowContent}
+                      </LucianSwipeUndoRow>
+                    ) : (
+                      rowContent
+                    )}
                   </li>
                 )
               })}
@@ -505,23 +531,31 @@ export function HistoryDataTable({
                         </td>
 
                         <td className="px-4 py-4 text-right align-top">
-                          <Link
-                            href={`/user/history/${item.id}`}
-                            aria-label="Xem chi tiết"
-                            title="Xem chi tiết"
-                            className={cn(
-                          "group/tip relative inline-flex size-10 shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-120 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                          theme.secondaryButton
-                        )}
-                          >
-                            <Eye aria-hidden="true" size={16} weight="bold" />
-                            <span
-                              role="tooltip"
-                              className="pointer-events-none absolute -top-9 right-0 z-20 rounded-md border border-black/10 bg-popover px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-popover-foreground opacity-0 shadow-sm transition-opacity duration-150 group-hover/tip:opacity-100 group-focus-visible/tip:opacity-100 dark:border-white/12"
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <Link
+                              href={`/user/history/${item.id}`}
+                              aria-label="Xem chi tiết"
+                              title="Xem chi tiết"
+                              className={cn(
+                                "group/tip relative inline-flex size-10 shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-120 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                                theme.secondaryButton
+                              )}
                             >
-                              Xem chi tiết
-                            </span>
-                          </Link>
+                              <Eye aria-hidden="true" size={16} weight="bold" />
+                              <span
+                                role="tooltip"
+                                className="pointer-events-none absolute -top-9 right-0 z-20 rounded-md border border-black/10 bg-popover px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-popover-foreground opacity-0 shadow-sm transition-opacity duration-150 group-hover/tip:opacity-100 group-focus-visible/tip:opacity-100 dark:border-white/12"
+                              >
+                                Xem chi tiết
+                              </span>
+                            </Link>
+                            {onDeleteItem && (
+                              <LucianSwipeDeleteButton
+                                ariaLabel={`Xóa bản ghi ${item.targetValue}`}
+                                onClick={() => onDeleteItem(item.id)}
+                              />
+                            )}
+                          </div>
                         </td>
                       </tr>
                     )

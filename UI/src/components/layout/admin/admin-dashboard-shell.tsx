@@ -6,6 +6,64 @@ import { List, X } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { BrandLogo } from "@/components/shared/brand-logo"
 import { AdminSidebar } from "./admin-sidebar"
+import { ADMIN_NAV_ITEMS } from "@/config/navigation/admin-nav"
+import {
+  LucianCommandPalette,
+  type LucianCommandItem,
+} from "@/components/lucian/lucian-command-palette"
+
+const ADMIN_COMMANDS: LucianCommandItem[] = [
+  ...ADMIN_NAV_ITEMS.map((item, idx) => ({
+    id: `admin-${item.href}`,
+    group: "Quản trị hệ thống",
+    label: item.title,
+    href: item.href,
+    keywords: ["admin", "quản trị", item.href],
+    badge: String(idx + 1),
+    gradient: "linear-gradient(140deg,#059669,#10B981)",
+  })),
+  {
+    id: "mod-overview",
+    group: "Cổng Kiểm duyệt",
+    label: "Tổng quan Kiểm duyệt",
+    href: "/moderator",
+    keywords: ["moderator", "kiểm duyệt"],
+    badge: "M",
+    gradient: "linear-gradient(140deg,#0EA5E9,#0284C7)",
+  },
+  {
+    id: "mod-reports",
+    group: "Cổng Kiểm duyệt",
+    label: "Hàng chờ báo cáo lừa đảo",
+    href: "/moderator/reports",
+    keywords: ["reports", "báo cáo", "hàng chờ"],
+    badge: "R",
+  },
+  {
+    id: "mod-disputes",
+    group: "Cổng Kiểm duyệt",
+    label: "Hàng chờ khiếu nại",
+    href: "/moderator/disputes",
+    keywords: ["disputes", "khiếu nại"],
+    badge: "D",
+  },
+  {
+    id: "mod-flagged",
+    group: "Cổng Kiểm duyệt",
+    label: "Xử lý lạm dụng tài khoản",
+    href: "/moderator/flagged-accounts",
+    keywords: ["abuse", "lạm dụng", "flagged"],
+    badge: "A",
+  },
+  {
+    id: "mod-indicators",
+    group: "Cổng Kiểm duyệt",
+    label: "Thẩm định đối tác & Whitelist",
+    href: "/moderator/indicators",
+    keywords: ["whitelist", "đối tác", "thẩm định"],
+    badge: "W",
+  },
+]
 
 export function AdminDashboardShell({
   children,
@@ -68,8 +126,15 @@ export function AdminDashboardShell({
       <main
         id="admin-content"
         tabIndex={-1}
-        className="min-w-0 px-4 py-6 outline-none sm:px-6 md:ml-56 md:px-8 md:py-10 lg:px-10"
+        className="min-w-0 px-4 py-6 outline-none sm:px-6 md:ml-56 md:px-8 md:py-8 lg:px-10"
       >
+        <div className="mb-5 flex items-center justify-end">
+          <LucianCommandPalette
+            commands={ADMIN_COMMANDS}
+            triggerLabel="Đi tới trang quản trị…"
+            placeholder="Tìm trang Quản trị hoặc Kiểm duyệt…"
+          />
+        </div>
         {children}
       </main>
     </div>

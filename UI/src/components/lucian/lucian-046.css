@@ -1,0 +1,33 @@
+/* Lucian UX/UI Prompt #046 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#046 */
+.u046-trigger{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 10px 0 12px;border:1px solid var(--ux-line);border-radius:10px;background:var(--ux-surface);color:var(--ux-ink-2);font-size:12px;font-weight:650;cursor:pointer;transition:border-color .2s,background .2s,color .2s}
+.u046-trigger:hover{border-color:var(--ux-accent);color:var(--ux-ink);background:var(--ux-surface-2)}
+.u046-trigger:focus-visible{outline:2px solid var(--ux-accent);outline-offset:2px}
+.u046-trigger svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.u046-backdrop{position:fixed;inset:0;z-index:80;background:rgba(10,14,24,.45);backdrop-filter:blur(3px);display:grid;place-items:start center;padding:min(14vh,110px) 16px 24px}
+.u046{position:relative;width:min(520px,100%);height:min(460px,72dvh)}
+.u046-pal{position:absolute;left:0;right:0;top:0;height:100%;display:flex;flex-direction:column;border-radius:22px;background:var(--ux-surface);box-shadow:0 0 0 1px var(--ux-line),0 34px 60px -30px var(--ux-shadow-strong);overflow:hidden}
+.u046-field{position:relative;display:flex;align-items:center;gap:10px;height:54px;flex:none;padding:0 14px 0 18px;border-bottom:1px solid var(--ux-line);cursor:text}
+.u046-field svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--ux-ink-3);stroke-width:2;stroke-linecap:round}
+.u046-in{flex:1;min-width:0;height:100%;border:0;padding:0;background:none;font:inherit;font-size:14.5px;font-weight:560;color:var(--ux-ink);outline:none}
+.u046-in:focus-visible{outline:none}
+.u046-in::placeholder{color:var(--ux-ink-3)}
+.u046-kbd{display:inline-flex;align-items:center;height:22px;padding:0 6px;border-radius:6px;background:var(--ux-surface-2);box-shadow:inset 0 -1px 0 var(--ux-line-2);font-size:11px;font-weight:700;color:var(--ux-ink-3);font-family:inherit;white-space:nowrap}
+.u046-field:has(.u046-in:focus-visible){box-shadow:inset 0 -2px 0 var(--ux-accent)}
+.u046-body{position:relative;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain;padding:6px 8px}
+.u046-hl{position:absolute;left:8px;right:8px;top:0;height:44px;border-radius:12px;background:var(--ux-accent-soft);box-shadow:inset 3px 0 0 var(--ux-accent);transform:translateY(var(--y,0));transition:transform .32s var(--ux-spring),opacity .18s;pointer-events:none}
+.u046-list{position:relative;margin:0;padding:0;list-style:none}
+.u046-g{padding:10px 10px 5px;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ux-ink-3)}
+.u046-op{display:flex;align-items:center;gap:11px;height:44px;padding:0 10px;border-radius:12px;font-size:13.5px;font-weight:620;color:var(--ux-ink-2);cursor:pointer;animation:u046-in .35s var(--ux-spring) backwards;animation-delay:calc(var(--i) * 20ms)}
+.u046-op[aria-selected="true"]{color:var(--ux-ink)}
+.u046-op mark{background:none;color:var(--ux-accent);font-weight:800}
+.u046-ic{width:26px;height:26px;flex:none;border-radius:8px;display:grid;place-items:center;background:var(--c,var(--ux-surface-2));color:#fff;font-size:11px;font-weight:850}
+.u046-ic.plain{color:var(--ux-ink-2)}
+.u046-op .u046-kbd{margin-left:auto}
+.u046-empty{padding:36px 0;text-align:center;font-size:13px;color:var(--ux-ink-3)}
+.u046-empty b{display:block;margin-bottom:4px;font-size:14px;color:var(--ux-ink)}
+@keyframes u046-in{from{opacity:0;transform:translateY(6px)}}
+.u046-foot{display:flex;align-items:center;gap:14px;height:42px;flex:none;padding:0 16px;border-top:1px solid var(--ux-line);font-size:11.5px;font-weight:600;color:var(--ux-ink-3)}
+.u046-foot .u046-kbd{height:20px;padding:0 5px;margin-right:4px;font-size:10.5px}
+.u046-done{margin-left:auto;color:var(--ux-mint);font-weight:750;opacity:0;transform:translateY(4px);transition:opacity .25s,transform .35s var(--ux-spring)}
+.u046-done.show{opacity:1;transform:none}
+@media (prefers-reduced-motion: reduce){.u046-hl,.u046-op,.u046-done{transition:none;animation:none}}

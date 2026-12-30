@@ -22,6 +22,7 @@ import {
   type AnnotatedSegment,
   type AnnotationKind,
 } from "./scam-input-helpers"
+import { LucianSweepingHighlight } from "@/components/lucian/lucian-sweeping-highlight"
 
 interface ScamAnnotatedMessageProps {
   rawText: string
@@ -130,32 +131,29 @@ export function ScamAnnotatedMessage({
         )}
       </div>
 
-      <div className="rounded-lg border border-border/80 bg-muted/35 p-4 text-sm leading-7 break-words text-foreground dark:border-white/10 dark:bg-muted/20">
-        {segments.map((seg) => {
+      <LucianSweepingHighlight
+        selectedId={activeSegment?.id ?? null}
+        onSelectSegment={(id) => setSelectedId(selectedId === id ? null : id)}
+        segments={segments.map((seg) => {
           if (seg.kind === "plain") {
-            return <span key={seg.id}>{seg.text}</span>
+            return { id: seg.id, text: seg.text, highlighted: false }
           }
-
-          const style = getHighlightStyle(seg.kind)
-          const isSelected = activeSegment?.id === seg.id
-
-          return (
-            <button
-              key={seg.id}
-              type="button"
-              aria-expanded={isSelected}
-              onClick={() => setSelectedId(isSelected ? null : seg.id)}
-              className={cn(
-                "mx-0.5 inline cursor-pointer rounded-sm px-1 py-0.5 text-left font-medium transition-[background-color,box-shadow] duration-120 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                style.chip,
-                isSelected && style.activeRing
-              )}
-            >
-              {seg.text}
-            </button>
-          )
+          const toneColor =
+            seg.kind === "url_danger" || seg.kind === "tier2_danger"
+              ? "#F43F5E"
+              : seg.kind === "url_safe" || seg.kind === "phone_hotline"
+                ? "#10B981"
+                : seg.kind === "tier2_info"
+                  ? "#38BDF8"
+                  : "#F59E0B"
+          return {
+            id: seg.id,
+            text: seg.text,
+            highlighted: true,
+            toneColor,
+          }
         })}
-      </div>
+      />
 
       {/* Smooth interactive detail card for the selected highlighted phrase */}
       <AnimatePresence initial={false} mode="wait">
