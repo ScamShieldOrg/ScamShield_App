@@ -35,12 +35,12 @@ const safetyMeta: Record<
     icon: "info",
   },
   QUEUED: {
-    label: "Đang chờ kiểm tra Google Safe Browsing",
+    label: "Đang chờ kiểm tra an toàn tên miền",
     tone: "warning",
     icon: "spin",
   },
   RUNNING: {
-    label: "Đang kiểm tra Google Safe Browsing",
+    label: "Đang kiểm tra an toàn tên miền",
     tone: "warning",
     icon: "spin",
   },
@@ -50,7 +50,7 @@ const safetyMeta: Record<
     icon: "shield",
   },
   MATCH: {
-    label: "Có cảnh báo nguy cơ từ Google Safe Browsing",
+    label: "Có cảnh báo nguy cơ từ nguồn kiểm tra an toàn",
     tone: "error",
     icon: "warn",
   },
@@ -106,14 +106,34 @@ export function DomainVerificationEvidence({
   const dns = getDnsMeta(verification)
   const safety = verification?.safeBrowsing
   const safetyStatus = safety?.status ?? "NOT_CHECKED"
-  const safetyInfo = safetyMeta[safetyStatus] ?? {
+  const sourceLabel = safety?.source?.trim() || "Kiểm tra an toàn tên miền"
+  const threatTypes = safety?.threatTypes ?? []
+  const hasChongLuaDaoThreat = threatTypes.some((type) =>
+    type.toUpperCase().startsWith("CHONGLUADAO")
+  )
+  const hasGoogleThreat = threatTypes.some(
+    (type) => !type.toUpperCase().startsWith("CHONGLUADAO")
+  )
+  const baseSafetyInfo = safetyMeta[safetyStatus] ?? {
     label: "Chưa có kết quả kiểm tra",
     tone: "neutral" as const,
     icon: "info" as const,
   }
+  const safetyInfo =
+    safetyStatus === "MATCH"
+      ? {
+          ...baseSafetyInfo,
+          label:
+            hasChongLuaDaoThreat && !hasGoogleThreat
+              ? "Có cảnh báo nguy cơ từ ChongLuaDao"
+              : hasGoogleThreat && !hasChongLuaDaoThreat
+                ? "Có cảnh báo nguy cơ từ Google Safe Browsing"
+                : `Có cảnh báo nguy cơ từ ${sourceLabel}`,
+        }
+      : baseSafetyInfo
   const flagged = safetyStatus === "MATCH"
   const headerTone: Tone = flagged ? "error" : dns.tone
-  const headerLabel = flagged ? "Cảnh báo Safe Browsing" : dns.badge
+  const headerLabel = flagged ? "Cảnh báo an toàn tên miền" : dns.badge
 
   return (
     <section
@@ -231,11 +251,11 @@ export function DomainVerificationEvidence({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-bold tracking-wide text-muted-foreground uppercase">
-                  Google Safe Browsing
+                  {sourceLabel}
                 </span>
                 <InfoTooltip
-                  label="Thông tin về Google Safe Browsing"
-                  content="Google Safe Browsing hỗ trợ kiểm tra URL có bị ghi nhận liên quan đến phishing, mã độc hoặc nội dung nguy hiểm"
+                  label={`Thông tin về ${sourceLabel}`}
+                  content="Hỗ trợ kiểm tra URL có bị ghi nhận liên quan đến phishing, mã độc hoặc nội dung lừa đảo từ các nguồn đối chiếu đã cấu hình"
                 />
               </div>
               {safety?.checkedAt && (
@@ -279,7 +299,7 @@ export function DomainVerificationEvidence({
               </div>
             )}
 
-            {flagged && (
+            {flagged && hasGoogleThreat && (
               <a
                 href="https://transparencyreport.google.com/safe-browsing/search"
                 target="_blank"
@@ -292,9 +312,9 @@ export function DomainVerificationEvidence({
           </div>
 
           <p className="border-t border-border/60 pt-2.5 text-[11px] leading-relaxed text-muted-foreground">
-            Nguồn: Google Safe Browsing. Kết quả có thể có sai sót và không bảo
-            đảm mọi đường dẫn hoặc tên miền phụ đều an toàn. Admin quyết định
-            sau khi đối chiếu toàn bộ hồ sơ.
+            Nguồn: {sourceLabel}. Kết quả có thể có sai sót và không bảo đảm mọi
+            đường dẫn hoặc tên miền phụ đều an toàn. Admin quyết định sau khi
+            đối chiếu toàn bộ hồ sơ.
           </p>
         </div>
       </div>

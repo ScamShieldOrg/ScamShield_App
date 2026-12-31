@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
+import java.net.URI;
 import java.util.*;
 
 @Component @RequiredArgsConstructor @Slf4j
@@ -138,10 +139,13 @@ public class DomainSafetyClient {
         if (hasSafeBrowsing && hasChongLuaDao) {
             return "Google Safe Browsing + ChongLuaDao";
         }
+        if (hasSafeBrowsing) {
+            return "Google Safe Browsing";
+        }
         if (hasChongLuaDao) {
             return "ChongLuaDao";
         }
-        return "Google Safe Browsing";
+        return "Kiểm tra an toàn tên miền";
     }
 
     private boolean isSafeBrowsingConfigured() {
@@ -157,31 +161,73 @@ public class DomainSafetyClient {
     }
 
     public SafetyResult checkSafety(String domain) {
-        SafetyResult googleResult = checkGoogleSafeBrowsing(domain);
-        SafetyResult chongLuaDaoResult = checkChongLuaDao(domain);
-        return combineSafetyResults(googleResult, chongLuaDaoResult);
+        List<SafetyResult> configuredResults = new ArrayList<>(2);
+        if (isSafeBrowsingConfigured()) {
+            configuredResults.add(checkGoogleSafeBrowsing(domain));
+        }
+        if (isChongLuaDaoConfigured()) {
+            configuredResults.add(checkChongLuaDao(domain));
+        }
+        return combineSafetyResults(configuredResults.toArray(SafetyResult[]::new));
     }
 
     static SafetyResult combineSafetyResults(SafetyResult... results) {
+        if (results == null || results.length == 0) {
+            return new SafetyResult("UNAVAILABLE", List.of());
+        }
         Set<String> threats = new TreeSet<>();
+        boolean anyUnavailable = false;
         boolean anyNoMatch = false;
         for (SafetyResult result : results) {
             if (result == null) {
+                anyUnavailable = true;
                 continue;
             }
             if ("MATCH".equals(result.status())) {
                 threats.addAll(result.threats());
             } else if ("NO_MATCH".equals(result.status())) {
                 anyNoMatch = true;
+            } else {
+                anyUnavailable = true;
             }
         }
         if (!threats.isEmpty()) {
             return new SafetyResult("MATCH", List.copyOf(threats));
         }
+        if (anyUnavailable) {
+            return new SafetyResult("UNAVAILABLE", List.of());
+        }
         if (anyNoMatch) {
             return new SafetyResult("NO_MATCH", List.of());
         }
         return new SafetyResult("UNAVAILABLE", List.of());
+    }
+
+    static boolean isAllowedChongLuaDaoEndpoint(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return false;
+        }
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || host == null || host.isBlank()
+                    || uri.getUserInfo() != null || uri.getFragment() != null) {
+                return false;
+            }
+            if ("https".equalsIgnoreCase(scheme)) {
+                return true;
+            }
+            if ("http".equalsIgnoreCase(scheme)) {
+                return host.equalsIgnoreCase("localhost")
+                        || host.equals("127.0.0.1")
+                        || host.equals("::1")
+                        || host.equals("[::1]");
+            }
+            return false;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     private SafetyResult checkGoogleSafeBrowsing(String domain) {
@@ -212,6 +258,10 @@ public class DomainSafetyClient {
         String endpoint = properties.getChongluadaoApiUrl();
         if (endpoint == null || endpoint.isBlank()) {
             endpoint = "https://feeds.chongluadao.vn/external/checkurl";
+        }
+        if (!isAllowedChongLuaDaoEndpoint(endpoint)) {
+            log.warn("ChongLuaDao domain safety lookup rejected disallowed endpoint scheme for domain={}", domain);
+            return new SafetyResult("UNAVAILABLE", List.of());
         }
         long started = System.nanoTime();
         try {
