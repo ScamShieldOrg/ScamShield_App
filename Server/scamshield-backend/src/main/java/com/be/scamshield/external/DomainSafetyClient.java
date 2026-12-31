@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
+import java.net.URI;
 import java.util.*;
 
 @Component @RequiredArgsConstructor @Slf4j
@@ -132,8 +133,105 @@ public class DomainSafetyClient {
         return result.toString();
     }
 
+    public String providerLabel() {
+        boolean hasSafeBrowsing = isSafeBrowsingConfigured();
+        boolean hasChongLuaDao = isChongLuaDaoConfigured();
+        if (hasSafeBrowsing && hasChongLuaDao) {
+            return "Google Safe Browsing + ChongLuaDao";
+        }
+        if (hasSafeBrowsing) {
+            return "Google Safe Browsing";
+        }
+        if (hasChongLuaDao) {
+            return "ChongLuaDao";
+        }
+        return "Kiểm tra an toàn tên miền";
+    }
+
+    private boolean isSafeBrowsingConfigured() {
+        return properties.isSafeBrowsingEnabled()
+                && properties.getSafeBrowsingApiKey() != null
+                && !properties.getSafeBrowsingApiKey().isBlank();
+    }
+
+    private boolean isChongLuaDaoConfigured() {
+        return properties.isChongluadaoEnabled()
+                && properties.getChongluadaoApiKey() != null
+                && !properties.getChongluadaoApiKey().isBlank();
+    }
+
     public SafetyResult checkSafety(String domain) {
-        if (!properties.isSafeBrowsingEnabled() || properties.getSafeBrowsingApiKey().isBlank()) {
+        List<SafetyResult> configuredResults = new ArrayList<>(2);
+        if (isSafeBrowsingConfigured()) {
+            configuredResults.add(checkGoogleSafeBrowsing(domain));
+        }
+        if (isChongLuaDaoConfigured()) {
+            configuredResults.add(checkChongLuaDao(domain));
+        }
+        return combineSafetyResults(configuredResults.toArray(SafetyResult[]::new));
+    }
+
+    static SafetyResult combineSafetyResults(SafetyResult... results) {
+        if (results == null || results.length == 0) {
+            return new SafetyResult("UNAVAILABLE", List.of());
+        }
+        Set<String> threats = new TreeSet<>();
+        boolean anyUnavailable = false;
+        boolean anyNoMatch = false;
+        for (SafetyResult result : results) {
+            if (result == null) {
+                anyUnavailable = true;
+                continue;
+            }
+            if ("MATCH".equals(result.status())) {
+                threats.addAll(result.threats());
+            } else if ("NO_MATCH".equals(result.status())) {
+                anyNoMatch = true;
+            } else {
+                anyUnavailable = true;
+            }
+        }
+        if (!threats.isEmpty()) {
+            return new SafetyResult("MATCH", List.copyOf(threats));
+        }
+        if (anyUnavailable) {
+            return new SafetyResult("UNAVAILABLE", List.of());
+        }
+        if (anyNoMatch) {
+            return new SafetyResult("NO_MATCH", List.of());
+        }
+        return new SafetyResult("UNAVAILABLE", List.of());
+    }
+
+    static boolean isAllowedChongLuaDaoEndpoint(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return false;
+        }
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || host == null || host.isBlank()
+                    || uri.getUserInfo() != null || uri.getFragment() != null) {
+                return false;
+            }
+            if ("https".equalsIgnoreCase(scheme)) {
+                return true;
+            }
+            if ("http".equalsIgnoreCase(scheme)) {
+                return host.equalsIgnoreCase("localhost")
+                        || host.equals("127.0.0.1")
+                        || host.equals("::1")
+                        || host.equals("[::1]");
+            }
+            return false;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    private SafetyResult checkGoogleSafeBrowsing(String domain) {
+        if (!isSafeBrowsingConfigured()) {
             return new SafetyResult("UNAVAILABLE", List.of());
         }
         try {
@@ -151,6 +249,54 @@ public class DomainSafetyClient {
             // Never log provider request URLs: they include the API key.
             return new SafetyResult("UNAVAILABLE", List.of());
         }
+    }
+
+    SafetyResult checkChongLuaDao(String domain) {
+        if (!isChongLuaDaoConfigured()) {
+            return new SafetyResult("UNAVAILABLE", List.of());
+        }
+        String endpoint = properties.getChongluadaoApiUrl();
+        if (endpoint == null || endpoint.isBlank()) {
+            endpoint = "https://feeds.chongluadao.vn/external/checkurl";
+        }
+        if (!isAllowedChongLuaDaoEndpoint(endpoint)) {
+            log.warn("ChongLuaDao domain safety lookup rejected disallowed endpoint scheme for domain={}", domain);
+            return new SafetyResult("UNAVAILABLE", List.of());
+        }
+        long started = System.nanoTime();
+        try {
+            JsonNode root = domainSafetyRestClient.post()
+                    .uri(endpoint.trim())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("X-API-Key", properties.getChongluadaoApiKey().trim())
+                    .body(Map.of("url", "https://" + domain + "/"))
+                    .retrieve()
+                    .body(JsonNode.class);
+            SafetyResult result = evaluateChongLuaDao(root);
+            log.info("ChongLuaDao domain safety lookup completed: domain={} result={} elapsedMs={}",
+                    domain, result.status(), elapsedMs(started));
+            return result;
+        } catch (RuntimeException ex) {
+            int httpStatus = ex instanceof RestClientResponseException http ? http.getStatusCode().value() : 0;
+            // Never log API keys or raw provider bodies.
+            log.warn("ChongLuaDao domain safety lookup failed: domain={} httpStatus={} exception={} elapsedMs={}",
+                    domain, httpStatus, ex.getClass().getSimpleName(), elapsedMs(started));
+            return new SafetyResult("UNAVAILABLE", List.of());
+        }
+    }
+
+    static SafetyResult evaluateChongLuaDao(JsonNode root) {
+        if (root == null || !root.isObject()) {
+            return new SafetyResult("UNAVAILABLE", List.of());
+        }
+        String verdict = root.path("result").asText("").trim().toLowerCase(Locale.ROOT);
+        if ("malicious".equals(verdict)) {
+            return new SafetyResult("MATCH", List.of("CHONGLUADAO_MALICIOUS"));
+        }
+        if ("safe".equals(verdict) || "no result".equals(verdict)) {
+            return new SafetyResult("NO_MATCH", List.of());
+        }
+        return new SafetyResult("UNAVAILABLE", List.of());
     }
 
     static SafetyResult evaluateSafety(JsonNode root, List<String> urls) {

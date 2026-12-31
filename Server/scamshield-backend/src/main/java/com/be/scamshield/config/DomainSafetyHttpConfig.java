@@ -12,7 +12,7 @@ public class DomainSafetyHttpConfig {
     public RestClient domainSafetyRestClient() {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(4));
-        factory.setReadTimeout(Duration.ofSeconds(8));
+        factory.setReadTimeout(Duration.ofSeconds(10));
         return RestClient.builder().requestFactory(factory).build();
     }
 }

@@ -146,6 +146,9 @@ app:
     cookie-same-site: ${app.auth.cookie.same-site}
     safe-browsing-enabled: ${SAFE_BROWSING_ENABLED:true}
     safe-browsing-api-key: ${SAFE_BROWSING_API_KEY:}
+    chongluadao-enabled: ${CHONGLUADAO_ENABLED:true}
+    chongluadao-api-key: ${CHONGLUADAO_API_KEY:}
+    chongluadao-api-url: ${CHONGLUADAO_API_URL:https://feeds.chongluadao.vn/external/checkurl}
   jwt:
     secret: ${JWT_SECRET}
     expiration-ms: ${JWT_EXPIRATION_MS:3600000}

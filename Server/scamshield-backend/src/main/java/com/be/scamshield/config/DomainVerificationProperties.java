@@ -12,6 +12,9 @@ public class DomainVerificationProperties {
     private String cookieSameSite = "Lax";
     private String safeBrowsingApiKey = "";
     private boolean safeBrowsingEnabled = true;
+    private String chongluadaoApiKey = "";
+    private boolean chongluadaoEnabled = true;
+    private String chongluadaoApiUrl = "https://feeds.chongluadao.vn/external/checkurl";
 
     @PostConstruct
     void validateCookiePolicy() {

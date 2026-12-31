@@ -203,10 +203,14 @@ public class PartnerDomainVerificationServiceImpl implements PartnerDomainVerifi
     private DomainVerificationResponse response(PartnerDomainVerification v, boolean applicant) {
         String state = v.getVerifiedAt() != null ? "VERIFIED" : v.getExpiresAt().isAfter(now()) ? "PENDING" : "EXPIRED";
         List<String> threats = v.getThreatTypes() == null || v.getThreatTypes().isBlank() ? List.of() : List.of(v.getThreatTypes().split(","));
+        String provider = safetyClient.providerLabel();
+        if (provider == null || provider.isBlank()) {
+            provider = "Kiểm tra an toàn tên miền";
+        }
         return new DomainVerificationResponse(v.getDomain(), state, HOST + "." + v.getDomain(), HOST,
                 applicant ? "scamshield-verification=" + v.getToken() : null, v.getExpiresAt(),
                 v.getVerifiedAt(), v.getReviewDueAt(), v.getLastCheckedAt(), v.getLastCheckResult(),
-                applicant ? v.getCsrfToken() : null, new SafeBrowsing(v.getSafeBrowsingStatus(), "Google Safe Browsing",
+                applicant ? v.getCsrfToken() : null, new SafeBrowsing(v.getSafeBrowsingStatus(), provider,
                 v.getVerifiedAt() == null ? List.of() : List.of("https://" + v.getDomain() + "/", "http://" + v.getDomain() + "/"),
                 threats, v.getSafeBrowsingCheckedAt()));
     }
