@@ -11,7 +11,6 @@ import {
   CommandPalette,
   type CommandPaletteItem,
 } from "@/components/shared/command-palette"
-import { ADMIN_NAV_ITEMS } from "@/config/navigation/admin-nav"
 import { useLogout } from "@/hooks/use-logout"
 import { authServices } from "@/features/auth/services/auth-services"
 import { useAuthStore } from "@/store/auth.store"
@@ -29,8 +28,8 @@ const MODERATOR_NAV_LINKS = [
   { href: "/moderator/indicators", label: "Thẩm định đối tác" },
 ]
 
-const MODERATOR_COMMANDS: CommandPaletteItem[] = [
-  ...MODERATOR_NAV_LINKS.map((item, idx) => ({
+const MODERATOR_COMMANDS: CommandPaletteItem[] = MODERATOR_NAV_LINKS.map(
+  (item, idx) => ({
     id: `mod-${item.href}`,
     group: "Cổng Kiểm duyệt",
     label: item.label,
@@ -38,16 +37,8 @@ const MODERATOR_COMMANDS: CommandPaletteItem[] = [
     keywords: ["kiểm duyệt", "moderator", item.href],
     badge: String(idx + 1),
     gradient: "linear-gradient(140deg,#059669,#10B981)",
-  })),
-  ...ADMIN_NAV_ITEMS.map((item) => ({
-    id: `admin-${item.href}`,
-    group: "Quản trị hệ thống",
-    label: item.title,
-    href: item.href,
-    keywords: ["admin", "quản trị", item.href],
-    badge: "A",
-  })),
-]
+  })
+)
 
 interface ModeratorNotice {
   id: string
@@ -227,7 +218,7 @@ export function ModeratorHeader({ className = "" }: ModeratorHeaderProps) {
             <CommandPalette
               commands={MODERATOR_COMMANDS}
               triggerLabel="Tìm nhanh…"
-              placeholder="Tìm hàng chờ kiểm duyệt hoặc trang quản trị…"
+              placeholder="Tìm nhanh hàng chờ kiểm duyệt…"
             />
           </div>
           {/* Interactive Notification Bell */}
