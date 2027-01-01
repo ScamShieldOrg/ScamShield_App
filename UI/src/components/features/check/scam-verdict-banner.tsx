@@ -12,6 +12,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+import { useAuthStore } from "@/store/auth.store"
 import { formatReportPhoneInput } from "@/features/report/utils/report-phone"
 import type {
   DeterministicFeatures,
@@ -72,6 +73,9 @@ export function ScamVerdictBanner({
   scanId = "scan",
   isStale = false,
 }: ScamVerdictBannerProps) {
+  const userRole = useAuthStore((state) => state.user?.role)
+  const blacklistPath =
+    userRole === "REGISTERED_USER" ? "/user/blacklist" : "/guest/blacklist"
   const isDangerous = verdict.risk_level === "DANGEROUS"
   const isSafe = verdict.risk_level === "SAFE"
   const isSuspicious = verdict.risk_level === "SUSPICIOUS"
@@ -389,7 +393,7 @@ export function ScamVerdictBanner({
             {matchedIndicator && (
               <Link
                 href={{
-                  pathname: "/guest/blacklist",
+                  pathname: blacklistPath,
                   query: {
                     search: matchedIndicator.value,
                     tab:

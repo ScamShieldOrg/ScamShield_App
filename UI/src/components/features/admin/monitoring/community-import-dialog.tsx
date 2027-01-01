@@ -613,13 +613,6 @@ export function CommunityImportDialog({
                   </h3>
                   <div className="flex flex-wrap items-center gap-3 text-xs">
                     <Link
-                      href="/moderator/reports"
-                      className="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline dark:text-sky-400"
-                    >
-                      Mở hàng chờ kiểm duyệt
-                      <ArrowRight size={12} aria-hidden="true" />
-                    </Link>
-                    <Link
                       href="/admin/audit-logs"
                       className="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline dark:text-sky-400"
                     >

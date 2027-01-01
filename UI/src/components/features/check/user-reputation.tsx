@@ -115,7 +115,7 @@ export function UserReputation() {
                     : "Theo dõi tiến độ đóng góp cộng đồng"
                 }
                 warningText="Lượt kiểm tra hôm nay sắp chạm giới hạn · đóng góp báo cáo để nâng hạng"
-                actionHref="/user/report"
+                actionHref="/user/reports/new"
                 actionLabel="Gửi báo cáo cộng đồng để tăng điểm uy tín"
                 rows={
                   [

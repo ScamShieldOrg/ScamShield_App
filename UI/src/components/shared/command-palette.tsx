@@ -73,7 +73,7 @@ function getShortcutHint() {
 export function CommandPalette({
   commands,
   triggerLabel = "Tìm nhanh lệnh…",
-  placeholder = "Tìm trang quản trị, kiểm duyệt hoặc thao tác…",
+  placeholder = "Tìm nhanh trang hoặc thao tác…",
   className = "",
 }: CommandPaletteProps) {
   const router = useRouter()
