@@ -13,6 +13,7 @@ import {
   X,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+import { useAuthStore } from "@/store/auth.store"
 import type { CheckScanResponse } from "@/features/check/types/check.types"
 import {
   ScamEvidenceCouncilPanel,
@@ -32,6 +33,9 @@ interface ScamEvidenceCardProps {
 type EvidenceTab = "signals" | "council" | "technical"
 
 export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
+  const userRole = useAuthStore((state) => state.user?.role)
+  const blacklistPath =
+    userRole === "REGISTERED_USER" ? "/user/blacklist" : "/guest/blacklist"
   const isDangerous = data.verdict.risk_level === "DANGEROUS"
   const isSafe = data.verdict.risk_level === "SAFE"
   const isSuspicious = data.verdict.risk_level === "SUSPICIOUS"
@@ -331,7 +335,7 @@ export function ScamEvidenceCard({ data }: ScamEvidenceCardProps) {
                 {data.matched_indicator || isCommunitySignal ? (
                   <Link
                     href={{
-                      pathname: "/guest/blacklist",
+                      pathname: blacklistPath,
                       query: {
                         ...(communitySearchTerm
                           ? { search: communitySearchTerm }

@@ -62,7 +62,8 @@ class PartnerDomainVerificationServiceImplTest {
         when(verifications.findById(1L)).thenReturn(Optional.of(v));
         assertThat(service.evidence(1L).recordValue()).isNull();
         assertThat(service.evidence(1L).csrfToken()).isNull();
-        verifyNoInteractions(client);
+        verify(client, never()).verifyTxt(anyString(), anyString());
+        verify(client, never()).checkSafety(anyString());
     }
 
     @Test void csrfMustMatchBeforeAnyDnsRequest() {
@@ -113,7 +114,21 @@ class PartnerDomainVerificationServiceImplTest {
         assertThatThrownBy(() -> service.challenge(session, csrf)).isInstanceOf(PartnerReviewConflictException.class);
         assertThat(v.getToken()).isEqualTo(old);
         assertThat(v.getExpiresAt()).isEqualTo(now);
-        verifyNoInteractions(client);
+        verify(client, never()).verifyTxt(anyString(), anyString());
+        verify(client, never()).checkSafety(anyString());
+    }
+
+    @Test void responseReflectsConfiguredProviderLabelForSingleAndDualProviders() {
+        when(verifications.findById(1L)).thenReturn(Optional.of(v));
+
+        when(client.providerLabel()).thenReturn("Google Safe Browsing");
+        assertThat(service.evidence(1L).safeBrowsing().source()).isEqualTo("Google Safe Browsing");
+
+        when(client.providerLabel()).thenReturn("ChongLuaDao");
+        assertThat(service.evidence(1L).safeBrowsing().source()).isEqualTo("ChongLuaDao");
+
+        when(client.providerLabel()).thenReturn("Google Safe Browsing + ChongLuaDao");
+        assertThat(service.evidence(1L).safeBrowsing().source()).isEqualTo("Google Safe Browsing + ChongLuaDao");
     }
 
     @Test void recoveryCannotExtendExpiredChallengeOrReviveDomainChanges() {

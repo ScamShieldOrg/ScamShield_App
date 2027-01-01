@@ -12,9 +12,13 @@ import tools.jackson.databind.ObjectMapper;
 import java.net.SocketTimeoutException;
 import java.util.List;
 import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import org.springframework.http.HttpMethod;
 
 @ExtendWith(OutputCaptureExtension.class)
 class DomainSafetyClientTest {
@@ -124,5 +128,126 @@ class DomainSafetyClientTest {
             {"matches":[{"threatType":"MALWARE","threat":{"url":"https://other.com/"}}]}
             """);
         assertThat(DomainSafetyClient.evaluateSafety(root, List.of("https://example.com/")).status()).isEqualTo("UNAVAILABLE");
+    }
+
+    @Test void chongLuaDaoEvaluatesMaliciousSafeNoResultAndMalformedResponses() {
+        var malicious = mapper.readTree("""
+            {"status":200,"message":"URL checked","result":"malicious","details":"URL in denylist"}
+            """);
+        var maliciousResult = DomainSafetyClient.evaluateChongLuaDao(malicious);
+        assertThat(maliciousResult.status()).isEqualTo("MATCH");
+        assertThat(maliciousResult.threats()).containsExactly("CHONGLUADAO_MALICIOUS");
+
+        var safe = mapper.readTree("""
+            {"status":200,"message":"URL checked","result":"safe","details":"URL in allowlist"}
+            """);
+        assertThat(DomainSafetyClient.evaluateChongLuaDao(safe).status()).isEqualTo("NO_MATCH");
+
+        var noResult = mapper.readTree("""
+            {"status":200,"message":"URL checked","result":"no result","details":null}
+            """);
+        assertThat(DomainSafetyClient.evaluateChongLuaDao(noResult).status()).isEqualTo("NO_MATCH");
+
+        assertThat(DomainSafetyClient.evaluateChongLuaDao(mapper.readTree("{\"result\":\"weird\"}")).status())
+                .isEqualTo("UNAVAILABLE");
+        assertThat(DomainSafetyClient.evaluateChongLuaDao(null).status()).isEqualTo("UNAVAILABLE");
+    }
+
+    @Test void chongLuaDaoCheckSendsApiKeyHeaderAndCatchesMaliciousDomainWithoutLeakingKey(CapturedOutput output) {
+        var props = new DomainVerificationProperties();
+        props.setSafeBrowsingEnabled(false);
+        props.setChongluadaoEnabled(true);
+        props.setChongluadaoApiKey("secret-cld-key");
+
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://feeds.chongluadao.vn/external/checkurl"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-API-Key", "secret-cld-key"))
+                .andRespond(withSuccess("""
+                    {"status":200,"message":"URL checked","result":"malicious","details":"URL in denylist"}
+                    """, MediaType.APPLICATION_JSON));
+
+        var client = new DomainSafetyClient(props, builder.build());
+        var result = client.checkSafety("scam-bank.vn");
+
+        server.verify();
+        assertThat(result.status()).isEqualTo("MATCH");
+        assertThat(result.threats()).containsExactly("CHONGLUADAO_MALICIOUS");
+        assertThat(client.providerLabel()).isEqualTo("ChongLuaDao");
+        assertThat(output.getAll()).doesNotContain("secret-cld-key");
+    }
+
+    @Test void combineSafetyResultsPrioritizesMatchThenUnavailableThenNoMatch() {
+        var match = new DomainSafetyClient.SafetyResult("MATCH", List.of("CHONGLUADAO_MALICIOUS"));
+        var noMatch = new DomainSafetyClient.SafetyResult("NO_MATCH", List.of());
+        var unavailable = new DomainSafetyClient.SafetyResult("UNAVAILABLE", List.of());
+
+        assertThat(DomainSafetyClient.combineSafetyResults(noMatch, match).status()).isEqualTo("MATCH");
+        assertThat(DomainSafetyClient.combineSafetyResults(unavailable, match).status()).isEqualTo("MATCH");
+        assertThat(DomainSafetyClient.combineSafetyResults(unavailable, noMatch).status()).isEqualTo("UNAVAILABLE");
+        assertThat(DomainSafetyClient.combineSafetyResults(noMatch, noMatch).status()).isEqualTo("NO_MATCH");
+        assertThat(DomainSafetyClient.combineSafetyResults().status()).isEqualTo("UNAVAILABLE");
+    }
+
+    @Test void checkSafetyExcludesUnconfiguredProviderAndKeepsFailedConfiguredProviderRetryable() {
+        // Single configured provider (ChongLuaDao only): unconfigured Google does not block NO_MATCH.
+        var singleProps = new DomainVerificationProperties();
+        singleProps.setSafeBrowsingEnabled(false);
+        singleProps.setChongluadaoEnabled(true);
+        singleProps.setChongluadaoApiKey("secret-cld-key");
+        var singleBuilder = RestClient.builder();
+        var singleServer = MockRestServiceServer.bindTo(singleBuilder).build();
+        singleServer.expect(requestTo("https://feeds.chongluadao.vn/external/checkurl"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                    {"status":200,"message":"URL checked","result":"safe","details":"URL in allowlist"}
+                    """, MediaType.APPLICATION_JSON));
+        var singleClient = new DomainSafetyClient(singleProps, singleBuilder.build());
+        assertThat(singleClient.checkSafety("vietcombank.com.vn").status()).isEqualTo("NO_MATCH");
+        singleServer.verify();
+
+        // Both providers configured: Google returns NO_MATCH, ChongLuaDao times out -> UNAVAILABLE (retryable).
+        var dualProps = new DomainVerificationProperties();
+        dualProps.setSafeBrowsingEnabled(true);
+        dualProps.setSafeBrowsingApiKey("secret-sb-key");
+        dualProps.setChongluadaoEnabled(true);
+        dualProps.setChongluadaoApiKey("secret-cld-key");
+        var dualBuilder = RestClient.builder();
+        var dualServer = MockRestServiceServer.bindTo(dualBuilder).build();
+        dualServer.expect(requestTo("https://safebrowsing.googleapis.com/v4/threatMatches:find?key=secret-sb-key"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        dualServer.expect(requestTo("https://feeds.chongluadao.vn/external/checkurl"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withException(new SocketTimeoutException("synthetic timeout")));
+        var dualClient = new DomainSafetyClient(dualProps, dualBuilder.build());
+        assertThat(dualClient.checkSafety("example.com.vn").status()).isEqualTo("UNAVAILABLE");
+        dualServer.verify();
+        assertThat(dualClient.providerLabel()).isEqualTo("Google Safe Browsing + ChongLuaDao");
+    }
+
+    @Test void checkChongLuaDaoRejectsNonLoopbackHttpWithoutSendingApiKey() {
+        var props = new DomainVerificationProperties();
+        props.setSafeBrowsingEnabled(false);
+        props.setChongluadaoEnabled(true);
+        props.setChongluadaoApiKey("secret-cld-key");
+        props.setChongluadaoApiUrl("http://feeds.chongluadao.vn/external/checkurl");
+
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var client = new DomainSafetyClient(props, builder.build());
+
+        var result = client.checkSafety("example.com.vn");
+
+        // No expectations registered on server -> verifies zero HTTP requests (and no X-API-Key) were sent.
+        server.verify();
+        assertThat(result.status()).isEqualTo("UNAVAILABLE");
+        assertThat(DomainSafetyClient.isAllowedChongLuaDaoEndpoint("https://feeds.chongluadao.vn/external/checkurl")).isTrue();
+        assertThat(DomainSafetyClient.isAllowedChongLuaDaoEndpoint("http://localhost:8089/external/checkurl")).isTrue();
+        assertThat(DomainSafetyClient.isAllowedChongLuaDaoEndpoint("http://127.0.0.1:8089/external/checkurl")).isTrue();
+        assertThat(DomainSafetyClient.isAllowedChongLuaDaoEndpoint("http://feeds.chongluadao.vn/external/checkurl")).isFalse();
+        assertThat(DomainSafetyClient.isAllowedChongLuaDaoEndpoint("ftp://feeds.chongluadao.vn/external/checkurl")).isFalse();
+        assertThat(DomainSafetyClient.isAllowedChongLuaDaoEndpoint("https://user:pass@feeds.chongluadao.vn/external/checkurl")).isFalse();
     }
 }

@@ -12,8 +12,8 @@ import {
   type CommandPaletteItem,
 } from "@/components/shared/command-palette"
 
-const ADMIN_COMMANDS: CommandPaletteItem[] = [
-  ...ADMIN_NAV_ITEMS.map((item, idx) => ({
+const ADMIN_COMMANDS: CommandPaletteItem[] = ADMIN_NAV_ITEMS.map(
+  (item, idx) => ({
     id: `admin-${item.href}`,
     group: "Quản trị hệ thống",
     label: item.title,
@@ -21,49 +21,8 @@ const ADMIN_COMMANDS: CommandPaletteItem[] = [
     keywords: ["admin", "quản trị", item.href],
     badge: String(idx + 1),
     gradient: "linear-gradient(140deg,#059669,#10B981)",
-  })),
-  {
-    id: "mod-overview",
-    group: "Cổng Kiểm duyệt",
-    label: "Tổng quan Kiểm duyệt",
-    href: "/moderator",
-    keywords: ["moderator", "kiểm duyệt"],
-    badge: "M",
-    gradient: "linear-gradient(140deg,#0EA5E9,#0284C7)",
-  },
-  {
-    id: "mod-reports",
-    group: "Cổng Kiểm duyệt",
-    label: "Hàng chờ báo cáo lừa đảo",
-    href: "/moderator/reports",
-    keywords: ["reports", "báo cáo", "hàng chờ"],
-    badge: "R",
-  },
-  {
-    id: "mod-disputes",
-    group: "Cổng Kiểm duyệt",
-    label: "Hàng chờ khiếu nại",
-    href: "/moderator/disputes",
-    keywords: ["disputes", "khiếu nại"],
-    badge: "D",
-  },
-  {
-    id: "mod-flagged",
-    group: "Cổng Kiểm duyệt",
-    label: "Xử lý lạm dụng tài khoản",
-    href: "/moderator/flagged-accounts",
-    keywords: ["abuse", "lạm dụng", "flagged"],
-    badge: "A",
-  },
-  {
-    id: "mod-indicators",
-    group: "Cổng Kiểm duyệt",
-    label: "Thẩm định đối tác & Whitelist",
-    href: "/moderator/indicators",
-    keywords: ["whitelist", "đối tác", "thẩm định"],
-    badge: "W",
-  },
-]
+  })
+)
 
 export function AdminDashboardShell({
   children,
@@ -132,7 +91,7 @@ export function AdminDashboardShell({
           <CommandPalette
             commands={ADMIN_COMMANDS}
             triggerLabel="Đi tới trang quản trị…"
-            placeholder="Tìm trang Quản trị hoặc Kiểm duyệt…"
+            placeholder="Tìm nhanh trang quản trị…"
           />
         </div>
         {children}
