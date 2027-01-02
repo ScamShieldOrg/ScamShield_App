@@ -20,6 +20,7 @@ import {
   getActivePresetId,
   getDeviationWarnings,
   parseDraftThresholds,
+  parseTier1Thresholds,
   THRESHOLD_PRESETS,
   toThresholdDraft,
   validateDraftThresholds,
@@ -74,12 +75,22 @@ export function useAiThresholds() {
   const [notice, setNotice] = useState<ThresholdNotice | null>(null)
 
   const [preview, setPreview] = useState<AdminAiThresholdPreview | null>(null)
+  const [previewMessage, setPreviewMessage] = useState<string | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
 
   const fetchControllerRef = useRef<AbortController | null>(null)
   const requestGenerationRef = useRef(0)
   const draftRevisionRef = useRef(0)
+  const previewGenerationRef = useRef(0)
+  const activeVersionRef = useRef<number | null>(null)
+
+  const invalidatePreview = useCallback(() => {
+    previewGenerationRef.current += 1
+    setPreview(null)
+    setPreviewMessage(null)
+    setPreviewError(null)
+  }, [])
 
   const fetchAuditLogs = useCallback(async (signal: AbortSignal) => {
     try {
@@ -114,6 +125,13 @@ export function useAiThresholds() {
           !controller.signal.aborted &&
           requestGenerationRef.current === requestGeneration
         ) {
+          if (
+            activeVersionRef.current !== null &&
+            activeVersionRef.current !== nextState.active.version
+          ) {
+            invalidatePreview()
+          }
+          activeVersionRef.current = nextState.active.version
           setState(nextState)
           setError(null)
           if (syncDraft && draftRevisionRef.current === startDraftRevision) {
@@ -142,7 +160,7 @@ export function useAiThresholds() {
         }
       }
     },
-    [fetchAuditLogs]
+    [fetchAuditLogs, invalidatePreview]
   )
 
   useEffect(() => {
@@ -185,6 +203,13 @@ export function useAiThresholds() {
           !controller.signal.aborted &&
           requestGenerationRef.current === requestGeneration
         ) {
+          if (
+            activeVersionRef.current !== null &&
+            activeVersionRef.current !== nextState.active.version
+          ) {
+            invalidatePreview()
+          }
+          activeVersionRef.current = nextState.active.version
           setState(nextState)
           setError(null)
           if (draftRevisionRef.current === startDraftRevision) {
@@ -218,7 +243,7 @@ export function useAiThresholds() {
     return () => {
       controller.abort()
     }
-  }, [])
+  }, [invalidatePreview])
 
   const parsedDraft = useMemo(() => parseDraftThresholds(draft), [draft])
 
@@ -253,12 +278,18 @@ export function useAiThresholds() {
     return getActivePresetId(parsedDraft, state.defaults)
   }, [parsedDraft, state])
 
-  const updateField = useCallback((key: ThresholdFieldKey, value: string) => {
-    draftRevisionRef.current += 1
-    setDraft((prev) => ({ ...prev, [key]: value }))
-    setConfirmed(false)
-    setNotice(null)
-  }, [])
+  const updateField = useCallback(
+    (key: ThresholdFieldKey, value: string) => {
+      draftRevisionRef.current += 1
+      setDraft((prev) => ({ ...prev, [key]: value }))
+      setConfirmed(false)
+      setNotice(null)
+      if (key === "tier1TauLow" || key === "tier1TauHigh") {
+        invalidatePreview()
+      }
+    },
+    [invalidatePreview]
+  )
 
   const setReason = useCallback((value: string) => {
     draftRevisionRef.current += 1
@@ -276,8 +307,9 @@ export function useAiThresholds() {
       setDraft((prev) => toThresholdDraft(values, prev.reason))
       setConfirmed(false)
       setNotice(null)
+      invalidatePreview()
     },
-    [state]
+    [invalidatePreview, state]
   )
 
   const resetDraftToActive = useCallback(() => {
@@ -286,7 +318,8 @@ export function useAiThresholds() {
     setDraft(toThresholdDraft(state.active))
     setConfirmed(false)
     setNotice(null)
-  }, [state])
+    invalidatePreview()
+  }, [invalidatePreview, state])
 
   const cancelPendingReads = useCallback(() => {
     fetchControllerRef.current?.abort()
@@ -299,6 +332,13 @@ export function useAiThresholds() {
     const controller = new AbortController()
     await fetchAuditLogs(controller.signal)
   }, [fetchAuditLogs])
+
+  const reconcileAfterMutationError = useCallback(async () => {
+    const controller = new AbortController()
+    fetchControllerRef.current?.abort()
+    fetchControllerRef.current = controller
+    await runWorkspaceFetch(controller, true)
+  }, [runWorkspaceFetch])
 
   const applyChanges = useCallback(async (): Promise<boolean> => {
     if (!state || submittingAction) return false
@@ -328,11 +368,12 @@ export function useAiThresholds() {
       })
       requestGenerationRef.current += 1
       draftRevisionRef.current += 1
+      activeVersionRef.current = updated.active.version
       setState(updated)
       setError(null)
       setDraft(toThresholdDraft(updated.active))
       setConfirmed(false)
-      setPreview(null)
+      invalidatePreview()
       setNotice({
         tone: "success",
         text: `Đã áp dụng cấu hình phiên bản v${updated.active.version} cho AI Pipeline.`,
@@ -347,6 +388,7 @@ export function useAiThresholds() {
           "Không thể cập nhật cấu hình ngưỡng AI Pipeline."
         ),
       })
+      await reconcileAfterMutationError()
       return false
     } finally {
       setSubmittingAction(null)
@@ -355,7 +397,9 @@ export function useAiThresholds() {
     cancelPendingReads,
     confirmed,
     draft,
+    invalidatePreview,
     parsedDraft,
+    reconcileAfterMutationError,
     refreshAuditLogsOnly,
     state,
     submittingAction,
@@ -381,7 +425,7 @@ export function useAiThresholds() {
         setError(null)
         setDraft(toThresholdDraft(updated.active))
         setConfirmed(false)
-        setPreview(null)
+        invalidatePreview()
         setNotice({
           tone: "success",
           text: `Đã khôi phục ngưỡng mặc định đã hiệu chuẩn (phiên bản v${updated.active.version}).`,
@@ -396,12 +440,20 @@ export function useAiThresholds() {
             "Không thể khôi phục ngưỡng AI Pipeline mặc định."
           ),
         })
+        await reconcileAfterMutationError()
         return false
       } finally {
         setSubmittingAction(null)
       }
     },
-    [cancelPendingReads, refreshAuditLogsOnly, state, submittingAction]
+    [
+      cancelPendingReads,
+      invalidatePreview,
+      reconcileAfterMutationError,
+      refreshAuditLogsOnly,
+      state,
+      submittingAction,
+    ]
   )
 
   const rollbackToVersion = useCallback(
@@ -424,7 +476,7 @@ export function useAiThresholds() {
         setError(null)
         setDraft(toThresholdDraft(updated.active))
         setConfirmed(false)
-        setPreview(null)
+        invalidatePreview()
         setNotice({
           tone: "success",
           text: `Đã hoàn tác về cấu hình từ v${version} (tạo phiên bản áp dụng v${updated.active.version}).`,
@@ -439,12 +491,20 @@ export function useAiThresholds() {
             `Không thể hoàn tác về phiên bản v${version}.`
           ),
         })
+        await reconcileAfterMutationError()
         return false
       } finally {
         setSubmittingAction(null)
       }
     },
-    [cancelPendingReads, refreshAuditLogsOnly, state, submittingAction]
+    [
+      cancelPendingReads,
+      invalidatePreview,
+      reconcileAfterMutationError,
+      refreshAuditLogsOnly,
+      state,
+      submittingAction,
+    ]
   )
 
   const runPreview = useCallback(
@@ -455,7 +515,8 @@ export function useAiThresholds() {
         setPreviewError("Vui lòng nhập nội dung tin nhắn mẫu để chạy thử.")
         return false
       }
-      if (tier1Error || !parsedDraft) {
+      const tier1Values = parseTier1Thresholds(draft)
+      if (tier1Error || !tier1Values) {
         setPreviewError(
           tier1Error ??
             "Ngưỡng Tầng 1 hiện tại không hợp lệ, hãy điều chỉnh trước khi chạy thử."
@@ -463,26 +524,34 @@ export function useAiThresholds() {
         return false
       }
 
+      const previewGen = ++previewGenerationRef.current
       setPreviewLoading(true)
       setPreviewError(null)
       try {
         const result = await previewAdminAiThresholds({
           message: trimmed,
-          tier1TauLow: parsedDraft.tier1TauLow,
-          tier1TauHigh: parsedDraft.tier1TauHigh,
+          tier1TauLow: tier1Values.tier1TauLow,
+          tier1TauHigh: tier1Values.tier1TauHigh,
         })
-        setPreview(result)
+        if (previewGenerationRef.current === previewGen) {
+          setPreview(result)
+          setPreviewMessage(trimmed)
+        }
         return true
       } catch (err) {
-        setPreviewError(
-          toErrorMessage(err, "Không thể chạy thử nghiệm phân loại Tier-1.")
-        )
+        if (previewGenerationRef.current === previewGen) {
+          setPreviewError(
+            toErrorMessage(err, "Không thể chạy thử nghiệm phân loại Tier-1.")
+          )
+        }
         return false
       } finally {
-        setPreviewLoading(false)
+        if (previewGenerationRef.current === previewGen) {
+          setPreviewLoading(false)
+        }
       }
     },
-    [parsedDraft, previewLoading, state, tier1Error]
+    [draft, previewLoading, state, tier1Error]
   )
 
   const reload = useCallback(() => {
@@ -526,8 +595,10 @@ export function useAiThresholds() {
     submittingAction,
     notice,
     preview,
+    previewMessage,
     previewLoading,
     previewError,
+    invalidatePreview,
     setConfirmed,
     updateField,
     setReason,

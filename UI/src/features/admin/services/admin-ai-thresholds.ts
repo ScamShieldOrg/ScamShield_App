@@ -139,13 +139,17 @@ export function getAdminAiThresholds(
   )
 }
 
+// Covers backend pre-fetch + remote mutation + reconciliation budget.
+const MUTATION_TIMEOUT_MS = 125_000
+
 export function updateAdminAiThresholds(
   payload: AiThresholdValues & { reason: string }
 ): Promise<AdminAiThresholdState> {
   return unwrapResponse(
     authorizeApi.put<ApiResponse<AdminAiThresholdState>>(
       "/admin/ai-thresholds",
-      payload
+      payload,
+      { timeout: MUTATION_TIMEOUT_MS }
     ),
     "Không thể cập nhật cấu hình ngưỡng AI Pipeline."
   )
@@ -157,7 +161,8 @@ export function resetAdminAiThresholds(
   return unwrapResponse(
     authorizeApi.post<ApiResponse<AdminAiThresholdState>>(
       "/admin/ai-thresholds/reset",
-      { reason }
+      { reason },
+      { timeout: MUTATION_TIMEOUT_MS }
     ),
     "Không thể khôi phục ngưỡng AI Pipeline mặc định."
   )
@@ -170,7 +175,8 @@ export function rollbackAdminAiThresholds(
   return unwrapResponse(
     authorizeApi.post<ApiResponse<AdminAiThresholdState>>(
       `/admin/ai-thresholds/${version}/rollback`,
-      { reason }
+      { reason },
+      { timeout: MUTATION_TIMEOUT_MS }
     ),
     `Không thể hoàn tác về phiên bản v${version}.`
   )

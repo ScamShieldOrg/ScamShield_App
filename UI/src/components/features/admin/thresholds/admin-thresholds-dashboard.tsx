@@ -50,7 +50,7 @@ export function AdminThresholdsDashboard() {
         <div className="flex flex-wrap items-center gap-2">
           {loading ? (
             <Status>Đang tải cấu hình AI...</Status>
-          ) : error && !state ? (
+          ) : error ? (
             <Status>
               <WarningCircle
                 size={15}

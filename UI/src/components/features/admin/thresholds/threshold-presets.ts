@@ -75,15 +75,20 @@ export function formatThresholdPercent(value: number): string {
   return `${pct.toFixed(1)}%`
 }
 
+function toDraftNumberText(value: number): string {
+  if (!Number.isFinite(value)) return "0"
+  return String(value)
+}
+
 export function toThresholdDraft(
   values: AiThresholdValues,
   reason = ""
 ): ThresholdDraft {
   return {
-    tier1TauLow: formatThresholdValue(values.tier1TauLow),
-    tier1TauHigh: formatThresholdValue(values.tier1TauHigh),
-    tier2LowRiskThreshold: formatThresholdValue(values.tier2LowRiskThreshold),
-    tier2ScamRiskThreshold: formatThresholdValue(values.tier2ScamRiskThreshold),
+    tier1TauLow: toDraftNumberText(values.tier1TauLow),
+    tier1TauHigh: toDraftNumberText(values.tier1TauHigh),
+    tier2LowRiskThreshold: toDraftNumberText(values.tier2LowRiskThreshold),
+    tier2ScamRiskThreshold: toDraftNumberText(values.tier2ScamRiskThreshold),
     reason,
   }
 }
@@ -93,6 +98,17 @@ function parseNumberField(raw: string): number | null {
   if (!trimmed) return null
   const parsed = Number(trimmed)
   return Number.isFinite(parsed) ? parsed : null
+}
+
+export function parseTier1Thresholds(
+  draft: Pick<ThresholdDraft, "tier1TauLow" | "tier1TauHigh">
+): { tier1TauLow: number; tier1TauHigh: number } | null {
+  const tier1TauLow = parseNumberField(draft.tier1TauLow)
+  const tier1TauHigh = parseNumberField(draft.tier1TauHigh)
+  if (tier1TauLow === null || tier1TauHigh === null) {
+    return null
+  }
+  return { tier1TauLow, tier1TauHigh }
 }
 
 export function parseDraftThresholds(

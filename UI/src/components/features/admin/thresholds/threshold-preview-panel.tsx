@@ -144,14 +144,24 @@ export function ThresholdPreviewPanel({
     state,
     tier1Error,
     preview,
+    previewMessage,
     previewLoading,
     previewError,
+    invalidatePreview,
     runPreview,
   } = controller
 
   const [message, setMessage] = useState(SAMPLE_MESSAGES[1].text)
 
   if (!state) return null
+
+  const activePreview =
+    preview && previewMessage === message.trim() ? preview : null
+
+  function handleMessageChange(nextMessage: string) {
+    setMessage(nextMessage)
+    invalidatePreview()
+  }
 
   async function handleRun(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -176,7 +186,7 @@ export function ThresholdPreviewPanel({
                 key={sample.label}
                 type="button"
                 disabled={previewLoading}
-                onClick={() => setMessage(sample.text)}
+                onClick={() => handleMessageChange(sample.text)}
                 className="rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
               >
                 {sample.label}
@@ -195,7 +205,7 @@ export function ThresholdPreviewPanel({
               id="threshold-preview-message"
               rows={4}
               value={message}
-              onChange={(event) => setMessage(event.target.value)}
+              onChange={(event) => handleMessageChange(event.target.value)}
               className={controlClass}
               placeholder="Nhập hoặc dán nội dung tin nhắn cần kiểm tra định tuyến Tier-1..."
             />
@@ -235,7 +245,7 @@ export function ThresholdPreviewPanel({
           </div>
         )}
 
-        {preview && (
+        {activePreview && (
           <div className="space-y-4 border-t border-border pt-4">
             <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/20 p-3">
               <div>
@@ -243,10 +253,10 @@ export function ThresholdPreviewPanel({
                   Xác suất lừa đảo (ViSoBERT)
                 </p>
                 <p className="mt-1 font-heading text-lg font-bold tabular-nums">
-                  {formatThresholdPercent(preview.scamProbability)}
+                  {formatThresholdPercent(activePreview.scamProbability)}
                 </p>
                 <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                  p = {preview.scamProbability.toFixed(4)}
+                  p = {activePreview.scamProbability.toFixed(4)}
                 </p>
               </div>
               <div>
@@ -254,10 +264,10 @@ export function ThresholdPreviewPanel({
                   Độ trễ & URL Threat
                 </p>
                 <p className="mt-1 font-heading text-lg font-bold tabular-nums">
-                  {Math.round(preview.latencyMs)} ms
+                  {Math.round(activePreview.latencyMs)} ms
                 </p>
                 <p className="mt-0.5 inline-flex items-center gap-1 text-[11px]">
-                  {preview.urlThreatMatch ? (
+                  {activePreview.urlThreatMatch ? (
                     <span className="inline-flex items-center gap-1 font-semibold text-rose-700 dark:text-rose-300">
                       <ShieldWarning size={13} aria-hidden="true" />
                       Khớp URL nguy hại
@@ -272,13 +282,13 @@ export function ThresholdPreviewPanel({
               </div>
             </div>
 
-            {preview.matchedCues.length > 0 && (
+            {activePreview.matchedCues.length > 0 && (
               <div>
                 <p className="text-[11px] font-semibold text-muted-foreground">
-                  Dấu hiệu phát hiện ({preview.matchedCues.length})
+                  Dấu hiệu phát hiện ({activePreview.matchedCues.length})
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {preview.matchedCues.map((cue) => (
+                  {activePreview.matchedCues.map((cue) => (
                     <span
                       key={cue}
                       className="rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-foreground"
@@ -293,12 +303,12 @@ export function ThresholdPreviewPanel({
             <div
               className={cn(
                 "rounded-lg border px-3 py-2 text-xs font-medium",
-                preview.routingChanged
+                activePreview.routingChanged
                   ? "border-amber-500/40 bg-amber-50 text-amber-950 dark:bg-amber-950/35 dark:text-amber-200"
                   : "border-emerald-600/30 bg-emerald-50/70 text-emerald-900 dark:bg-emerald-950/35 dark:text-emerald-200"
               )}
             >
-              {preview.routingChanged
+              {activePreview.routingChanged
                 ? "Ngưỡng đang chỉnh làm thay đổi hướng định tuyến so với cấu hình hiện tại."
                 : "Hướng định tuyến giữ nguyên so với cấu hình hiện tại."}
             </div>
@@ -306,12 +316,12 @@ export function ThresholdPreviewPanel({
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
               <DecisionCard
                 title="Cấu hình hiện tại"
-                decision={preview.currentDecision}
+                decision={activePreview.currentDecision}
               />
               <DecisionCard
                 title="Ngưỡng đang chỉnh"
-                decision={preview.candidateDecision}
-                highlighted={preview.routingChanged}
+                decision={activePreview.candidateDecision}
+                highlighted={activePreview.routingChanged}
               />
             </div>
           </div>

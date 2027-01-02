@@ -222,7 +222,7 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
                 commitOutcomeRecordBestEffort(
                         actorId, auditAction, operationId, REASON_CODE_RECONCILED,
                         extractActiveVersionId(recovered),
-                        previousSnapshot,
+                        resolveReplacedSnapshot(recovered, previousSnapshot),
                         serializeActiveSnapshot(recovered),
                         reason);
                 return recovered;
@@ -237,7 +237,7 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
         commitOutcomeRecordBestEffort(
                 actorId, auditAction, operationId, REASON_CODE_COMPLETED,
                 extractActiveVersionId(updated),
-                previousSnapshot,
+                resolveReplacedSnapshot(updated, previousSnapshot),
                 serializeActiveSnapshot(updated),
                 reason);
         return updated;
@@ -371,6 +371,23 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
         return response != null && response.active() != null
                 ? serializeSnapshot(response.active(), response.policyVersion())
                 : null;
+    }
+
+    private String resolveReplacedSnapshot(AdminAiThresholdStateResponse updated, String fallbackSnapshot) {
+        if (updated == null || updated.active() == null || updated.versions() == null) {
+            return fallbackSnapshot;
+        }
+        int activeVersion = updated.active().version();
+        AdminAiThresholdStateResponse.VersionItem replaced = null;
+        for (AdminAiThresholdStateResponse.VersionItem candidate : updated.versions()) {
+            if (candidate == null || candidate.version() >= activeVersion) {
+                continue;
+            }
+            if (replaced == null || candidate.version() > replaced.version()) {
+                replaced = candidate;
+            }
+        }
+        return replaced != null ? serializeSnapshot(replaced, null) : fallbackSnapshot;
     }
 
     private String serializeIntendedUpdate(AdminAiThresholdStateResponse.ThresholdValues values) {

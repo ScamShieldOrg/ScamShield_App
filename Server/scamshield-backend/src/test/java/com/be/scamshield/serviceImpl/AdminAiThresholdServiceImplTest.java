@@ -238,6 +238,37 @@ class AdminAiThresholdServiceImplTest {
     }
 
     @Test
+    void usesActuallyReplacedVersionFromMutationResponseForCompletedAuditPreviousValue() {
+        AdminAiThresholdStateResponse stalePreFetch = state(1, "0.06", "0.70", "0.40", "0.60", "v3", true, "DEFAULT_SEED", null, null, "Initial");
+        var v3 = new AdminAiThresholdStateResponse.VersionItem(
+                3, new BigDecimal("0.10"), new BigDecimal("0.80"), new BigDecimal("0.45"), new BigDecimal("0.68"),
+                "Admin B update", "UPDATE", null, 7L, "Admin B", true, "2026-12-20T10:20:00+00:00");
+        var v2 = new AdminAiThresholdStateResponse.VersionItem(
+                2, new BigDecimal("0.04"), new BigDecimal("0.66"), new BigDecimal("0.36"), new BigDecimal("0.58"),
+                "Admin A concurrent update", "UPDATE", null, 6L, "Admin A", false, "2026-12-20T10:19:00+00:00");
+        var v1 = stalePreFetch.active();
+        var updated = new AdminAiThresholdStateResponse(
+                v3, stalePreFetch.defaults(), stalePreFetch.bounds(), stalePreFetch.lockedCalibration(),
+                "v3-cfg-3", false, List.of(v3, v2, v1));
+        User admin = User.builder().id(7L).fullName("Admin B").build();
+
+        when(client.getState()).thenReturn(stalePreFetch);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(admin));
+        when(userRepository.getReferenceById(7L)).thenReturn(admin);
+        when(client.update(any(), any(), any(), any(), any(), any(), any())).thenReturn(updated);
+
+        service.update(updateRequest("0.10", "0.80", "0.45", "0.68", "Admin B update"), 7L);
+
+        ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogRepository, times(2)).append(captor.capture());
+        AuditLog completed = captor.getAllValues().get(1);
+        JsonNode prevJson = objectMapper.readTree(completed.getPreviousValue());
+        assertThat(prevJson.path("version").asInt()).isEqualTo(2);
+        assertThat(prevJson.path("tier1TauLow").decimalValue()).isEqualByComparingTo("0.04");
+        assertThat(objectMapper.readTree(completed.getNewValue()).path("version").asInt()).isEqualTo(3);
+    }
+
+    @Test
     void resetsThresholdsWithEmailFallbackAndNullPreviousValueWhenPreFetchFails() {
         AdminAiThresholdStateResponse resetState = state(3, "0.06", "0.70", "0.40", "0.60", "v3", true, "RESET_DEFAULT", null, 8L, "Khôi phục mặc định sau sự cố");
         User admin = User.builder().id(8L).fullName("   ").email("ops@scamshield.vn").build();
