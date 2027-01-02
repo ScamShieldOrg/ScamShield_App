@@ -73,6 +73,8 @@ function resolveRoutingMeta(routing: string): {
   }
 }
 
+const PREVIEW_MESSAGE_MAX_LENGTH = 4000
+
 function DecisionCard({
   title,
   decision,
@@ -204,11 +206,18 @@ export function ThresholdPreviewPanel({
             <textarea
               id="threshold-preview-message"
               rows={4}
+              maxLength={PREVIEW_MESSAGE_MAX_LENGTH}
               value={message}
               onChange={(event) => handleMessageChange(event.target.value)}
               className={controlClass}
               placeholder="Nhập hoặc dán nội dung tin nhắn cần kiểm tra định tuyến Tier-1..."
             />
+            <span className="mt-1 flex items-center justify-between text-[11px] font-normal text-muted-foreground">
+              <span>Tối đa {PREVIEW_MESSAGE_MAX_LENGTH} ký tự.</span>
+              <span className="font-mono tabular-nums">
+                {message.length}/{PREVIEW_MESSAGE_MAX_LENGTH}
+              </span>
+            </span>
           </label>
 
           <Button

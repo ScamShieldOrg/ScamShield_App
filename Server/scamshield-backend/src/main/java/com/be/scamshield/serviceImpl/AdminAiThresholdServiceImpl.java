@@ -24,13 +24,16 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 @Service
 @Slf4j
@@ -46,17 +49,7 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
     static final String REASON_CODE_REJECTED = "REJECTED";
     static final String REASON_CODE_OUTCOME_UNKNOWN = "OUTCOME_UNKNOWN";
 
-    static final BigDecimal TIER1_TAU_LOW_MIN = new BigDecimal("0.01");
-    static final BigDecimal TIER1_TAU_LOW_MAX = new BigDecimal("0.45");
-    static final BigDecimal TIER1_TAU_HIGH_MIN = new BigDecimal("0.55");
-    static final BigDecimal TIER1_TAU_HIGH_MAX = new BigDecimal("0.99");
-    static final BigDecimal TIER1_MIN_GAP = new BigDecimal("0.10");
-
-    static final BigDecimal TIER2_LOW_RISK_MIN = new BigDecimal("0.05");
-    static final BigDecimal TIER2_LOW_RISK_MAX = new BigDecimal("0.50");
-    static final BigDecimal TIER2_SCAM_RISK_MIN = new BigDecimal("0.50");
-    static final BigDecimal TIER2_SCAM_RISK_MAX = new BigDecimal("0.95");
-    static final BigDecimal TIER2_MIN_GAP = new BigDecimal("0.05");
+    static final int PREVIEW_MESSAGE_MAX_LENGTH = 4000;
 
     private final AiThresholdConfigClient client;
     private final AuditLogRepository auditLogRepository;
@@ -103,7 +96,7 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
         if (request == null) {
             throw new BadRequestException("Yêu cầu cập nhật ngưỡng AI không hợp lệ.");
         }
-        validateAllBounds(
+        requireNonNullThresholds(
                 request.getTier1TauLow(),
                 request.getTier1TauHigh(),
                 request.getTier2LowRiskThreshold(),
@@ -180,7 +173,12 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
         if (request.getMessage() == null || request.getMessage().isBlank()) {
             throw new BadRequestException("Nội dung tin nhắn thử nghiệm không được để trống.");
         }
-        validateTier1Bounds(request.getTier1TauLow(), request.getTier1TauHigh());
+        if (request.getMessage().length() > PREVIEW_MESSAGE_MAX_LENGTH) {
+            throw new BadRequestException("Nội dung tin nhắn thử nghiệm không được vượt quá 4000 ký tự.");
+        }
+        if (request.getTier1TauLow() == null || request.getTier1TauHigh() == null) {
+            throw new BadRequestException("Ngưỡng Tier-1 (tau_low, tau_high) không được để trống.");
+        }
         return client.preview(request.getMessage(), request.getTier1TauLow(), request.getTier1TauHigh());
     }
 
@@ -192,18 +190,12 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
             String intendedTargetJson,
             AdminAiThresholdStateResponse.ThresholdValues expectedValues,
             Integer expectedSourceVersion,
-            java.util.function.Function<String, AdminAiThresholdStateResponse> remoteCall) {
+            Function<String, AdminAiThresholdStateResponse> remoteCall) {
         String operationId = UUID.randomUUID().toString();
-        AdminAiThresholdStateResponse previousState = fetchPreviousState();
-        Integer previousVersion = previousState != null && previousState.active() != null
-                ? previousState.active().version()
-                : null;
-        String previousSnapshot = previousState != null && previousState.active() != null
-                ? serializeSnapshot(previousState.active(), previousState.policyVersion())
-                : null;
+        Instant mutationStartedAt = Instant.now();
 
         ActorInfo actorInfo = commitPendingRecord(
-                actorId, auditAction, operationId, previousVersion, previousSnapshot, intendedTargetJson, reason);
+                actorId, auditAction, operationId, intendedTargetJson, reason);
 
         AdminAiThresholdStateResponse updated;
         try {
@@ -211,33 +203,31 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
         } catch (BadRequestException | ResourceNotFoundException deterministicRejection) {
             commitOutcomeRecordBestEffort(
                     actorId, auditAction, operationId, REASON_CODE_REJECTED,
-                    previousVersion == null ? null : previousVersion.longValue(),
-                    previousSnapshot, null, reason);
+                    null, null, null, reason);
             throw deterministicRejection;
         } catch (ResponseStatusException ambiguousFailure) {
             Optional<AdminAiThresholdStateResponse> reconciled = reconcileRemoteOutcome(
-                    previousVersion, expectedRemoteActionType, actorId, reason, expectedValues, expectedSourceVersion);
+                    mutationStartedAt, expectedRemoteActionType, actorId, reason, expectedValues, expectedSourceVersion);
             if (reconciled.isPresent()) {
                 AdminAiThresholdStateResponse recovered = reconciled.get();
                 commitOutcomeRecordBestEffort(
                         actorId, auditAction, operationId, REASON_CODE_RECONCILED,
                         extractActiveVersionId(recovered),
-                        resolveReplacedSnapshot(recovered, previousSnapshot),
+                        resolveReplacedSnapshot(recovered),
                         serializeActiveSnapshot(recovered),
                         reason);
                 return recovered;
             }
             commitOutcomeRecordBestEffort(
                     actorId, auditAction, operationId, REASON_CODE_OUTCOME_UNKNOWN,
-                    previousVersion == null ? null : previousVersion.longValue(),
-                    previousSnapshot, intendedTargetJson, reason);
+                    null, null, intendedTargetJson, reason);
             throw ambiguousFailure;
         }
 
         commitOutcomeRecordBestEffort(
                 actorId, auditAction, operationId, REASON_CODE_COMPLETED,
                 extractActiveVersionId(updated),
-                resolveReplacedSnapshot(updated, previousSnapshot),
+                resolveReplacedSnapshot(updated),
                 serializeActiveSnapshot(updated),
                 reason);
         return updated;
@@ -247,8 +237,6 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
             Long actorId,
             String auditAction,
             String operationId,
-            Integer previousVersion,
-            String previousSnapshot,
             String intendedTargetJson,
             String reason) {
         return requiresNewTx.execute(status -> {
@@ -259,8 +247,8 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
                     .actorUser(actor)
                     .action(auditAction)
                     .entityType(ENTITY_TYPE)
-                    .entityId(previousVersion == null ? null : previousVersion.longValue())
-                    .previousValue(previousSnapshot)
+                    .entityId(null)
+                    .previousValue(null)
                     .newValue(intendedTargetJson)
                     .reasonCode(REASON_CODE_PENDING)
                     .requestId(operationId)
@@ -305,7 +293,7 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
     }
 
     private Optional<AdminAiThresholdStateResponse> reconcileRemoteOutcome(
-            Integer previousVersion,
+            Instant mutationStartedAt,
             String expectedActionType,
             Long actorId,
             String reason,
@@ -316,15 +304,13 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
             if (latest == null || latest.active() == null) {
                 return Optional.empty();
             }
+            Instant minTimestamp = mutationStartedAt.minusSeconds(10);
             List<AdminAiThresholdStateResponse.VersionItem> candidates =
                     latest.versions() != null && !latest.versions().isEmpty()
                             ? latest.versions()
                             : List.of(latest.active());
             for (AdminAiThresholdStateResponse.VersionItem item : candidates) {
                 if (item == null) {
-                    continue;
-                }
-                if (previousVersion != null && item.version() <= previousVersion) {
                     continue;
                 }
                 if (!expectedActionType.equals(item.actionType())) {
@@ -342,6 +328,10 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
                 if (expectedValues != null && !matchesValues(item, expectedValues)) {
                     continue;
                 }
+                Instant created = parseTimestamp(item.createdAt());
+                if (created != null && created.isBefore(minTimestamp)) {
+                    continue;
+                }
                 return Optional.of(latest);
             }
             return Optional.empty();
@@ -349,6 +339,17 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
             log.warn("Unable to reconcile AI threshold state after ambiguous failure: errorType={}",
                     ex.getClass().getSimpleName());
             return Optional.empty();
+        }
+    }
+
+    private Instant parseTimestamp(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(raw.trim()).toInstant();
+        } catch (Exception ignored) {
+            return null;
         }
     }
 
@@ -373,9 +374,9 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
                 : null;
     }
 
-    private String resolveReplacedSnapshot(AdminAiThresholdStateResponse updated, String fallbackSnapshot) {
+    private String resolveReplacedSnapshot(AdminAiThresholdStateResponse updated) {
         if (updated == null || updated.active() == null || updated.versions() == null) {
-            return fallbackSnapshot;
+            return null;
         }
         int activeVersion = updated.active().version();
         AdminAiThresholdStateResponse.VersionItem replaced = null;
@@ -387,7 +388,7 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
                 replaced = candidate;
             }
         }
-        return replaced != null ? serializeSnapshot(replaced, null) : fallbackSnapshot;
+        return replaced != null ? serializeSnapshot(replaced, null) : null;
     }
 
     private String serializeIntendedUpdate(AdminAiThresholdStateResponse.ThresholdValues values) {
@@ -402,42 +403,16 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
     private record ActorInfo(String displayName) {
     }
 
-    static void validateAllBounds(
+    private void requireNonNullThresholds(
             BigDecimal tier1TauLow,
             BigDecimal tier1TauHigh,
             BigDecimal tier2LowRiskThreshold,
             BigDecimal tier2ScamRiskThreshold) {
-        validateTier1Bounds(tier1TauLow, tier1TauHigh);
-        validateTier2Bounds(tier2LowRiskThreshold, tier2ScamRiskThreshold);
-    }
-
-    static void validateTier1Bounds(BigDecimal tauLow, BigDecimal tauHigh) {
-        if (tauLow == null || tauHigh == null) {
+        if (tier1TauLow == null || tier1TauHigh == null) {
             throw new BadRequestException("Ngưỡng Tier-1 (tau_low, tau_high) không được để trống.");
         }
-        if (tauLow.compareTo(TIER1_TAU_LOW_MIN) < 0 || tauLow.compareTo(TIER1_TAU_LOW_MAX) > 0) {
-            throw new BadRequestException("Ngưỡng Tier-1 thấp (tau_low) phải nằm trong khoảng [0.01, 0.45].");
-        }
-        if (tauHigh.compareTo(TIER1_TAU_HIGH_MIN) < 0 || tauHigh.compareTo(TIER1_TAU_HIGH_MAX) > 0) {
-            throw new BadRequestException("Ngưỡng Tier-1 cao (tau_high) phải nằm trong khoảng [0.55, 0.99].");
-        }
-        if (tauHigh.subtract(tauLow).compareTo(TIER1_MIN_GAP) < 0) {
-            throw new BadRequestException("Khoảng cách giữa tau_high và tau_low ở Tier-1 phải tối thiểu 0.10.");
-        }
-    }
-
-    static void validateTier2Bounds(BigDecimal lowRisk, BigDecimal scamRisk) {
-        if (lowRisk == null || scamRisk == null) {
+        if (tier2LowRiskThreshold == null || tier2ScamRiskThreshold == null) {
             throw new BadRequestException("Ngưỡng Tier-2 không được để trống.");
-        }
-        if (lowRisk.compareTo(TIER2_LOW_RISK_MIN) < 0 || lowRisk.compareTo(TIER2_LOW_RISK_MAX) > 0) {
-            throw new BadRequestException("Ngưỡng Tier-2 rủi ro thấp phải nằm trong khoảng [0.05, 0.50].");
-        }
-        if (scamRisk.compareTo(TIER2_SCAM_RISK_MIN) < 0 || scamRisk.compareTo(TIER2_SCAM_RISK_MAX) > 0) {
-            throw new BadRequestException("Ngưỡng Tier-2 nguy cơ lừa đảo phải nằm trong khoảng [0.50, 0.95].");
-        }
-        if (scamRisk.subtract(lowRisk).compareTo(TIER2_MIN_GAP) < 0) {
-            throw new BadRequestException("Khoảng cách giữa ngưỡng lừa đảo và rủi ro thấp ở Tier-2 phải tối thiểu 0.05.");
         }
     }
 
@@ -462,16 +437,6 @@ public class AdminAiThresholdServiceImpl implements IAdminAiThresholdService {
             }
         }
         return "Administrator";
-    }
-
-    private AdminAiThresholdStateResponse fetchPreviousState() {
-        try {
-            return client.getState();
-        } catch (Exception ex) {
-            log.warn("Unable to capture previous AI threshold state before mutation: errorType={}",
-                    ex.getClass().getSimpleName());
-            return null;
-        }
     }
 
     private String serializeSnapshot(AdminAiThresholdStateResponse.VersionItem active, String policyVersion) {

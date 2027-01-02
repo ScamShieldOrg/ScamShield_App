@@ -15,8 +15,6 @@ import com.be.scamshield.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -28,6 +26,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -65,36 +64,37 @@ class AdminAiThresholdServiceImplTest {
                 TransactionOperations.withoutTransaction());
     }
 
-    @ParameterizedTest
-    @CsvSource({
-            "0.009, 0.85, 0.35, 0.65",
-            "0.46,  0.85, 0.35, 0.65",
-            "0.15,  0.54, 0.35, 0.65",
-            "0.15,  0.995, 0.35, 0.65",
-            "0.15,  0.85, 0.04, 0.65",
-            "0.15,  0.85, 0.51, 0.65",
-            "0.15,  0.85, 0.35, 0.49",
-            "0.15,  0.85, 0.35, 0.96",
-            "0.15,  0.85, 0.48, 0.52",
-            "0.15,  0.85, 0.50, 0.50"
-    })
-    void rejectsOutOfBoundsAndInsufficientGapThresholdsBeforeCallingPipeline(
-            String t1Low, String t1High, String t2Low, String t2High) {
-        UpdateAiThresholdRequest req = updateRequest(t1Low, t1High, t2Low, t2High, "Kiểm thử ngưỡng biên");
+    @Test
+    void rejectsNullThresholdsInvalidReasonAndOversizedPreviewAtJavaBoundary() {
+        UpdateAiThresholdRequest missingTier1 = updateRequest(null, "0.70", "0.40", "0.60", "Lý do hợp lệ");
+        assertThatThrownBy(() -> service.update(missingTier1, 7L))
+                .isInstanceOf(BadRequestException.class);
 
-        assertThatThrownBy(() -> service.update(req, 7L))
+        UpdateAiThresholdRequest missingTier2 = updateRequest("0.06", "0.70", null, "0.60", "Lý do hợp lệ");
+        assertThatThrownBy(() -> service.update(missingTier2, 7L))
+                .isInstanceOf(BadRequestException.class);
+
+        UpdateAiThresholdRequest shortReason = updateRequest("0.06", "0.70", "0.40", "0.60", "ab");
+        assertThatThrownBy(() -> service.update(shortReason, 7L))
+                .isInstanceOf(BadRequestException.class);
+
+        var oversizedPreview = new PreviewAiThresholdRequest();
+        oversizedPreview.setMessage("a".repeat(4001));
+        oversizedPreview.setTier1TauLow(new BigDecimal("0.06"));
+        oversizedPreview.setTier1TauHigh(new BigDecimal("0.70"));
+        assertThatThrownBy(() -> service.preview(oversizedPreview))
                 .isInstanceOf(BadRequestException.class);
 
         verifyNoInteractions(client, auditLogRepository, userRepository);
     }
 
     @Test
-    void commitsPendingAuditBeforeRemoteUpdateAndCompletedAuditAfterSuccess() {
-        AdminAiThresholdStateResponse previous = state(1, "0.15", "0.85", "0.35", "0.65", "v3", true, "DEFAULT_SEED", null, null, "Initial");
-        AdminAiThresholdStateResponse updated = state(2, "0.45", "0.55", "0.50", "0.55", "v3-cfg-2", false, "UPDATE", null, 7L, "Tăng độ nhạy chuyển tầng Tier-2");
+    void updatesWithoutExtraPreFetchAndDerivesPreviousSnapshotFromMutationVersions() {
+        var v1 = versionItem(1, "0.06", "0.70", "0.40", "0.60", "DEFAULT_SEED", null, null, "Initial", false, Instant.now().minusSeconds(60).toString());
+        var v2 = versionItem(2, "0.45", "0.55", "0.50", "0.55", "UPDATE", null, 7L, "Tăng độ nhạy chuyển tầng Tier-2", true, Instant.now().toString());
+        AdminAiThresholdStateResponse updated = stateWithVersions(v2, List.of(v2, v1), "v3-cfg-2", false);
         User admin = User.builder().id(7L).fullName("  Nguyễn Quản Trị  ").email("admin@scamshield.vn").build();
 
-        when(client.getState()).thenReturn(previous);
         when(userRepository.findById(7L)).thenReturn(Optional.of(admin));
         when(userRepository.getReferenceById(7L)).thenReturn(admin);
         when(client.update(
@@ -110,6 +110,8 @@ class AdminAiThresholdServiceImplTest {
         AdminAiThresholdStateResponse result = service.update(req, 7L);
 
         assertThat(result).isSameAs(updated);
+        verify(client, never()).getState();
+
         ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
         InOrder order = inOrder(auditLogRepository, client);
         order.verify(auditLogRepository).append(captor.capture());
@@ -129,12 +131,11 @@ class AdminAiThresholdServiceImplTest {
         assertThat(completed.getEntityId()).isEqualTo(2L);
         assertThat(completed.getAction()).isEqualTo("UPDATE_AI_THRESHOLD");
         assertThat(completed.getReason()).isEqualTo("Tăng độ nhạy chuyển tầng Tier-2");
-        assertThat(completed.getCreatedAt()).isNotNull();
 
         JsonNode prevJson = objectMapper.readTree(completed.getPreviousValue());
         assertThat(prevJson.path("version").asInt()).isEqualTo(1);
-        assertThat(prevJson.path("tier1TauLow").decimalValue()).isEqualByComparingTo("0.15");
-        assertThat(prevJson.path("tier2ScamRiskThreshold").decimalValue()).isEqualByComparingTo("0.65");
+        assertThat(prevJson.path("tier1TauLow").decimalValue()).isEqualByComparingTo("0.06");
+        assertThat(prevJson.path("tier2ScamRiskThreshold").decimalValue()).isEqualByComparingTo("0.60");
 
         JsonNode newJson = objectMapper.readTree(completed.getNewValue());
         assertThat(newJson.path("version").asInt()).isEqualTo(2);
@@ -144,11 +145,28 @@ class AdminAiThresholdServiceImplTest {
     }
 
     @Test
+    void delegatesSafetyBoundRejectionToAiPipelineAndRecordsRejectedAudit() {
+        User admin = User.builder().id(7L).fullName("Admin").build();
+        when(userRepository.findById(7L)).thenReturn(Optional.of(admin));
+        when(userRepository.getReferenceById(7L)).thenReturn(admin);
+        when(client.update(any(), any(), any(), any(), any(), any(), any()))
+                .thenThrow(new BadRequestException("Ngưỡng Tầng 1 tau_low vượt biên an toàn."));
+
+        UpdateAiThresholdRequest req = updateRequest("0.005", "0.70", "0.40", "0.60", "Kiểm thử biên AI Pipeline");
+        assertThatThrownBy(() -> service.update(req, 7L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("tau_low");
+
+        ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogRepository, times(2)).append(captor.capture());
+        assertThat(captor.getAllValues().get(0).getReasonCode()).isEqualTo("PENDING");
+        assertThat(captor.getAllValues().get(1).getReasonCode()).isEqualTo("REJECTED");
+    }
+
+    @Test
     void abortsBeforeCallingRemoteAiServiceWhenPendingAuditCommitFails() {
-        AdminAiThresholdStateResponse previous = state(1, "0.06", "0.70", "0.40", "0.60", "v3", true, "DEFAULT_SEED", null, null, "Initial");
         User admin = User.builder().id(7L).fullName("Admin").build();
 
-        when(client.getState()).thenReturn(previous);
         when(userRepository.findById(7L)).thenReturn(Optional.of(admin));
         doThrow(new RuntimeException("DB unavailable")).when(auditLogRepository).append(any(AuditLog.class));
 
@@ -163,12 +181,12 @@ class AdminAiThresholdServiceImplTest {
 
     @Test
     void reconcilesAndAuditsWhenRemoteMutationAppliedBeforeAmbiguousTimeout() {
-        AdminAiThresholdStateResponse previous = state(1, "0.06", "0.70", "0.40", "0.60", "v3", true, "DEFAULT_SEED", null, null, "Initial");
-        AdminAiThresholdStateResponse remoteAfterApply = state(
-                2, "0.10", "0.80", "0.45", "0.68", "v3-cfg-2", false, "UPDATE", null, 7L, "Tăng ngưỡng chống FP");
+        var v1 = versionItem(1, "0.06", "0.70", "0.40", "0.60", "DEFAULT_SEED", null, null, "Initial", false, Instant.now().minusSeconds(120).toString());
+        var v2 = versionItem(2, "0.10", "0.80", "0.45", "0.68", "UPDATE", null, 7L, "Tăng ngưỡng chống FP", true, Instant.now().toString());
+        AdminAiThresholdStateResponse remoteAfterApply = stateWithVersions(v2, List.of(v2, v1), "v3-cfg-2", false);
         User admin = User.builder().id(7L).fullName("Admin A").build();
 
-        when(client.getState()).thenReturn(previous, remoteAfterApply);
+        when(client.getState()).thenReturn(remoteAfterApply);
         when(userRepository.findById(7L)).thenReturn(Optional.of(admin));
         when(userRepository.getReferenceById(7L)).thenReturn(admin);
         when(client.update(any(), any(), any(), any(), any(), any(), any()))
@@ -187,16 +205,18 @@ class AdminAiThresholdServiceImplTest {
         assertThat(reconciled.getReasonCode()).isEqualTo("RECONCILED");
         assertThat(reconciled.getRequestId()).isEqualTo(pending.getRequestId());
         assertThat(reconciled.getEntityId()).isEqualTo(2L);
+        assertThat(objectMapper.readTree(reconciled.getPreviousValue()).path("version").asInt()).isEqualTo(1);
         assertThat(objectMapper.readTree(reconciled.getNewValue()).path("policyVersion").asText())
                 .isEqualTo("v3-cfg-2");
     }
 
     @Test
     void recordsOutcomeUnknownAndRethrowsWhenAmbiguousFailureCannotBeReconciled() {
-        AdminAiThresholdStateResponse previous = state(1, "0.06", "0.70", "0.40", "0.60", "v3", true, "DEFAULT_SEED", null, null, "Initial");
+        var v1 = versionItem(1, "0.06", "0.70", "0.40", "0.60", "DEFAULT_SEED", null, null, "Initial", true, Instant.now().minusSeconds(120).toString());
+        AdminAiThresholdStateResponse unchanged = stateWithVersions(v1, List.of(v1), "v3", true);
         User admin = User.builder().id(7L).fullName("Admin A").build();
 
-        when(client.getState()).thenReturn(previous, previous);
+        when(client.getState()).thenReturn(unchanged);
         when(userRepository.findById(7L)).thenReturn(Optional.of(admin));
         when(userRepository.getReferenceById(7L)).thenReturn(admin);
         when(client.update(any(), any(), any(), any(), any(), any(), any()))
@@ -216,10 +236,8 @@ class AdminAiThresholdServiceImplTest {
 
     @Test
     void recordsRejectedAuditWhenRollbackVersionIsNotFound() {
-        AdminAiThresholdStateResponse previous = state(2, "0.10", "0.80", "0.45", "0.68", "v3-cfg-2", false, "UPDATE", null, 7L, "Old");
         User admin = User.builder().id(9L).fullName("Admin B").build();
 
-        when(client.getState()).thenReturn(previous);
         when(userRepository.findById(9L)).thenReturn(Optional.of(admin));
         when(userRepository.getReferenceById(9L)).thenReturn(admin);
         when(client.rollback(99, "Quay lại bản không tồn tại", 9L, "Admin B"))
@@ -239,20 +257,12 @@ class AdminAiThresholdServiceImplTest {
 
     @Test
     void usesActuallyReplacedVersionFromMutationResponseForCompletedAuditPreviousValue() {
-        AdminAiThresholdStateResponse stalePreFetch = state(1, "0.06", "0.70", "0.40", "0.60", "v3", true, "DEFAULT_SEED", null, null, "Initial");
-        var v3 = new AdminAiThresholdStateResponse.VersionItem(
-                3, new BigDecimal("0.10"), new BigDecimal("0.80"), new BigDecimal("0.45"), new BigDecimal("0.68"),
-                "Admin B update", "UPDATE", null, 7L, "Admin B", true, "2026-12-20T10:20:00+00:00");
-        var v2 = new AdminAiThresholdStateResponse.VersionItem(
-                2, new BigDecimal("0.04"), new BigDecimal("0.66"), new BigDecimal("0.36"), new BigDecimal("0.58"),
-                "Admin A concurrent update", "UPDATE", null, 6L, "Admin A", false, "2026-12-20T10:19:00+00:00");
-        var v1 = stalePreFetch.active();
-        var updated = new AdminAiThresholdStateResponse(
-                v3, stalePreFetch.defaults(), stalePreFetch.bounds(), stalePreFetch.lockedCalibration(),
-                "v3-cfg-3", false, List.of(v3, v2, v1));
+        var v1 = versionItem(1, "0.06", "0.70", "0.40", "0.60", "DEFAULT_SEED", null, null, "Initial", false, Instant.now().minusSeconds(180).toString());
+        var v2 = versionItem(2, "0.04", "0.66", "0.36", "0.58", "UPDATE", null, 6L, "Admin A concurrent update", false, Instant.now().minusSeconds(30).toString());
+        var v3 = versionItem(3, "0.10", "0.80", "0.45", "0.68", "UPDATE", null, 7L, "Admin B update", true, Instant.now().toString());
+        var updated = stateWithVersions(v3, List.of(v3, v2, v1), "v3-cfg-3", false);
         User admin = User.builder().id(7L).fullName("Admin B").build();
 
-        when(client.getState()).thenReturn(stalePreFetch);
         when(userRepository.findById(7L)).thenReturn(Optional.of(admin));
         when(userRepository.getReferenceById(7L)).thenReturn(admin);
         when(client.update(any(), any(), any(), any(), any(), any(), any())).thenReturn(updated);
@@ -269,11 +279,11 @@ class AdminAiThresholdServiceImplTest {
     }
 
     @Test
-    void resetsThresholdsWithEmailFallbackAndNullPreviousValueWhenPreFetchFails() {
-        AdminAiThresholdStateResponse resetState = state(3, "0.06", "0.70", "0.40", "0.60", "v3", true, "RESET_DEFAULT", null, 8L, "Khôi phục mặc định sau sự cố");
+    void resetsThresholdsWithEmailFallbackAndNullPreviousValueWhenOnlyOneVersionExists() {
+        var v3 = versionItem(3, "0.06", "0.70", "0.40", "0.60", "RESET_DEFAULT", null, 8L, "Khôi phục mặc định sau sự cố", true, Instant.now().toString());
+        AdminAiThresholdStateResponse resetState = stateWithVersions(v3, List.of(v3), "v3", true);
         User admin = User.builder().id(8L).fullName("   ").email("ops@scamshield.vn").build();
 
-        when(client.getState()).thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "offline"));
         when(userRepository.findById(8L)).thenReturn(Optional.of(admin));
         when(userRepository.getReferenceById(8L)).thenReturn(admin);
         when(client.reset("Khôi phục mặc định sau sự cố", 8L, "ops@scamshield.vn")).thenReturn(resetState);
@@ -284,6 +294,7 @@ class AdminAiThresholdServiceImplTest {
         AdminAiThresholdStateResponse result = service.reset(req, 8L);
 
         assertThat(result.active().version()).isEqualTo(3);
+        verify(client, never()).getState();
         ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
         verify(auditLogRepository, times(2)).append(captor.capture());
         AuditLog completed = captor.getAllValues().get(1);
@@ -305,11 +316,11 @@ class AdminAiThresholdServiceImplTest {
                 .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(client, auditLogRepository);
 
-        AdminAiThresholdStateResponse previous = state(3, "0.20", "0.80", "0.30", "0.70", "v3-cfg-3", false, "UPDATE", null, 9L, "Old");
-        AdminAiThresholdStateResponse rolledBack = state(4, "0.06", "0.70", "0.40", "0.60", "v3", true, "ROLLBACK", 1, 9L, "Quay về phiên bản ổn định");
+        var v3 = versionItem(3, "0.20", "0.80", "0.30", "0.70", "UPDATE", null, 9L, "Old", false, Instant.now().minusSeconds(60).toString());
+        var v4 = versionItem(4, "0.06", "0.70", "0.40", "0.60", "ROLLBACK", 1, 9L, "Quay về phiên bản ổn định", true, Instant.now().toString());
+        AdminAiThresholdStateResponse rolledBack = stateWithVersions(v4, List.of(v4, v3), "v3", true);
         User proxyRef = User.builder().id(9L).build();
 
-        when(client.getState()).thenReturn(previous);
         when(userRepository.findById(9L)).thenReturn(Optional.empty());
         when(userRepository.getReferenceById(9L)).thenReturn(proxyRef);
         when(client.rollback(1, "Quay về phiên bản ổn định", 9L, "Administrator")).thenReturn(rolledBack);
@@ -317,6 +328,7 @@ class AdminAiThresholdServiceImplTest {
         AdminAiThresholdStateResponse result = service.rollback(1, req, 9L);
 
         assertThat(result.active().version()).isEqualTo(4);
+        verify(client, never()).getState();
         ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
         verify(auditLogRepository, times(2)).append(captor.capture());
         AuditLog completed = captor.getAllValues().get(1);
@@ -325,18 +337,18 @@ class AdminAiThresholdServiceImplTest {
         assertThat(completed.getEntityId()).isEqualTo(4L);
         assertThat(completed.getAction()).isEqualTo("ROLLBACK_AI_THRESHOLD");
         assertThat(completed.getReasonCode()).isEqualTo("COMPLETED");
-        assertThat(completed.getPreviousValue()).isNotNull();
+        assertThat(objectMapper.readTree(completed.getPreviousValue()).path("version").asInt()).isEqualTo(3);
         assertThat(completed.getReason()).isEqualTo("Quay về phiên bản ổn định");
     }
 
     @Test
-    void previewValidatesTier1BoundsAndForwardsWithoutAuditLog() {
-        var invalidReq = new PreviewAiThresholdRequest();
-        invalidReq.setMessage("Chuyển khoản ngay");
-        invalidReq.setTier1TauLow(new BigDecimal("0.46"));
-        invalidReq.setTier1TauHigh(new BigDecimal("0.85"));
+    void previewValidatesNullAndBlankMessageAndForwardsWithoutAuditLog() {
+        var missingTier1 = new PreviewAiThresholdRequest();
+        missingTier1.setMessage("Chuyển khoản ngay");
+        missingTier1.setTier1TauLow(null);
+        missingTier1.setTier1TauHigh(new BigDecimal("0.85"));
 
-        assertThatThrownBy(() -> service.preview(invalidReq))
+        assertThatThrownBy(() -> service.preview(missingTier1))
                 .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(client, auditLogRepository);
 
@@ -367,19 +379,19 @@ class AdminAiThresholdServiceImplTest {
     private UpdateAiThresholdRequest updateRequest(
             String t1Low, String t1High, String t2Low, String t2High, String reason) {
         var req = new UpdateAiThresholdRequest();
-        req.setTier1TauLow(new BigDecimal(t1Low));
-        req.setTier1TauHigh(new BigDecimal(t1High));
-        req.setTier2LowRiskThreshold(new BigDecimal(t2Low));
-        req.setTier2ScamRiskThreshold(new BigDecimal(t2High));
+        req.setTier1TauLow(t1Low == null ? null : new BigDecimal(t1Low));
+        req.setTier1TauHigh(t1High == null ? null : new BigDecimal(t1High));
+        req.setTier2LowRiskThreshold(t2Low == null ? null : new BigDecimal(t2Low));
+        req.setTier2ScamRiskThreshold(t2High == null ? null : new BigDecimal(t2High));
         req.setReason(reason);
         return req;
     }
 
-    private AdminAiThresholdStateResponse state(
+    private AdminAiThresholdStateResponse.VersionItem versionItem(
             int version, String t1Low, String t1High, String t2Low, String t2High,
-            String policyVersion, boolean isDefault, String actionType, Integer sourceVersion,
-            Long changedByUserId, String reason) {
-        var item = new AdminAiThresholdStateResponse.VersionItem(
+            String actionType, Integer sourceVersion, Long changedByUserId, String reason,
+            boolean isActive, String createdAt) {
+        return new AdminAiThresholdStateResponse.VersionItem(
                 version,
                 new BigDecimal(t1Low),
                 new BigDecimal(t1High),
@@ -390,10 +402,17 @@ class AdminAiThresholdServiceImplTest {
                 sourceVersion,
                 changedByUserId,
                 "Admin",
-                true,
-                "2026-12-20T10:15:30+00:00");
+                isActive,
+                createdAt);
+    }
+
+    private AdminAiThresholdStateResponse stateWithVersions(
+            AdminAiThresholdStateResponse.VersionItem active,
+            List<AdminAiThresholdStateResponse.VersionItem> versions,
+            String policyVersion,
+            boolean isDefault) {
         return new AdminAiThresholdStateResponse(
-                item,
+                active,
                 new AdminAiThresholdStateResponse.ThresholdValues(
                         new BigDecimal("0.06"), new BigDecimal("0.70"),
                         new BigDecimal("0.40"), new BigDecimal("0.60")),
@@ -410,6 +429,6 @@ class AdminAiThresholdServiceImplTest {
                         new BigDecimal("0.70"), true),
                 policyVersion,
                 isDefault,
-                List.of(item));
+                versions);
     }
 }

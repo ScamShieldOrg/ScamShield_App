@@ -166,84 +166,16 @@ export function useAiThresholds() {
   useEffect(() => {
     const controller = new AbortController()
     fetchControllerRef.current = controller
-    const requestGeneration = ++requestGenerationRef.current
-    const startDraftRevision = draftRevisionRef.current
-
-    async function loadInitial() {
-      const auditPromise = getAdminAuditLogs(
-        { entityType: "AI_THRESHOLD_CONFIG" },
-        0,
-        20,
-        controller.signal
-      )
-        .then((page) => {
-          if (
-            !controller.signal.aborted &&
-            requestGenerationRef.current === requestGeneration
-          ) {
-            setAuditLogs(page.data)
-            setAuditError(null)
-          }
-        })
-        .catch((err: unknown) => {
-          if (
-            !controller.signal.aborted &&
-            requestGenerationRef.current === requestGeneration &&
-            !isAbortError(err)
-          ) {
-            setAuditError(
-              toErrorMessage(err, "Không thể tải nhật ký cấu hình ngưỡng AI.")
-            )
-          }
-        })
-
-      try {
-        const nextState = await getAdminAiThresholds(controller.signal)
-        if (
-          !controller.signal.aborted &&
-          requestGenerationRef.current === requestGeneration
-        ) {
-          if (
-            activeVersionRef.current !== null &&
-            activeVersionRef.current !== nextState.active.version
-          ) {
-            invalidatePreview()
-          }
-          activeVersionRef.current = nextState.active.version
-          setState(nextState)
-          setError(null)
-          if (draftRevisionRef.current === startDraftRevision) {
-            setDraft(toThresholdDraft(nextState.active))
-            setConfirmed(false)
-          }
-        }
-      } catch (err) {
-        if (
-          !controller.signal.aborted &&
-          requestGenerationRef.current === requestGeneration &&
-          !isAbortError(err)
-        ) {
-          setError(
-            toErrorMessage(err, "Không thể tải cấu hình ngưỡng AI Pipeline.")
-          )
-        }
-      } finally {
-        await auditPromise
-        if (
-          !controller.signal.aborted &&
-          requestGenerationRef.current === requestGeneration
-        ) {
-          setLoading(false)
-          setRefreshing(false)
-        }
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) {
+        return runWorkspaceFetch(controller, true)
       }
-    }
-
-    void loadInitial()
+      return undefined
+    })
     return () => {
       controller.abort()
     }
-  }, [invalidatePreview])
+  }, [runWorkspaceFetch])
 
   const parsedDraft = useMemo(() => parseDraftThresholds(draft), [draft])
 

@@ -89,7 +89,7 @@ interface ApiResponse<T> {
   data: T
 }
 
-function extractApiError(
+export function extractApiError(
   error: unknown,
   fallbackMessage: string,
   signal?: AbortSignal
@@ -98,10 +98,29 @@ function extractApiError(
     return error instanceof Error ? error : new Error("Đã hủy yêu cầu")
   }
   if (axios.isAxiosError(error)) {
+    const responseData = error.response?.data as
+      | { message?: unknown; data?: unknown }
+      | undefined
     const serverMessage =
-      typeof error.response?.data?.message === "string"
-        ? error.response.data.message.trim()
+      typeof responseData?.message === "string"
+        ? responseData.message.trim()
         : ""
+    if (
+      serverMessage === "Validation Error" &&
+      responseData?.data &&
+      typeof responseData.data === "object" &&
+      !Array.isArray(responseData.data)
+    ) {
+      const fieldMessages = Object.values(
+        responseData.data as Record<string, unknown>
+      )
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim())
+        .filter(Boolean)
+      if (fieldMessages.length > 0) {
+        return new Error(fieldMessages.join(" · "))
+      }
+    }
     return new Error(serverMessage || fallbackMessage)
   }
   if (error instanceof Error && error.message.trim()) {
