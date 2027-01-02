@@ -32,6 +32,9 @@ export const ACTION_LABELS: Record<string, string> = {
   CONFIRM_IMPERSONATED_PARTNER: "Xác nhận đối tác bị mạo danh",
   UPDATE_IMPERSONATED_PARTNER: "Cập nhật đối tác bị mạo danh",
   UPDATE_PUBLIC_INCIDENT_EVIDENCE: "Cập nhật bằng chứng công khai",
+  UPDATE_AI_THRESHOLD: "Cập nhật ngưỡng AI Pipeline",
+  RESET_AI_THRESHOLD: "Khôi phục ngưỡng AI mặc định",
+  ROLLBACK_AI_THRESHOLD: "Hoàn tác phiên bản ngưỡng AI",
 }
 
 export const ENTITY_LABELS: Record<string, string> = {
@@ -44,6 +47,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   PARTNER_PROFILE: "Hồ sơ đối tác",
   SCAM_CATEGORY: "Phân loại lừa đảo",
   PARTNER_OFFICIAL_ALERT: "Cảnh báo đối tác",
+  AI_THRESHOLD_CONFIG: "Ngưỡng AI Pipeline",
 }
 
 export function actionLabel(action: string, group: AuditLogActionGroup) {

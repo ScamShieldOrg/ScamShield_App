@@ -1,6 +1,32 @@
+import type {
+  AiLockedCalibration,
+  AiThresholdValues,
+} from "@/features/admin/services/admin-ai-thresholds"
+import { formatThresholdValue } from "./threshold-presets"
 import { SettingValues, ThresholdSection } from "./threshold-section"
 
-export function CouncilRagSettings() {
+interface CouncilRagSettingsProps {
+  activeThresholds?: AiThresholdValues
+  lockedCalibration?: AiLockedCalibration
+}
+
+export function CouncilRagSettings({
+  activeThresholds,
+  lockedCalibration,
+}: CouncilRagSettingsProps) {
+  const lowRisk = activeThresholds?.tier2LowRiskThreshold ?? 0.4
+  const scamRisk = activeThresholds?.tier2ScamRiskThreshold ?? 0.6
+  const unanimousScam = lockedCalibration?.tier2UnanimousScamThreshold ?? 0.68
+  const defenderMaxVeto = lockedCalibration?.tier2DefenderMaxVeto ?? 0.25
+  const defenderMinConfidence =
+    lockedCalibration?.tier2DefenderMinConfidence ?? 0.7
+
+  const lowRiskText = formatThresholdValue(lowRisk)
+  const scamRiskText = formatThresholdValue(scamRisk)
+  const unanimousText = formatThresholdValue(unanimousScam)
+  const vetoText = formatThresholdValue(defenderMaxVeto)
+  const minConfText = formatThresholdValue(defenderMinConfidence)
+
   return (
     <div className="grid items-start gap-5 xl:grid-cols-2">
       <ThresholdSection
@@ -11,9 +37,9 @@ export function CouncilRagSettings() {
       >
         <dl className="grid gap-3 sm:grid-cols-3">
           {[
-            ["LOW-RISK", "Điểm < 0.40"],
-            ["SCAM-RISK", "Điểm ≥ 0.60"],
-            ["CRITICAL", "Điểm ≥ 0.85"],
+            ["LOW-RISK", `Điểm < ${lowRiskText}`],
+            ["SCAM-RISK", `Điểm ≥ ${scamRiskText}`],
+            ["UNANIMOUS / TRANH CHẤP", `Điểm ≥ ${unanimousText}`],
           ].map(([label, value]) => (
             <div key={label} className="rounded-lg border border-border p-3">
               <dt className="text-[11px] font-semibold">{label}</dt>
@@ -24,9 +50,10 @@ export function CouncilRagSettings() {
           ))}
         </dl>
         <p className="mt-3 text-xs leading-5 text-muted-foreground">
-          Vùng 0.40–dưới 0.60 thường trả UNKNOWN. Đây không phải phép chia điểm
-          đơn thuần: khi phiếu mâu thuẫn và chênh lệch tối đa 1, điểm dưới 0.68
-          trả UNKNOWN; nhãn LOW-RISK cũng yêu cầu không có mâu thuẫn.
+          Vùng {lowRiskText}–dưới {scamRiskText} thường trả UNKNOWN. Đây không
+          phải phép chia điểm đơn thuần: khi phiếu mâu thuẫn và chênh lệch tối
+          đa 1, điểm dưới {unanimousText} trả UNKNOWN; nhãn LOW-RISK cũng yêu
+          cầu không có mâu thuẫn.
         </p>
         <h3 className="mt-5 font-heading text-sm font-semibold">
           Vai trò và trọng số
@@ -45,12 +72,14 @@ export function CouncilRagSettings() {
         </dl>
         <details className="mt-4 rounded-md border border-border p-3 text-xs">
           <summary className="cursor-pointer font-semibold focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-            Biện hộ và dừng sớm
+            Biện hộ và dừng sớm (được khóa hiệu chuẩn)
           </summary>
           <p className="mt-2 leading-5 text-muted-foreground">
-            Nếu vai trò biện hộ bỏ phiếu LOW-RISK hoặc BENIGN, điểm tổng giảm
-            0.25, tối thiểu bằng 0. Dừng sớm được bật trong cấu hình; với 3 vai
-            trò, cần 3 phiếu cùng LOW-RISK hoặc cùng SCAM-RISK.
+            Nếu vai trò biện hộ bỏ phiếu LOW-RISK hoặc BENIGN với độ tin cậy từ{" "}
+            <span className="font-mono">{minConfText}</span> trở lên, điểm tổng
+            giảm tối đa <span className="font-mono">{vetoText}</span> (không âm).
+            Dừng sớm được bật trong cấu hình; với 3 vai trò, cần 3 phiếu cùng
+            LOW-RISK hoặc cùng SCAM-RISK.
           </p>
         </details>
       </ThresholdSection>
