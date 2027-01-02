@@ -122,23 +122,25 @@ public class ScamCheckHistoryRepository {
                     partner_brand,
                     confirmed_at,
                     CASE
+                        WHEN UPPER(TRIM(COALESCE(NULLIF(input_type, ''), indicator_type, ''))) = 'PHONE' THEN 'PHONE'
+                        WHEN UPPER(TRIM(COALESCE(NULLIF(input_type, ''), indicator_type, ''))) IN ('URL', 'DOMAIN') THEN 'URL'
+                        WHEN UPPER(TRIM(COALESCE(NULLIF(input_type, ''), indicator_type, ''))) = 'BANK_ACCOUNT' THEN 'BANK_ACCOUNT'
+                        ELSE 'MESSAGE'
+                    END AS resolved_target_type,
+                    CASE
                         WHEN saved_verdict = 'SCAM_RISK' THEN 'DANGEROUS'
                         WHEN saved_verdict = 'LOW_RISK' THEN 'SAFE'
-                        WHEN saved_verdict = 'SUSPICIOUS' THEN 'SUSPICIOUS'
                         WHEN saved_verdict IS NOT NULL THEN 'UNKNOWN'
                         WHEN whitelist_id IS NOT NULL THEN 'SAFE'
                         WHEN confirmed_id IS NOT NULL THEN 'DANGEROUS'
-                        WHEN report_id IS NOT NULL THEN 'SUSPICIOUS'
                         ELSE 'UNKNOWN'
                     END AS verdict_status,
                     CASE
                         WHEN saved_verdict = 'SCAM_RISK' THEN 'Lừa Đảo Nguy Cơ Cao'
                         WHEN saved_verdict = 'LOW_RISK' THEN 'Rủi Ro Thấp'
-                        WHEN saved_verdict = 'SUSPICIOUS' THEN 'Nghi Vấn Rủi Ro'
                         WHEN saved_verdict IS NOT NULL THEN 'Chưa Đủ Dữ Liệu'
                         WHEN whitelist_id IS NOT NULL THEN 'An Toàn Chính Hãng'
                         WHEN confirmed_id IS NOT NULL THEN 'Lừa Đảo Nguy Cơ Cao'
-                        WHEN report_id IS NOT NULL THEN 'Nghi Vấn Rủi Ro'
                         ELSE 'Chưa Đủ Dữ Liệu'
                     END AS verdict_label,
                     CASE
@@ -147,7 +149,6 @@ public class ScamCheckHistoryRepository {
                         WHEN saved_verdict IS NOT NULL THEN NULL
                         WHEN whitelist_id IS NOT NULL THEN 3
                         WHEN confirmed_id IS NOT NULL THEN 98
-                        WHEN report_id IS NOT NULL THEN 68
                         ELSE 15
                     END AS risk_score,
                     (saved_verdict IS NULL AND confirmed_id IS NOT NULL AND confirmed_at > created_at) AS is_retroactive,
@@ -178,12 +179,12 @@ public class ScamCheckHistoryRepository {
                 .build());
     }
 
-    public long countFilteredHistory(Long userId, String search, String timeRange, String scamType, String riskStatus, LocalDateTime now) {
+    public long countFilteredHistory(Long userId, String search, String timeRange, String targetType, String riskStatus, LocalDateTime now) {
         StringBuilder sql = new StringBuilder(BASE_CTE);
         sql.append("SELECT COUNT(*) FROM deduped_checks WHERE 1=1 ");
 
         MapSqlParameterSource params = new MapSqlParameterSource("userId", userId);
-        appendFilters(sql, params, search, timeRange, scamType, riskStatus, now);
+        appendFilters(sql, params, search, timeRange, targetType, riskStatus, now);
 
         Long count = jdbc.queryForObject(sql.toString(), params, Long.class);
         return count != null ? count : 0L;
@@ -193,7 +194,7 @@ public class ScamCheckHistoryRepository {
             Long userId,
             String search,
             String timeRange,
-            String scamType,
+            String targetType,
             String riskStatus,
             LocalDateTime now,
             int limit,
@@ -203,7 +204,7 @@ public class ScamCheckHistoryRepository {
         sql.append("SELECT * FROM deduped_checks WHERE 1=1 ");
 
         MapSqlParameterSource params = new MapSqlParameterSource("userId", userId);
-        appendFilters(sql, params, search, timeRange, scamType, riskStatus, now);
+        appendFilters(sql, params, search, timeRange, targetType, riskStatus, now);
 
         sql.append(" ORDER BY created_at DESC LIMIT :limit OFFSET :offset");
         params.addValue("limit", limit);
@@ -217,13 +218,17 @@ public class ScamCheckHistoryRepository {
             MapSqlParameterSource params,
             String search,
             String timeRange,
-            String scamType,
+            String targetType,
             String riskStatus,
             LocalDateTime now) {
 
         if (riskStatus != null && !riskStatus.isBlank() && !"ALL".equalsIgnoreCase(riskStatus.trim())) {
+            String normalizedRisk = riskStatus.trim().toUpperCase(Locale.ROOT);
+            if ("SUSPICIOUS".equals(normalizedRisk)) {
+                normalizedRisk = "UNKNOWN";
+            }
             sql.append(" AND verdict_status = :riskStatus");
-            params.addValue("riskStatus", riskStatus.trim().toUpperCase(Locale.ROOT));
+            params.addValue("riskStatus", normalizedRisk);
         }
 
         if (search != null && !search.isBlank()) {
@@ -250,24 +255,17 @@ public class ScamCheckHistoryRepository {
             }
         }
 
-        if (scamType != null && !scamType.isBlank() && !"all".equalsIgnoreCase(scamType.trim())) {
-            String typeLower = scamType.trim().toLowerCase(Locale.ROOT);
-            if ("telecom".equals(typeLower)) {
-                sql.append(" AND (LOWER(COALESCE(category_name, '')) LIKE '%viễn thông%' OR LOWER(COALESCE(category_code, '')) LIKE '%vien_thong%')");
-            } else if ("malware".equals(typeLower)) {
-                sql.append(" AND (LOWER(COALESCE(category_name, '')) LIKE '%malware%' "
-                        + "OR LOWER(COALESCE(category_name, '')) LIKE '%vneid%' "
-                        + "OR LOWER(COALESCE(category_name, '')) LIKE '%mã độc%')");
-            } else if ("banking".equals(typeLower)) {
-                sql.append(" AND (LOWER(COALESCE(category_name, '')) LIKE '%ngân hàng%' "
-                        + "OR LOWER(COALESCE(category_name, '')) LIKE '%tài chính%')");
-            } else if ("forex".equals(typeLower)) {
-                sql.append(" AND (LOWER(COALESCE(category_name, '')) LIKE '%forex%' "
-                        + "OR LOWER(COALESCE(category_name, '')) LIKE '%tiền ảo%')");
-            } else {
-                sql.append(" AND (LOWER(COALESCE(category_name, '')) LIKE :typePattern OR LOWER(COALESCE(category_code, '')) LIKE :typePattern)");
-                params.addValue("typePattern", "%" + typeLower + "%");
-            }
+        if (targetType != null && !targetType.isBlank() && !"all".equalsIgnoreCase(targetType.trim())) {
+            String normalized = targetType.trim().toUpperCase(Locale.ROOT);
+            String resolved = switch (normalized) {
+                case "PHONE" -> "PHONE";
+                case "URL", "DOMAIN" -> "URL";
+                case "BANK_ACCOUNT", "BANK" -> "BANK_ACCOUNT";
+                case "MESSAGE", "TEXT" -> "MESSAGE";
+                default -> normalized;
+            };
+            sql.append(" AND resolved_target_type = :targetType");
+            params.addValue("targetType", resolved);
         }
     }
 

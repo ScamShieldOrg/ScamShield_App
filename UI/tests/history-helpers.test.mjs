@@ -25,13 +25,12 @@ vm.compileFunction(transpiled, ["exports", "module", "require"])(
 
 const {
   DEFAULT_HISTORY_TIME_RANGE,
-  DEFAULT_HISTORY_SCAM_TYPE,
+  DEFAULT_HISTORY_TARGET_TYPE,
   hasActiveHistoryFilters,
   buildPaginationRange,
   getHistoryRiskMeta,
   getHistoryTargetMeta,
   isIdentifierTargetType,
-  shouldShowHistorySnippet,
   formatHistoryDateTime,
 } = moduleExports
 
@@ -40,7 +39,7 @@ test("hasActiveHistoryFilters detects default vs narrowed filter state", () => {
     hasActiveHistoryFilters({
       searchQuery: "   ",
       timeRange: DEFAULT_HISTORY_TIME_RANGE,
-      scamType: DEFAULT_HISTORY_SCAM_TYPE,
+      targetType: DEFAULT_HISTORY_TARGET_TYPE,
       riskStatus: "ALL",
     }),
     false
@@ -50,7 +49,7 @@ test("hasActiveHistoryFilters detects default vs narrowed filter state", () => {
     hasActiveHistoryFilters({
       searchQuery: "0912",
       timeRange: DEFAULT_HISTORY_TIME_RANGE,
-      scamType: DEFAULT_HISTORY_SCAM_TYPE,
+      targetType: DEFAULT_HISTORY_TARGET_TYPE,
       riskStatus: "ALL",
     }),
     true
@@ -60,7 +59,7 @@ test("hasActiveHistoryFilters detects default vs narrowed filter state", () => {
     hasActiveHistoryFilters({
       searchQuery: "",
       timeRange: "7_days",
-      scamType: DEFAULT_HISTORY_SCAM_TYPE,
+      targetType: DEFAULT_HISTORY_TARGET_TYPE,
       riskStatus: "ALL",
     }),
     true
@@ -70,7 +69,7 @@ test("hasActiveHistoryFilters detects default vs narrowed filter state", () => {
     hasActiveHistoryFilters({
       searchQuery: "",
       timeRange: DEFAULT_HISTORY_TIME_RANGE,
-      scamType: "banking",
+      targetType: "PHONE",
       riskStatus: "ALL",
     }),
     true
@@ -80,7 +79,7 @@ test("hasActiveHistoryFilters detects default vs narrowed filter state", () => {
     hasActiveHistoryFilters({
       searchQuery: "",
       timeRange: DEFAULT_HISTORY_TIME_RANGE,
-      scamType: DEFAULT_HISTORY_SCAM_TYPE,
+      targetType: DEFAULT_HISTORY_TARGET_TYPE,
       riskStatus: "DANGEROUS",
     }),
     true
@@ -104,50 +103,68 @@ test("buildPaginationRange returns compact sequences with ellipsis for large pag
   assert.deepEqual(buildPaginationRange(99, 5), [1, 2, 3, 4, 5])
 })
 
-test("getHistoryRiskMeta maps all verdict statuses to Calm Authority tokens", () => {
+test("getHistoryRiskMeta maps core verdict statuses and collapses SUSPICIOUS to UNKNOWN", () => {
   assert.equal(getHistoryRiskMeta("DANGEROUS").status, "DANGEROUS")
   assert.equal(getHistoryRiskMeta("SCAM_RISK").status, "DANGEROUS")
-  assert.equal(getHistoryRiskMeta("SUSPICIOUS").status, "SUSPICIOUS")
   assert.equal(getHistoryRiskMeta("SAFE").status, "SAFE")
   assert.equal(getHistoryRiskMeta("LOW_RISK").status, "SAFE")
   assert.equal(getHistoryRiskMeta("UNKNOWN").status, "UNKNOWN")
+  assert.equal(getHistoryRiskMeta("SUSPICIOUS").status, "UNKNOWN")
   assert.equal(getHistoryRiskMeta(undefined).status, "UNKNOWN")
 })
 
-test("getHistoryTargetMeta maps known target types and falls back safely", () => {
-  assert.equal(getHistoryTargetMeta("PHONE").iconKey, "phone")
-  assert.equal(getHistoryTargetMeta("URL").iconKey, "url")
-  assert.equal(getHistoryTargetMeta("SMS_BANK").iconKey, "sms")
-  assert.equal(getHistoryTargetMeta("BANK_ACCOUNT").iconKey, "bank")
-  assert.equal(getHistoryTargetMeta("CRYPTO").iconKey, "crypto")
-  assert.equal(getHistoryTargetMeta("MESSAGE").iconKey, "message")
-  assert.equal(getHistoryTargetMeta("OTHER").iconKey, "message")
+test("getHistoryTargetMeta maps the 4 canonical target types with matching labels", () => {
+  assert.deepEqual(
+    {
+      iconKey: getHistoryTargetMeta("PHONE").iconKey,
+      label: getHistoryTargetMeta("PHONE").label,
+    },
+    { iconKey: "phone", label: "Số điện thoại" }
+  )
+  assert.deepEqual(
+    {
+      iconKey: getHistoryTargetMeta("URL").iconKey,
+      label: getHistoryTargetMeta("URL").label,
+    },
+    { iconKey: "url", label: "Đường dẫn (URL)" }
+  )
+  assert.deepEqual(
+    {
+      iconKey: getHistoryTargetMeta("DOMAIN").iconKey,
+      label: getHistoryTargetMeta("DOMAIN").label,
+    },
+    { iconKey: "url", label: "Đường dẫn (URL)" }
+  )
+  assert.deepEqual(
+    {
+      iconKey: getHistoryTargetMeta("BANK_ACCOUNT").iconKey,
+      label: getHistoryTargetMeta("BANK_ACCOUNT").label,
+    },
+    { iconKey: "bank", label: "Tài khoản ngân hàng" }
+  )
+  assert.deepEqual(
+    {
+      iconKey: getHistoryTargetMeta("MESSAGE").iconKey,
+      label: getHistoryTargetMeta("MESSAGE").label,
+    },
+    { iconKey: "message", label: "Tin nhắn" }
+  )
+  assert.deepEqual(
+    {
+      iconKey: getHistoryTargetMeta("OTHER").iconKey,
+      label: getHistoryTargetMeta("OTHER").label,
+    },
+    { iconKey: "message", label: "Tin nhắn" }
+  )
 })
 
 test("isIdentifierTargetType distinguishes structured identifiers from prose messages", () => {
   assert.equal(isIdentifierTargetType("PHONE"), true)
   assert.equal(isIdentifierTargetType("URL"), true)
+  assert.equal(isIdentifierTargetType("DOMAIN"), true)
   assert.equal(isIdentifierTargetType("BANK_ACCOUNT"), true)
   assert.equal(isIdentifierTargetType("MESSAGE"), false)
   assert.equal(isIdentifierTargetType("TEXT"), false)
-})
-
-test("shouldShowHistorySnippet suppresses duplicate prefix snippets", () => {
-  assert.equal(
-    shouldShowHistorySnippet(
-      "[NUMBER]:COVID: Khi chua co thuoc dac tri.Co mot cach chua benh ky dieu khac",
-      "[NUMBER]:COVID: Khi chua co thuoc dac tri..."
-    ),
-    false
-  )
-  assert.equal(
-    shouldShowHistorySnippet(
-      "+84 912 443 882",
-      "Thông báo thuê bao sẽ bị khóa sau 2 giờ..."
-    ),
-    true
-  )
-  assert.equal(shouldShowHistorySnippet("0912345678", ""), false)
 })
 
 test("formatHistoryDateTime handles empty, invalid, and valid ISO timestamps", () => {

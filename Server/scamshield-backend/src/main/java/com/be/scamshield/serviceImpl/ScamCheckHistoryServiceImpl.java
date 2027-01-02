@@ -1,6 +1,5 @@
 package com.be.scamshield.serviceImpl;
 
-import com.be.scamshield.service.IProtectionService;
 import com.be.scamshield.dto.PaginatedResponse;
 import com.be.scamshield.dto.response.ScamCheckHistoryItemResponse;
 import com.be.scamshield.dto.response.ScamCheckHistoryResponse;
@@ -8,6 +7,7 @@ import com.be.scamshield.dto.response.ScamCheckRiskCountsResponse;
 import com.be.scamshield.repository.CheckRequestRepository;
 import com.be.scamshield.repository.ScamCheckHistoryRepository;
 import com.be.scamshield.repository.ScamCheckHistoryRepository.RawCheckHistoryItem;
+import com.be.scamshield.service.IProtectionService;
 import com.be.scamshield.service.IScamCheckHistoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -17,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -31,35 +31,27 @@ public class ScamCheckHistoryServiceImpl implements IScamCheckHistoryService {
 
     private static final DateTimeFormatter TIMESTAMP_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy • HH:mm:ss");
 
-    private static final String[] MASKED_IPS = {
-            "14.161.***.*** [Viettel HN]",
-            "27.72.***.*** [FPT HCM]",
-            "118.69.***.*** [Viettel HCM]",
-            "113.190.***.*** [VNPT ĐN]",
-            "14.218.***.*** [Viettel HP]"
-    };
-
     @Override
     @Transactional(readOnly = true)
     public ScamCheckHistoryResponse getCheckHistory(
             Long userId,
             String search,
             String timeRange,
-            String scamType,
+            String targetType,
             String riskStatus,
             Pageable pageable) {
 
         LocalDateTime now = LocalDateTime.now(applicationClock);
 
         long totalItems = scamCheckHistoryRepository.countFilteredHistory(
-                userId, search, timeRange, scamType, riskStatus, now);
+                userId, search, timeRange, targetType, riskStatus, now);
 
         int pageSize = pageable.getPageSize();
         int pageNumber = pageable.getPageNumber();
         long offset = (long) pageNumber * pageSize;
 
         List<RawCheckHistoryItem> rawItems = scamCheckHistoryRepository.findFilteredHistory(
-                userId, search, timeRange, scamType, riskStatus, now, pageSize, offset);
+                userId, search, timeRange, targetType, riskStatus, now, pageSize, offset);
 
         List<ScamCheckHistoryItemResponse> items = rawItems.stream()
                 .map(this::mapToItemResponse)
@@ -103,59 +95,60 @@ public class ScamCheckHistoryServiceImpl implements IScamCheckHistoryService {
 
     private ScamCheckHistoryItemResponse mapToItemResponse(RawCheckHistoryItem raw) {
         String timestamp = raw.createdAt() != null ? raw.createdAt().format(TIMESTAMP_FORMATTER) : "";
-        String ip = resolveIp(raw);
         String targetType = resolveTargetType(raw);
-        String targetValue = resolveTargetValue(raw);
+        String targetValue = resolveTargetValue(raw, targetType);
         String snippet = resolveSnippet(raw, targetValue);
-        String category = resolveCategory(raw);
+        String category = resolveCategory(targetType);
+        String verdictStatus = resolveVerdictStatus(raw.verdictStatus());
+        String verdictLabel = resolveVerdictLabel(raw.verdictLabel(), verdictStatus);
 
         return ScamCheckHistoryItemResponse.builder()
                 .id(raw.id() != null ? raw.id().toString() : "")
                 .timestamp(timestamp)
-                .ip(ip)
                 .isRetroactive(raw.isRetroactive())
                 .targetType(targetType)
                 .targetValue(targetValue)
                 .targetDetail(null)
                 .snippet(snippet)
                 .category(category)
-                .verdictLabel(raw.verdictLabel() != null ? raw.verdictLabel() : "Chưa Đủ Dữ Liệu")
-                .verdictStatus(raw.verdictStatus() != null ? raw.verdictStatus() : "UNKNOWN")
+                .verdictLabel(verdictLabel)
+                .verdictStatus(verdictStatus)
                 .riskScore(raw.riskScore())
                 .decidedByStage(raw.decidedByStage())
                 .build();
     }
 
-    private String resolveIp(RawCheckHistoryItem raw) {
-        long id = raw.id() != null ? raw.id() : 0L;
-        int index = (int) (Math.abs(id) % MASKED_IPS.length);
-        return MASKED_IPS[index];
-    }
-
     private String resolveTargetType(RawCheckHistoryItem raw) {
-        if (raw.indicatorType() != null && !raw.indicatorType().isBlank()) {
-            return raw.indicatorType();
+        String primary = raw.inputType() != null && !raw.inputType().isBlank()
+                ? raw.inputType()
+                : raw.indicatorType();
+        if (primary != null && !primary.isBlank()) {
+            return switch (primary.trim().toUpperCase(Locale.ROOT)) {
+                case "PHONE" -> "PHONE";
+                case "URL", "DOMAIN" -> "URL";
+                case "BANK_ACCOUNT" -> "BANK_ACCOUNT";
+                default -> "MESSAGE";
+            };
         }
-        if (raw.inputType() != null && !raw.inputType().isBlank()) {
-            return raw.inputType();
-        }
-        String val = resolveTargetValue(raw);
-        if (val.startsWith("http://") || val.startsWith("https://")) {
+        String fallbackVal = raw.maskedInput() != null ? raw.maskedInput().trim() : "";
+        if (fallbackVal.startsWith("http://") || fallbackVal.startsWith("https://")) {
             return "URL";
         }
-        if (val.startsWith("+84") || (val.length() >= 10 && val.matches("^[0-9+.\\s-]+$"))) {
+        if (fallbackVal.startsWith("+84") || (fallbackVal.length() >= 10 && fallbackVal.matches("^[0-9+.\\s-]+$"))) {
             return "PHONE";
         }
-        if (val.startsWith("@") || val.toLowerCase().contains("telegram") || val.toLowerCase().contains("zalo")) {
-            return "TELEGRAM";
-        }
-        if (val.toUpperCase().contains("STK") || val.toUpperCase().contains("BANK")) {
+        if (fallbackVal.toUpperCase(Locale.ROOT).contains("STK") || fallbackVal.toUpperCase(Locale.ROOT).contains("BANK")) {
             return "BANK_ACCOUNT";
         }
-        return "URL";
+        return "MESSAGE";
     }
 
-    private String resolveTargetValue(RawCheckHistoryItem raw) {
+    private String resolveTargetValue(RawCheckHistoryItem raw, String targetType) {
+        if ("MESSAGE".equals(targetType)) {
+            if (raw.maskedInput() != null && !raw.maskedInput().isBlank()) {
+                return raw.maskedInput();
+            }
+        }
         if (raw.indicatorDisplay() != null && !raw.indicatorDisplay().isBlank()) {
             return raw.indicatorDisplay();
         }
@@ -175,22 +168,37 @@ public class ScamCheckHistoryServiceImpl implements IScamCheckHistoryService {
         return targetValue;
     }
 
-    private String resolveCategory(RawCheckHistoryItem raw) {
-        if (raw.categoryName() != null && !raw.categoryName().isBlank()) {
-            return raw.categoryName();
+    private String resolveCategory(String targetType) {
+        return switch (targetType) {
+            case "PHONE" -> "Số điện thoại";
+            case "URL" -> "Đường dẫn (URL)";
+            case "BANK_ACCOUNT" -> "Tài khoản ngân hàng";
+            default -> "Tin nhắn";
+        };
+    }
+
+    private String resolveVerdictStatus(String rawStatus) {
+        if (rawStatus == null || rawStatus.isBlank()) {
+            return "UNKNOWN";
         }
-        if (raw.partnerBrand() != null && !raw.partnerBrand().isBlank()) {
-            return raw.partnerBrand();
+        return switch (rawStatus.trim().toUpperCase(Locale.ROOT)) {
+            case "DANGEROUS", "SCAM_RISK" -> "DANGEROUS";
+            case "SAFE", "LOW_RISK" -> "SAFE";
+            default -> "UNKNOWN";
+        };
+    }
+
+    private String resolveVerdictLabel(String rawLabel, String verdictStatus) {
+        if ("UNKNOWN".equals(verdictStatus)) {
+            return "Chưa Đủ Dữ Liệu";
         }
-        if ("SAFE".equalsIgnoreCase(raw.verdictStatus())) {
-            return "An Toàn Chính Hãng";
+        if (rawLabel != null && !rawLabel.isBlank()) {
+            return rawLabel;
         }
-        if ("DANGEROUS".equalsIgnoreCase(raw.verdictStatus())) {
-            return "Lừa Đảo Nguy Cơ Cao";
-        }
-        if ("SUSPICIOUS".equalsIgnoreCase(raw.verdictStatus())) {
-            return "Nghi Vấn Rủi Ro";
-        }
-        return "Giao Dịch Dân Sự";
+        return switch (verdictStatus) {
+            case "DANGEROUS" -> "Lừa Đảo Nguy Cơ Cao";
+            case "SAFE" -> "Rủi Ro Thấp";
+            default -> "Chưa Đủ Dữ Liệu";
+        };
     }
 }

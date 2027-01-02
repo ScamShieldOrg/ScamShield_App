@@ -72,12 +72,11 @@ class ScamCheckHistoryControllerTest {
                 .id("1")
                 .timestamp("12/05/2025 • 14:28:11")
                 .createdAt(LocalDateTime.of(2025, 5, 12, 14, 28, 11))
-                .ip("14.161.***.*** (Viettel HN)")
                 .isRetroactive(true)
                 .targetType("PHONE")
                 .targetValue("+84 912.443.882")
-                .snippet("\"Thông báo thuê bao sẽ bị khóa chiều sau 2 giờ do vi phạm quy định viễn thông...\"")
-                .category("Giả Mạo Viễn Thông")
+                .snippet("+84 912.443.882")
+                .category("Số điện thoại")
                 .verdictLabel("Lừa Đảo Nguy Cơ Cao")
                 .verdictStatus("DANGEROUS")
                 .riskScore(98)
@@ -87,15 +86,15 @@ class ScamCheckHistoryControllerTest {
         paginated.setData(List.of(item));
         paginated.setCurrentPage(0);
         paginated.setPageSize(10);
-        paginated.setTotalItems(38);
-        paginated.setTotalPages(4);
+        paginated.setTotalItems(29);
+        paginated.setTotalPages(3);
         paginated.setHasNext(true);
         paginated.setHasPrevious(false);
 
         ScamCheckRiskCountsResponse riskCounts = ScamCheckRiskCountsResponse.builder()
-                .all(38)
+                .all(29)
                 .dangerous(14)
-                .suspicious(9)
+                .suspicious(0)
                 .safe(11)
                 .unknown(4)
                 .build();
@@ -106,19 +105,23 @@ class ScamCheckHistoryControllerTest {
                 .periodLabel("trong Tháng 5/2025")
                 .build();
 
-        when(scamCheckHistoryService.getCheckHistory(eq(1L), any(), any(), any(), any(), any()))
+        when(scamCheckHistoryService.getCheckHistory(eq(1L), any(), any(), eq("PHONE"), any(), any()))
                 .thenReturn(response);
 
-        mvc.perform(get(BASE_URL).with(authentication(auth)))
+        mvc.perform(get(BASE_URL)
+                        .param("targetType", "PHONE")
+                        .with(authentication(auth)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isSuccess").value(true))
                 .andExpect(jsonPath("$.data.items.data[0].id").value("1"))
+                .andExpect(jsonPath("$.data.items.data[0].ip").doesNotExist())
+                .andExpect(jsonPath("$.data.items.data[0].targetType").value("PHONE"))
+                .andExpect(jsonPath("$.data.items.data[0].category").value("Số điện thoại"))
                 .andExpect(jsonPath("$.data.items.data[0].targetValue").value("+84 912.443.882"))
                 .andExpect(jsonPath("$.data.items.data[0].verdictStatus").value("DANGEROUS"))
                 .andExpect(jsonPath("$.data.items.data[0].riskScore").value(98))
-                .andExpect(jsonPath("$.data.riskCounts.all").value(38))
+                .andExpect(jsonPath("$.data.riskCounts.all").value(29))
                 .andExpect(jsonPath("$.data.riskCounts.dangerous").value(14))
-                .andExpect(jsonPath("$.data.riskCounts.suspicious").value(9))
                 .andExpect(jsonPath("$.data.riskCounts.safe").value(11))
                 .andExpect(jsonPath("$.data.riskCounts.unknown").value(4));
     }

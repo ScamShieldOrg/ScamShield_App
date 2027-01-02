@@ -7,7 +7,7 @@ import { HistoryRiskPills } from "@/components/features/history/history-risk-pil
 import { HistoryDataTable } from "@/components/features/history/history-data-table"
 import { HistoryPagination } from "@/components/features/history/history-pagination"
 import {
-  DEFAULT_HISTORY_SCAM_TYPE,
+  DEFAULT_HISTORY_TARGET_TYPE,
   DEFAULT_HISTORY_TIME_RANGE,
   hasActiveHistoryFilters,
 } from "@/components/features/history/history-helpers"
@@ -39,7 +39,7 @@ export default function UserHistoryPage() {
   const [searchQuery, setSearchQuery] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [timeRange, setTimeRange] = useState(DEFAULT_HISTORY_TIME_RANGE)
-  const [scamType, setScamType] = useState(DEFAULT_HISTORY_SCAM_TYPE)
+  const [targetType, setTargetType] = useState(DEFAULT_HISTORY_TARGET_TYPE)
   const [riskStatus, setRiskStatus] = useState<"ALL" | HistoryRiskStatus>("ALL")
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [currentPage, setCurrentPage] = useState(1)
@@ -54,7 +54,7 @@ export default function UserHistoryPage() {
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
   const [hasLoaded, setHasLoaded] = useState(false)
 
-  const requestKey = `${debouncedSearch}|${timeRange}|${scamType}|${riskStatus}|${currentPage}|${refreshKey}`
+  const requestKey = `${debouncedSearch}|${timeRange}|${targetType}|${riskStatus}|${currentPage}|${refreshKey}`
   const [settledRequestKey, setSettledRequestKey] = useState<string | null>(
     null
   )
@@ -84,7 +84,7 @@ export default function UserHistoryPage() {
     getScamCheckHistory({
       search: debouncedSearch,
       timeRange,
-      scamType,
+      targetType,
       riskStatus,
       page: currentPage - 1,
       size: 10,
@@ -124,7 +124,7 @@ export default function UserHistoryPage() {
   }, [
     debouncedSearch,
     timeRange,
-    scamType,
+    targetType,
     riskStatus,
     currentPage,
     refreshKey,
@@ -181,7 +181,7 @@ export default function UserHistoryPage() {
   const filtersActive = hasActiveHistoryFilters({
     searchQuery,
     timeRange,
-    scamType,
+    targetType,
     riskStatus,
   })
 
@@ -197,8 +197,8 @@ export default function UserHistoryPage() {
     setSelectedIds([])
   }
 
-  const handleScamTypeChange = (value: string) => {
-    setScamType(value)
+  const handleTargetTypeChange = (value: string) => {
+    setTargetType(value)
     setCurrentPage(1)
     setSelectedIds([])
   }
@@ -218,7 +218,7 @@ export default function UserHistoryPage() {
     setSearchQuery("")
     setDebouncedSearch("")
     setTimeRange(DEFAULT_HISTORY_TIME_RANGE)
-    setScamType(DEFAULT_HISTORY_SCAM_TYPE)
+    setTargetType(DEFAULT_HISTORY_TARGET_TYPE)
     setRiskStatus("ALL")
     setCurrentPage(1)
     setSelectedIds([])
@@ -292,8 +292,8 @@ export default function UserHistoryPage() {
           onSearchChange={handleSearchChange}
           timeRange={timeRange}
           onTimeRangeChange={handleTimeRangeChange}
-          scamType={scamType}
-          onScamTypeChange={handleScamTypeChange}
+          targetType={targetType}
+          onTargetTypeChange={handleTargetTypeChange}
           hasActiveFilters={filtersActive}
           onResetFilters={handleResetFilters}
           totalItems={hasLoaded ? totalItems : undefined}

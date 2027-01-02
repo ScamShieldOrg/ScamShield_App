@@ -36,17 +36,19 @@ public class ScamCheckHistoryController {
     @GetMapping
     @Operation(summary = "Lấy danh sách lịch sử kiểm tra lừa đảo",
             description = "Hỗ trợ tìm kiếm từ khóa (search), lọc theo khoảng thời gian (timeRange: 7_days, 30_days, 90_days, all), "
-                    + "hình thức thủ đoạn (scamType: all, telecom, malware, banking, forex) và phân loại rủi ro (riskStatus: ALL, DANGEROUS, SUSPICIOUS, SAFE, UNKNOWN). "
-                    + "Trả về danh sách truy vấn phân trang kèm thống kê đếm số lượng cho 4 nhóm rủi ro.")
+                    + "loại mục tiêu (targetType: all, MESSAGE, PHONE, URL, BANK_ACCOUNT) và phân loại rủi ro (riskStatus: ALL, DANGEROUS, SAFE, UNKNOWN). "
+                    + "Trả về danh sách truy vấn phân trang kèm thống kê đếm số lượng theo nhóm rủi ro.")
     public ResponseEntity<BaseResponse<ScamCheckHistoryResponse>> getCheckHistory(
             @AuthenticationPrincipal UserPrincipal userPrincipal,
             @Parameter(description = "Từ khóa tìm kiếm (nội dung tin nhắn, số điện thoại, URL...)")
             @RequestParam(required = false) String search,
             @Parameter(description = "Khoảng thời gian (7_days, 30_days, 90_days, all)")
             @RequestParam(required = false, defaultValue = "all") String timeRange,
-            @Parameter(description = "Hình thức thủ đoạn (all, telecom, malware, banking, forex)")
-            @RequestParam(required = false, defaultValue = "all") String scamType,
-            @Parameter(description = "Phân loại rủi ro (ALL, DANGEROUS, SUSPICIOUS, SAFE, UNKNOWN)")
+            @Parameter(description = "Loại mục tiêu (all, MESSAGE, PHONE, URL, BANK_ACCOUNT)")
+            @RequestParam(required = false) String targetType,
+            @Parameter(description = "Tham số cũ tương thích ngược cho loại mục tiêu")
+            @RequestParam(required = false) String scamType,
+            @Parameter(description = "Phân loại rủi ro (ALL, DANGEROUS, SAFE, UNKNOWN)")
             @RequestParam(required = false, defaultValue = "ALL") String riskStatus,
             @Parameter(description = "Số trang (bắt đầu từ 0)")
             @RequestParam(defaultValue = "0") int page,
@@ -62,17 +64,20 @@ public class ScamCheckHistoryController {
             throw new BadRequestException("Page size must not be less than one");
         }
         int cappedSize = Math.min(size, 100);
+        String effectiveTargetType = (targetType != null && !targetType.isBlank())
+                ? targetType
+                : (scamType != null && !scamType.isBlank() ? scamType : "all");
 
         Pageable pageable = PageRequest.of(page, cappedSize, Sort.by(Sort.Direction.DESC, "createdAt"));
         ScamCheckHistoryResponse response = scamCheckHistoryService.getCheckHistory(
-                userId, search, timeRange, scamType, riskStatus, pageable);
+                userId, search, timeRange, effectiveTargetType, riskStatus, pageable);
 
         return ResponseEntity.ok(new BaseResponse<>(true, "Lấy lịch sử kiểm tra thành công", response));
     }
 
     @GetMapping("/risk-counts")
     @Operation(summary = "Lấy số lượng phân loại rủi ro",
-            description = "Trả về số lượng truy vấn theo 4 mức độ: Tất cả, Lừa đảo nguy cơ cao, Nghi vấn rủi ro, An toàn chính hãng, Chưa xác định")
+            description = "Trả về số lượng truy vấn theo mức độ rủi ro: Tất cả, Nguy cơ cao, An toàn, Chưa xác định")
     public ResponseEntity<BaseResponse<ScamCheckRiskCountsResponse>> getRiskCounts(
             @AuthenticationPrincipal UserPrincipal userPrincipal) {
 

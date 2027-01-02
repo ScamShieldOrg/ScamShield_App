@@ -15,7 +15,6 @@ public class ScamCheckHistoryItemResponse {
     private String id;
     private String timestamp;
     private LocalDateTime createdAt;
-    private String ip;
     private Boolean isRetroactive;
     private String targetType;
     private String targetValue;

@@ -1,20 +1,18 @@
-export type TargetType =
+export type TargetType = "MESSAGE" | "PHONE" | "URL" | "BANK_ACCOUNT" | string
+
+export type HistoryTargetTypeFilter =
+  | "all"
+  | "MESSAGE"
   | "PHONE"
   | "URL"
-  | "SMS_BANK"
-  | "TELEGRAM"
   | "BANK_ACCOUNT"
-  | "TRAFFIC_FINE"
-  | "CRYPTO"
-  | string
 
-export type HistoryRiskStatus = "DANGEROUS" | "SUSPICIOUS" | "SAFE" | "UNKNOWN"
+export type HistoryRiskStatus = "DANGEROUS" | "SAFE" | "UNKNOWN"
 
 export interface HistoryItem {
   id: string
   timestamp: string
   createdAt?: string
-  ip: string
   isRetroactive?: boolean
   targetType: TargetType
   targetValue: string
@@ -30,14 +28,14 @@ export interface HistoryItem {
 export interface HistoryFilterState {
   searchQuery: string
   timeRange: string
-  scamType: string
+  targetType: string
   riskStatus: "ALL" | HistoryRiskStatus
 }
 
 export interface ScamCheckRiskCounts {
   all: number
   dangerous: number
-  suspicious: number
+  suspicious?: number
   safe: number
   unknown: number
 }
@@ -45,7 +43,7 @@ export interface ScamCheckRiskCounts {
 export interface ScamCheckHistoryParams {
   search?: string
   timeRange?: "7_days" | "30_days" | "90_days" | "all" | string
-  scamType?: "all" | "telecom" | "malware" | "banking" | "forex" | string
+  targetType?: HistoryTargetTypeFilter | string
   riskStatus?: "ALL" | HistoryRiskStatus | string
   page?: number // 0-based index for backend
   size?: number

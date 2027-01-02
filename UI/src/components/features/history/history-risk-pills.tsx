@@ -19,7 +19,6 @@ interface HistoryRiskPillsProps {
 const STATUS_ORDER: ("ALL" | HistoryRiskStatus)[] = [
   "ALL",
   "DANGEROUS",
-  "SUSPICIOUS",
   "SAFE",
   "UNKNOWN",
 ]
@@ -42,9 +41,8 @@ export function HistoryRiskPills({
     const meta = getHistoryRiskMeta(status)
     const countMap: Record<HistoryRiskStatus, number> = {
       DANGEROUS: counts?.dangerous ?? 0,
-      SUSPICIOUS: counts?.suspicious ?? 0,
       SAFE: counts?.safe ?? 0,
-      UNKNOWN: counts?.unknown ?? 0,
+      UNKNOWN: (counts?.unknown ?? 0) + (counts?.suspicious ?? 0),
     }
     return {
       status,
