@@ -32,12 +32,6 @@ const RISK_META: Record<
     badge:
       "border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-300",
   },
-  SUSPICIOUS: {
-    label: "Nghi vấn",
-    dot: "bg-amber-500 dark:bg-amber-400",
-    badge:
-      "border-amber-500/25 bg-amber-500/10 text-amber-900 dark:text-amber-200",
-  },
   SAFE: {
     label: "An toàn",
     dot: "bg-emerald-600 dark:bg-emerald-400",
@@ -98,9 +92,7 @@ export function UserRecentChecksSidebar({
     setError(null)
     setRetryCount((prev) => prev + 1)
   }
-  const threatCount = counts
-    ? (counts.dangerous ?? 0) + (counts.suspicious ?? 0)
-    : 0
+  const threatCount = counts?.dangerous ?? 0
 
   if (!open) return null
 

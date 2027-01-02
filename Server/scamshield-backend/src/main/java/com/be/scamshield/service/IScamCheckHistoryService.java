@@ -12,7 +12,7 @@ public interface IScamCheckHistoryService {
             Long userId,
             String search,
             String timeRange,
-            String scamType,
+            String targetType,
             String riskStatus,
             Pageable pageable);
 

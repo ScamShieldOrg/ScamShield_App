@@ -18,8 +18,8 @@ interface HistoryFilterBarProps {
   onSearchChange: (value: string) => void
   timeRange: string
   onTimeRangeChange: (value: string) => void
-  scamType: string
-  onScamTypeChange: (value: string) => void
+  targetType: string
+  onTargetTypeChange: (value: string) => void
   hasActiveFilters?: boolean
   onResetFilters?: () => void
   totalItems?: number
@@ -30,8 +30,8 @@ export function HistoryFilterBar({
   onSearchChange,
   timeRange,
   onTimeRangeChange,
-  scamType,
-  onScamTypeChange,
+  targetType,
+  onTargetTypeChange,
   hasActiveFilters = false,
   onResetFilters,
   totalItems,
@@ -139,25 +139,25 @@ export function HistoryFilterBar({
             />
           </div>
 
-          {/* Scam Type Select */}
+          {/* Target Type Select */}
           <div className="relative md:col-span-3">
-            <label htmlFor="history-scam-type" className="sr-only">
-              Lọc theo phân loại thủ đoạn
+            <label htmlFor="history-target-type" className="sr-only">
+              Lọc theo mục tiêu kiểm tra
             </label>
             <select
-              id="history-scam-type"
-              value={scamType}
-              onChange={(e) => onScamTypeChange(e.target.value)}
+              id="history-target-type"
+              value={targetType}
+              onChange={(e) => onTargetTypeChange(e.target.value)}
               className={cn(
                 "min-h-10 w-full cursor-pointer appearance-none rounded-lg border py-2 pr-9 pl-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 theme.inputSurface
               )}
             >
-              <option value="all">Mọi phân loại</option>
-              <option value="telecom">Giả mạo viễn thông</option>
-              <option value="malware">Mã độc & Dịch vụ công</option>
-              <option value="banking">Tài chính & Ngân hàng</option>
-              <option value="forex">Sàn tiền ảo & Đa cấp</option>
+              <option value="all">Tất cả</option>
+              <option value="MESSAGE">Tin nhắn</option>
+              <option value="PHONE">Số điện thoại</option>
+              <option value="URL">Đường dẫn (URL)</option>
+              <option value="BANK_ACCOUNT">Tài khoản ngân hàng</option>
             </select>
             <CaretDown
               aria-hidden="true"

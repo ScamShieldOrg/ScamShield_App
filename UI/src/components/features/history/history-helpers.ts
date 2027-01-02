@@ -10,7 +10,7 @@ export type PaginationToken = number | "ellipsis"
 export interface HistoryFilterSnapshot {
   searchQuery: string
   timeRange: string
-  scamType: string
+  targetType: string
   riskStatus: "ALL" | HistoryRiskStatus
 }
 
@@ -24,21 +24,13 @@ export interface HistoryRiskMeta {
 }
 
 export interface HistoryTargetMeta {
-  iconKey:
-    | "phone"
-    | "url"
-    | "sms"
-    | "chat"
-    | "bank"
-    | "traffic"
-    | "crypto"
-    | "message"
+  iconKey: "phone" | "url" | "bank" | "message"
   label: string
   surfaceClass: string
 }
 
 export const DEFAULT_HISTORY_TIME_RANGE = "30_days"
-export const DEFAULT_HISTORY_SCAM_TYPE = "all"
+export const DEFAULT_HISTORY_TARGET_TYPE = "all"
 
 /**
  * Check whether the user has narrowed the history list away from defaults.
@@ -49,7 +41,7 @@ export function hasActiveHistoryFilters(
   return (
     filters.searchQuery.trim().length > 0 ||
     filters.timeRange !== DEFAULT_HISTORY_TIME_RANGE ||
-    filters.scamType !== DEFAULT_HISTORY_SCAM_TYPE ||
+    filters.targetType !== DEFAULT_HISTORY_TARGET_TYPE ||
     filters.riskStatus !== "ALL"
   )
 }
@@ -91,7 +83,7 @@ export function buildPaginationRange(
 }
 
 /**
- * Calm Authority visual tokens for history risk verdicts (WCAG AA >= 4.5:1).
+ * Calm Authority visual tokens for core history risk verdicts (WCAG AA >= 4.5:1).
  */
 export function getHistoryRiskMeta(status?: string | null): HistoryRiskMeta {
   const normalized = (status || "").toUpperCase()
@@ -108,16 +100,6 @@ export function getHistoryRiskMeta(status?: string | null): HistoryRiskMeta {
           "border-rose-500/25 bg-rose-500/10 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200",
         scoreClass: "text-rose-800 dark:text-rose-300",
       }
-    case "SUSPICIOUS":
-      return {
-        status: "SUSPICIOUS",
-        label: "Nghi vấn rủi ro",
-        pillLabel: "Nghi vấn",
-        dotClass: "bg-amber-600 dark:bg-amber-400",
-        badgeClass:
-          "border-amber-500/25 bg-amber-500/10 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200",
-        scoreClass: "text-amber-900 dark:text-amber-300",
-      }
     case "SAFE":
     case "LOW_RISK":
       return {
@@ -130,6 +112,7 @@ export function getHistoryRiskMeta(status?: string | null): HistoryRiskMeta {
         scoreClass: "text-emerald-800 dark:text-emerald-300",
       }
     case "UNKNOWN":
+    case "SUSPICIOUS":
     default:
       return {
         status: "UNKNOWN",
@@ -144,7 +127,7 @@ export function getHistoryRiskMeta(status?: string | null): HistoryRiskMeta {
 }
 
 /**
- * Consistent Calm Authority icon surface and label for target types.
+ * Consistent Calm Authority icon surface and label for the 4 canonical target types.
  */
 export function getHistoryTargetMeta(
   targetType?: string | null
@@ -163,23 +146,9 @@ export function getHistoryTargetMeta(
     case "DOMAIN":
       return {
         iconKey: "url",
-        label: normalized === "DOMAIN" ? "Tên miền" : "Đường dẫn (URL)",
+        label: "Đường dẫn (URL)",
         surfaceClass:
           "border-amber-500/20 bg-amber-500/10 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200",
-      }
-    case "SMS_BANK":
-      return {
-        iconKey: "sms",
-        label: "SMS Ngân hàng",
-        surfaceClass:
-          "border-emerald-500/20 bg-emerald-500/10 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200",
-      }
-    case "TELEGRAM":
-      return {
-        iconKey: "chat",
-        label: "Tin nhắn / MXH",
-        surfaceClass:
-          "border-sky-500/20 bg-sky-500/10 text-sky-800 dark:bg-sky-500/15 dark:text-sky-200",
       }
     case "BANK_ACCOUNT":
       return {
@@ -188,26 +157,12 @@ export function getHistoryTargetMeta(
         surfaceClass:
           "border-border bg-muted/60 text-foreground dark:border-white/10 dark:bg-muted/40",
       }
-    case "TRAFFIC_FINE":
-      return {
-        iconKey: "traffic",
-        label: "Thông báo phạt nguội",
-        surfaceClass:
-          "border-rose-500/20 bg-rose-500/10 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200",
-      }
-    case "CRYPTO":
-      return {
-        iconKey: "crypto",
-        label: "Tiền ảo / Đầu tư",
-        surfaceClass:
-          "border-amber-500/20 bg-amber-500/10 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200",
-      }
     case "MESSAGE":
     case "TEXT":
     default:
       return {
         iconKey: "message",
-        label: "Nội dung tin nhắn",
+        label: "Tin nhắn",
         surfaceClass:
           "border-border bg-muted/60 text-foreground dark:border-white/10 dark:bg-muted/40",
       }
@@ -224,57 +179,8 @@ export function isIdentifierTargetType(targetType?: string | null): boolean {
     normalized === "PHONE" ||
     normalized === "URL" ||
     normalized === "DOMAIN" ||
-    normalized === "BANK_ACCOUNT" ||
-    normalized === "SMS_BANK" ||
-    normalized === "TELEGRAM" ||
-    normalized === "CRYPTO"
+    normalized === "BANK_ACCOUNT"
   )
-}
-
-/**
- * Avoid rendering a duplicate snippet line when the backend already puts
- * the full message text into targetValue.
- */
-export function shouldShowHistorySnippet(
-  targetValue?: string | null,
-  snippet?: string | null
-): boolean {
-  const cleanSnippet = (snippet || "")
-    .trim()
-    .replace(/^["'“”]+|["'“”]+$/g, "")
-    .replace(/\.{3,}$|…+$/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-
-  if (!cleanSnippet) return false
-
-  const cleanTarget = (targetValue || "")
-    .trim()
-    .replace(/^["'“”]+|["'“”]+$/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-
-  if (!cleanTarget) return true
-  return !cleanTarget.toLowerCase().startsWith(cleanSnippet.toLowerCase())
-}
-
-export function getHistorySecondaryText(
-  targetValue: string,
-  snippet: string | null | undefined,
-  targetType: string | null | undefined,
-  targetMeta: HistoryTargetMeta
-): string | null {
-  const text = snippet?.trim()
-  const type = targetType?.toUpperCase()
-  if (text === "[NUMBER]" && targetMeta.iconKey === "phone") return targetMeta.label
-  if (text && /^\[(?:URL|DOMAIN|MESSAGE|TEXT)\]$/i.test(text)) {
-    return getHistoryTargetMeta(text.slice(1, -1)).label
-  }
-  if (text && shouldShowHistorySnippet(targetValue, text)) return text
-  if (type === "URL" || type === "DOMAIN" || type === "MESSAGE" || type === "TEXT") {
-    return targetMeta.label
-  }
-  return null
 }
 
 /**

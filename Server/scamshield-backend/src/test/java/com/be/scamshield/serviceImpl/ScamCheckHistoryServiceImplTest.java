@@ -1,12 +1,12 @@
 package com.be.scamshield.serviceImpl;
 
-import com.be.scamshield.service.IProtectionService;
 import com.be.scamshield.dto.response.ScamCheckHistoryItemResponse;
 import com.be.scamshield.dto.response.ScamCheckHistoryResponse;
 import com.be.scamshield.dto.response.ScamCheckRiskCountsResponse;
 import com.be.scamshield.repository.CheckRequestRepository;
 import com.be.scamshield.repository.ScamCheckHistoryRepository;
 import com.be.scamshield.repository.ScamCheckHistoryRepository.RawCheckHistoryItem;
+import com.be.scamshield.service.IProtectionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,137 +54,99 @@ class ScamCheckHistoryServiceImplTest {
     }
 
     @Test
-    void getCheckHistoryMapsAll7UiItemsAccurately() {
+    void getCheckHistoryMapsCanonicalTargetTypesAndCoreVerdicts() {
         Long userId = 1L;
 
-        RawCheckHistoryItem r1 = new RawCheckHistoryItem(
+        RawCheckHistoryItem phoneRow = new RawCheckHistoryItem(
                 1L, LocalDateTime.of(2025, 5, 12, 14, 28, 11),
-                "PHONE", "\"Thông báo thuê bao sẽ bị khóa chiều sau 2 giờ do vi phạm quy định viễn thông...\"",
-                "0912443882", "+84 912.443.882", "hash1",
+                "PHONE", "0912443882", "0912443882", "+84 912.443.882", "hash1",
                 "PHONE", "0912443882", "+84 912.443.882",
                 "Giả Mạo Viễn Thông", "VIEN_THONG", null,
                 "DANGEROUS", "Lừa Đảo Nguy Cơ Cao", 98, true
         );
 
-        RawCheckHistoryItem r2 = new RawCheckHistoryItem(
+        RawCheckHistoryItem domainRow = new RawCheckHistoryItem(
                 2L, LocalDateTime.of(2025, 5, 16, 9, 14, 2),
-                "URL", "Link yêu cầu tải file APK \"Dịch vụ công Bộ Công An v2.8\" giả mạo đánh cắp mã OTP.",
-                "dichvucong-vneid-capnhat.gov-vn.info/apk", "https://dichvucong-vneid-capnhat.gov-vn.info/ap...", "hash2",
-                "URL", "dichvucong-vneid-capnhat.gov-vn.info/apk", "https://dichvucong-vneid-capnhat.gov-vn.info/ap...",
-                "Giả Mạo VNeID / Malware", "MALWARE", null,
+                "DOMAIN", "https://dichvucong-vneid.info", "dichvucong-vneid.info", "https://dichvucong-vneid.info", "hash2",
+                "DOMAIN", "dichvucong-vneid.info", "https://dichvucong-vneid.info",
+                "Giả Mạo VNeID", "MALWARE", null,
                 "DANGEROUS", "Lừa Đảo Nguy Cơ Cao", 99, false
         );
 
-        RawCheckHistoryItem r3 = new RawCheckHistoryItem(
+        RawCheckHistoryItem messageWithPhoneIoc = new RawCheckHistoryItem(
                 3L, LocalDateTime.of(2025, 5, 15, 18, 40, 55),
-                "SMS_BANK", "\"VCB Digibank: QK dang thuc hien giao dich 2,500,000 VND tai he thong POS...\"",
-                "vietcombank", "SMS Brandname: Vietcombank", "hash3",
-                "SMS_BANK", "vietcombank", "SMS Brandname: Vietcombank",
-                "SMS Ngân Hàng Hợp Pháp", null, "Vietcombank",
-                "SAFE", "An Toàn Chính Hãng", 3, false
+                "MESSAGE", "Goi ngay 0912443882 de nhan qua", "goi ngay 0912443882", "Goi ngay [NUMBER] de nhan qua", "hash3",
+                "PHONE", "0912443882", "0912443882",
+                null, null, null,
+                "SAFE", "Rủi Ro Thấp", 3, false
         );
 
-        RawCheckHistoryItem r4 = new RawCheckHistoryItem(
+        RawCheckHistoryItem legacySuspiciousRow = new RawCheckHistoryItem(
                 4L, LocalDateTime.of(2025, 5, 14, 21, 5, 18),
-                "TELEGRAM", "\"Việc nhẹ làm tại nhà 400k-800k/ngày, duyệt đơn hàng nhận hoa hồng ngay lập tức...\"",
-                "@tuyendungshopeemall_hr", "Zalo/Telegram: @TuyenDungShopeeMall_HR", "hash4",
-                "TELEGRAM", "@tuyendungshopeemall_hr", "Zalo/Telegram: @TuyenDungShopeeMall_HR",
-                "Tuyển Dụng CTV Ảo", "VIEC_LAM", null,
+                "MESSAGE", "Viec nhe luong cao", "viec nhe luong cao", "Viec nhe luong cao", "hash4",
+                null, null, null,
+                null, null, null,
                 "SUSPICIOUS", "Nghi Vấn Rủi Ro", 68, false
         );
 
-        RawCheckHistoryItem r5 = new RawCheckHistoryItem(
+        RawCheckHistoryItem bankRow = new RawCheckHistoryItem(
                 5L, LocalDateTime.of(2025, 5, 13, 11, 22, 40),
-                "BANK_ACCOUNT", "Tài khoản cá nhân giao dịch mua bán đồ gia dụng online trên hội nhóm mạng xã hội.",
-                "104889201992", "STK: 104889201992 - VPBank (VU HOANG ANH)", "hash5",
-                "BANK_ACCOUNT", "104889201992", "STK: 104889201992 - VPBank (VU HOANG ANH)",
-                "Giao Dịch Dân Sự", null, null,
+                "BANK_ACCOUNT", "104889201992", "104889201992", "104889201992", "hash5",
+                "BANK_ACCOUNT", "104889201992", "104889201992",
+                null, null, null,
                 "UNKNOWN", "Chưa Đủ Dữ Liệu", 15, false
         );
 
-        RawCheckHistoryItem r6 = new RawCheckHistoryItem(
-                6L, LocalDateTime.of(2025, 5, 11, 8, 35, 12),
-                "TRAFFIC_FINE", "\"Cục Cảnh sát giao thông thông báo phương tiện 29A-883.xx có biên bản phạt nguội...\"",
-                "tra-cuu-phatnguoi-c08.top/bienban", "http://tra-cuu-phatnguoi-c08.top/bienban", "hash6",
-                "TRAFFIC_FINE", "tra-cuu-phatnguoi-c08.top/bienban", "http://tra-cuu-phatnguoi-c08.top/bienban",
-                "Giả Mạo Cảnh Sát Giao Thông", "CSGT", null,
-                "DANGEROUS", "Lừa Đảo Nguy Cơ Cao", 97, false
-        );
-
-        RawCheckHistoryItem r7 = new RawCheckHistoryItem(
-                7L, LocalDateTime.of(2025, 5, 9, 16, 50, 33),
-                "CRYPTO", "\"Nạp USDT cam kết lợi nhuận 3.5%/ngày, bảo hiểm vốn 100% bởi quỹ ủy thác...\"",
-                "binance-vip-asia-trade.cc", "https://binance-vip-asia-trade.cc", "hash7",
-                "CRYPTO", "binance-vip-asia-trade.cc", "https://binance-vip-asia-trade.cc",
-                "Sàn Forex / Tiền Ảo", "FOREX", null,
-                "DANGEROUS", "Lừa Đảo Nguy Cơ Cao", 99, false
-        );
-
         when(scamCheckHistoryRepository.countFilteredHistory(eq(userId), any(), any(), any(), any(), any()))
-                .thenReturn(38L);
+                .thenReturn(5L);
         when(scamCheckHistoryRepository.findFilteredHistory(eq(userId), any(), any(), any(), any(), any(), anyInt(), anyLong()))
-                .thenReturn(List.of(r1, r2, r3, r4, r5, r6, r7));
-
+                .thenReturn(List.of(phoneRow, domainRow, messageWithPhoneIoc, legacySuspiciousRow, bankRow));
         when(scamCheckHistoryRepository.getRiskCounts(userId))
                 .thenReturn(ScamCheckRiskCountsResponse.builder()
-                        .all(38L).dangerous(14L).suspicious(9L).safe(11L).unknown(4L)
+                        .all(5L).dangerous(2L).suspicious(0L).safe(1L).unknown(2L)
                         .build());
 
         ScamCheckHistoryResponse response = service.getCheckHistory(userId, null, "30_days", "all", "ALL", PageRequest.of(0, 10));
 
-        assertThat(response.getItems().getData()).hasSize(7);
+        assertThat(response.getItems().getData()).hasSize(5);
 
-        // Row 1
         ScamCheckHistoryItemResponse item1 = response.getItems().getData().get(0);
         assertThat(item1.getTimestamp()).isEqualTo("12/05/2025 • 14:28:11");
         assertThat(item1.getTargetType()).isEqualTo("PHONE");
+        assertThat(item1.getCategory()).isEqualTo("Số điện thoại");
         assertThat(item1.getTargetValue()).isEqualTo("+84 912.443.882");
         assertThat(item1.getIsRetroactive()).isTrue();
         assertThat(item1.getVerdictStatus()).isEqualTo("DANGEROUS");
         assertThat(item1.getRiskScore()).isEqualTo(98);
 
-        // Row 2
         ScamCheckHistoryItemResponse item2 = response.getItems().getData().get(1);
         assertThat(item2.getTargetType()).isEqualTo("URL");
+        assertThat(item2.getCategory()).isEqualTo("Đường dẫn (URL)");
         assertThat(item2.getVerdictStatus()).isEqualTo("DANGEROUS");
-        assertThat(item2.getRiskScore()).isEqualTo(99);
 
-        // Row 3
+        // MESSAGE check with extracted PHONE IOC stays MESSAGE and keeps masked message text
         ScamCheckHistoryItemResponse item3 = response.getItems().getData().get(2);
-        assertThat(item3.getTargetType()).isEqualTo("SMS_BANK");
+        assertThat(item3.getTargetType()).isEqualTo("MESSAGE");
+        assertThat(item3.getCategory()).isEqualTo("Tin nhắn");
+        assertThat(item3.getTargetValue()).isEqualTo("Goi ngay [NUMBER] de nhan qua");
         assertThat(item3.getVerdictStatus()).isEqualTo("SAFE");
-        assertThat(item3.getRiskScore()).isEqualTo(3);
 
-        // Row 4
+        // Legacy SUSPICIOUS collapses into UNKNOWN
         ScamCheckHistoryItemResponse item4 = response.getItems().getData().get(3);
-        assertThat(item4.getTargetType()).isEqualTo("TELEGRAM");
-        assertThat(item4.getVerdictStatus()).isEqualTo("SUSPICIOUS");
-        assertThat(item4.getRiskScore()).isEqualTo(68);
+        assertThat(item4.getTargetType()).isEqualTo("MESSAGE");
+        assertThat(item4.getCategory()).isEqualTo("Tin nhắn");
+        assertThat(item4.getVerdictStatus()).isEqualTo("UNKNOWN");
+        assertThat(item4.getVerdictLabel()).isEqualTo("Chưa Đủ Dữ Liệu");
 
-        // Row 5
         ScamCheckHistoryItemResponse item5 = response.getItems().getData().get(4);
         assertThat(item5.getTargetType()).isEqualTo("BANK_ACCOUNT");
+        assertThat(item5.getCategory()).isEqualTo("Tài khoản ngân hàng");
         assertThat(item5.getVerdictStatus()).isEqualTo("UNKNOWN");
-        assertThat(item5.getRiskScore()).isEqualTo(15);
 
-        // Row 6
-        ScamCheckHistoryItemResponse item6 = response.getItems().getData().get(5);
-        assertThat(item6.getTargetType()).isEqualTo("TRAFFIC_FINE");
-        assertThat(item6.getVerdictStatus()).isEqualTo("DANGEROUS");
-        assertThat(item6.getRiskScore()).isEqualTo(97);
-
-        // Row 7
-        ScamCheckHistoryItemResponse item7 = response.getItems().getData().get(6);
-        assertThat(item7.getTargetType()).isEqualTo("CRYPTO");
-        assertThat(item7.getVerdictStatus()).isEqualTo("DANGEROUS");
-        assertThat(item7.getRiskScore()).isEqualTo(99);
-
-        // Summary counts
-        assertThat(response.getRiskCounts().getAll()).isEqualTo(38L);
-        assertThat(response.getRiskCounts().getDangerous()).isEqualTo(14L);
-        assertThat(response.getRiskCounts().getSuspicious()).isEqualTo(9L);
-        assertThat(response.getRiskCounts().getSafe()).isEqualTo(11L);
-        assertThat(response.getRiskCounts().getUnknown()).isEqualTo(4L);
+        assertThat(response.getRiskCounts().getAll()).isEqualTo(5L);
+        assertThat(response.getRiskCounts().getDangerous()).isEqualTo(2L);
+        assertThat(response.getRiskCounts().getSafe()).isEqualTo(1L);
+        assertThat(response.getRiskCounts().getUnknown()).isEqualTo(2L);
     }
 
     @Test
@@ -192,14 +154,13 @@ class ScamCheckHistoryServiceImplTest {
         Long userId = 1L;
         when(scamCheckHistoryRepository.getRiskCounts(userId))
                 .thenReturn(ScamCheckRiskCountsResponse.builder()
-                        .all(38L).dangerous(14L).suspicious(9L).safe(11L).unknown(4L)
+                        .all(29L).dangerous(14L).suspicious(0L).safe(11L).unknown(4L)
                         .build());
 
         ScamCheckRiskCountsResponse counts = service.getRiskCounts(userId);
 
-        assertThat(counts.getAll()).isEqualTo(38L);
+        assertThat(counts.getAll()).isEqualTo(29L);
         assertThat(counts.getDangerous()).isEqualTo(14L);
-        assertThat(counts.getSuspicious()).isEqualTo(9L);
         assertThat(counts.getSafe()).isEqualTo(11L);
         assertThat(counts.getUnknown()).isEqualTo(4L);
     }

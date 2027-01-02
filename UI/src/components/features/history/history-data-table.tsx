@@ -8,17 +8,13 @@ import {
   ArrowCounterClockwise,
   ArrowsClockwise,
   Bank,
-  Car,
-  ChatDots,
   Check,
   CircleNotch,
   ClockCounterClockwise,
-  CurrencyBtc,
   Eye,
   FileText,
   Link as LinkIcon,
   PhoneCall,
-  ShieldCheck,
   ShieldPlus,
   Trash,
 } from "@phosphor-icons/react"
@@ -35,7 +31,6 @@ import {
   formatHistoryTarget,
   getHistoryTargetMeta,
   isIdentifierTargetType,
-  getHistorySecondaryText,
   type HistoryTargetMeta,
 } from "./history-helpers"
 
@@ -59,16 +54,8 @@ function TargetIcon({ iconKey }: { iconKey: HistoryTargetMeta["iconKey"] }) {
       return <PhoneCall {...props} />
     case "url":
       return <LinkIcon {...props} />
-    case "sms":
-      return <ShieldCheck {...props} />
-    case "chat":
-      return <ChatDots {...props} />
     case "bank":
       return <Bank {...props} />
-    case "traffic":
-      return <Car {...props} />
-    case "crypto":
-      return <CurrencyBtc {...props} />
     case "message":
     default:
       return <FileText {...props} />
@@ -325,7 +312,6 @@ export function HistoryDataTable({
               {items.map((item) => {
                 const isSelected = selectedIds.includes(item.id)
                 const targetMeta = getHistoryTargetMeta(item.targetType)
-                const secondaryText = getHistorySecondaryText(item.targetValue, item.snippet, item.targetType, targetMeta)
                 const rowContent = (
                   <div
                     className={cn(
@@ -368,15 +354,9 @@ export function HistoryDataTable({
                       )}
                     </div>
 
-                    {secondaryText && (
-                      <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
-                        {secondaryText}
-                      </p>
-                    )}
-
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2 py-0.5 text-xs font-medium text-foreground">
-                        {item.category}
+                        {targetMeta.label}
                       </span>
                       {item.isRetroactive && (
                         <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
@@ -450,7 +430,6 @@ export function HistoryDataTable({
                   {items.map((item) => {
                     const isSelected = selectedIds.includes(item.id)
                     const targetMeta = getHistoryTargetMeta(item.targetType)
-                    const secondaryText = getHistorySecondaryText(item.targetValue, item.snippet, item.targetType, targetMeta)
                     return (
                       <tr
                         key={item.id}
@@ -475,11 +454,6 @@ export function HistoryDataTable({
                             <p className="text-sm font-medium text-foreground tabular-nums">
                               {item.timestamp}
                             </p>
-                            {item.ip && (
-                              <p className="font-mono text-xs text-muted-foreground tabular-nums">
-                                IP: {item.ip}
-                              </p>
-                            )}
                             {item.isRetroactive && (
                               <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
                                 <ArrowsClockwise
@@ -500,7 +474,7 @@ export function HistoryDataTable({
                               targetMeta={targetMeta}
                               className="mt-0.5"
                             />
-                            <div className="min-w-0 space-y-1">
+                            <div className="min-w-0">
                               <p
                                 className={cn(
                                   "line-clamp-2 max-w-[60ch] text-sm font-semibold text-foreground",
@@ -511,18 +485,13 @@ export function HistoryDataTable({
                               >
                                 {formatHistoryTarget(item.targetValue, item.targetType)}
                               </p>
-                              {secondaryText && (
-                                <p className="line-clamp-2 max-w-[60ch] text-sm leading-relaxed text-muted-foreground">
-                                  {secondaryText}
-                                </p>
-                              )}
                             </div>
                           </div>
                         </td>
 
                         <td className="px-4 py-4 align-top">
                           <span className="inline-flex items-center rounded-md border border-border bg-muted/50 px-2.5 py-1 text-xs font-medium text-foreground">
-                            {item.category}
+                            {targetMeta.label}
                           </span>
                         </td>
 
