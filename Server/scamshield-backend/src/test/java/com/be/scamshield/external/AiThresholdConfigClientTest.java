@@ -113,7 +113,7 @@ class AiThresholdConfigClientTest {
                     "matched_cues": ["chuyển khoản ngay", "OTP"],
                     "url_threat_match": false,
                     "current_decision": {
-                      "routing": "TIER_1_FASTPATH",
+                      "routing": "TIER1_SCAM_RISK",
                       "fastpath_verdict": "SCAM_RISK",
                       "guardrail_triggered": false,
                       "guardrail_reason": null,
@@ -121,7 +121,7 @@ class AiThresholdConfigClientTest {
                       "tau_high": 0.85
                     },
                     "candidate_decision": {
-                      "routing": "TIER_2_COUNCIL",
+                      "routing": "ESCALATE_TIER2",
                       "fastpath_verdict": null,
                       "guardrail_triggered": true,
                       "guardrail_reason": "GRAY_ZONE",
@@ -178,9 +178,9 @@ class AiThresholdConfigClientTest {
         assertThat(preview.latencyMs()).isEqualByComparingTo("24.5");
         assertThat(preview.matchedCues()).containsExactly("chuyển khoản ngay", "OTP");
         assertThat(preview.urlThreatMatch()).isFalse();
-        assertThat(preview.currentDecision().routing()).isEqualTo("TIER_1_FASTPATH");
+        assertThat(preview.currentDecision().routing()).isEqualTo("TIER1_SCAM_RISK");
         assertThat(preview.currentDecision().fastpathVerdict()).isEqualTo("SCAM_RISK");
-        assertThat(preview.candidateDecision().routing()).isEqualTo("TIER_2_COUNCIL");
+        assertThat(preview.candidateDecision().routing()).isEqualTo("ESCALATE_TIER2");
         assertThat(preview.candidateDecision().fastpathVerdict()).isNull();
         assertThat(preview.candidateDecision().guardrailTriggered()).isTrue();
         assertThat(preview.candidateDecision().guardrailReason()).isEqualTo("GRAY_ZONE");

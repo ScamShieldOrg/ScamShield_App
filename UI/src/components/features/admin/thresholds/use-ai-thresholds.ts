@@ -78,6 +78,8 @@ export function useAiThresholds() {
   const [previewError, setPreviewError] = useState<string | null>(null)
 
   const fetchControllerRef = useRef<AbortController | null>(null)
+  const requestGenerationRef = useRef(0)
+  const draftRevisionRef = useRef(0)
 
   const fetchAuditLogs = useCallback(async (signal: AbortSignal) => {
     try {
@@ -102,27 +104,39 @@ export function useAiThresholds() {
 
   const runWorkspaceFetch = useCallback(
     async (controller: AbortController, syncDraft: boolean) => {
+      const requestGeneration = ++requestGenerationRef.current
+      const startDraftRevision = draftRevisionRef.current
       const auditPromise = fetchAuditLogs(controller.signal)
 
       try {
         const nextState = await getAdminAiThresholds(controller.signal)
-        if (!controller.signal.aborted) {
+        if (
+          !controller.signal.aborted &&
+          requestGenerationRef.current === requestGeneration
+        ) {
           setState(nextState)
           setError(null)
-          if (syncDraft) {
+          if (syncDraft && draftRevisionRef.current === startDraftRevision) {
             setDraft(toThresholdDraft(nextState.active))
             setConfirmed(false)
           }
         }
       } catch (err) {
-        if (!controller.signal.aborted && !isAbortError(err)) {
+        if (
+          !controller.signal.aborted &&
+          requestGenerationRef.current === requestGeneration &&
+          !isAbortError(err)
+        ) {
           setError(
             toErrorMessage(err, "Không thể tải cấu hình ngưỡng AI Pipeline.")
           )
         }
       } finally {
         await auditPromise
-        if (!controller.signal.aborted) {
+        if (
+          !controller.signal.aborted &&
+          requestGenerationRef.current === requestGeneration
+        ) {
           setLoading(false)
           setRefreshing(false)
         }
@@ -134,6 +148,8 @@ export function useAiThresholds() {
   useEffect(() => {
     const controller = new AbortController()
     fetchControllerRef.current = controller
+    const requestGeneration = ++requestGenerationRef.current
+    const startDraftRevision = draftRevisionRef.current
 
     async function loadInitial() {
       const auditPromise = getAdminAuditLogs(
@@ -143,13 +159,20 @@ export function useAiThresholds() {
         controller.signal
       )
         .then((page) => {
-          if (!controller.signal.aborted) {
+          if (
+            !controller.signal.aborted &&
+            requestGenerationRef.current === requestGeneration
+          ) {
             setAuditLogs(page.data)
             setAuditError(null)
           }
         })
         .catch((err: unknown) => {
-          if (!controller.signal.aborted && !isAbortError(err)) {
+          if (
+            !controller.signal.aborted &&
+            requestGenerationRef.current === requestGeneration &&
+            !isAbortError(err)
+          ) {
             setAuditError(
               toErrorMessage(err, "Không thể tải nhật ký cấu hình ngưỡng AI.")
             )
@@ -158,21 +181,33 @@ export function useAiThresholds() {
 
       try {
         const nextState = await getAdminAiThresholds(controller.signal)
-        if (!controller.signal.aborted) {
+        if (
+          !controller.signal.aborted &&
+          requestGenerationRef.current === requestGeneration
+        ) {
           setState(nextState)
           setError(null)
-          setDraft(toThresholdDraft(nextState.active))
-          setConfirmed(false)
+          if (draftRevisionRef.current === startDraftRevision) {
+            setDraft(toThresholdDraft(nextState.active))
+            setConfirmed(false)
+          }
         }
       } catch (err) {
-        if (!controller.signal.aborted && !isAbortError(err)) {
+        if (
+          !controller.signal.aborted &&
+          requestGenerationRef.current === requestGeneration &&
+          !isAbortError(err)
+        ) {
           setError(
             toErrorMessage(err, "Không thể tải cấu hình ngưỡng AI Pipeline.")
           )
         }
       } finally {
         await auditPromise
-        if (!controller.signal.aborted) {
+        if (
+          !controller.signal.aborted &&
+          requestGenerationRef.current === requestGeneration
+        ) {
           setLoading(false)
           setRefreshing(false)
         }
@@ -219,12 +254,14 @@ export function useAiThresholds() {
   }, [parsedDraft, state])
 
   const updateField = useCallback((key: ThresholdFieldKey, value: string) => {
+    draftRevisionRef.current += 1
     setDraft((prev) => ({ ...prev, [key]: value }))
     setConfirmed(false)
     setNotice(null)
   }, [])
 
   const setReason = useCallback((value: string) => {
+    draftRevisionRef.current += 1
     setDraft((prev) => ({ ...prev, reason: value }))
     setNotice(null)
   }, [])
@@ -235,6 +272,7 @@ export function useAiThresholds() {
       const preset = THRESHOLD_PRESETS.find((item) => item.id === presetId)
       if (!preset) return
       const values = preset.getValues(state.defaults)
+      draftRevisionRef.current += 1
       setDraft((prev) => toThresholdDraft(values, prev.reason))
       setConfirmed(false)
       setNotice(null)
@@ -244,10 +282,18 @@ export function useAiThresholds() {
 
   const resetDraftToActive = useCallback(() => {
     if (!state) return
+    draftRevisionRef.current += 1
     setDraft(toThresholdDraft(state.active))
     setConfirmed(false)
     setNotice(null)
   }, [state])
+
+  const cancelPendingReads = useCallback(() => {
+    fetchControllerRef.current?.abort()
+    fetchControllerRef.current = null
+    requestGenerationRef.current += 1
+    setRefreshing(false)
+  }, [])
 
   const refreshAuditLogsOnly = useCallback(async () => {
     const controller = new AbortController()
@@ -272,6 +318,7 @@ export function useAiThresholds() {
       return false
     }
 
+    cancelPendingReads()
     setSubmittingAction("update")
     setNotice(null)
     try {
@@ -279,7 +326,10 @@ export function useAiThresholds() {
         ...parsedDraft,
         reason: draft.reason.trim(),
       })
+      requestGenerationRef.current += 1
+      draftRevisionRef.current += 1
       setState(updated)
+      setError(null)
       setDraft(toThresholdDraft(updated.active))
       setConfirmed(false)
       setPreview(null)
@@ -302,6 +352,7 @@ export function useAiThresholds() {
       setSubmittingAction(null)
     }
   }, [
+    cancelPendingReads,
     confirmed,
     draft,
     parsedDraft,
@@ -319,11 +370,15 @@ export function useAiThresholds() {
         return false
       }
 
+      cancelPendingReads()
       setSubmittingAction("reset")
       setNotice(null)
       try {
         const updated = await resetAdminAiThresholds(reason.trim())
+        requestGenerationRef.current += 1
+        draftRevisionRef.current += 1
         setState(updated)
+        setError(null)
         setDraft(toThresholdDraft(updated.active))
         setConfirmed(false)
         setPreview(null)
@@ -346,7 +401,7 @@ export function useAiThresholds() {
         setSubmittingAction(null)
       }
     },
-    [refreshAuditLogsOnly, state, submittingAction]
+    [cancelPendingReads, refreshAuditLogsOnly, state, submittingAction]
   )
 
   const rollbackToVersion = useCallback(
@@ -358,11 +413,15 @@ export function useAiThresholds() {
         return false
       }
 
+      cancelPendingReads()
       setSubmittingAction("rollback")
       setNotice(null)
       try {
         const updated = await rollbackAdminAiThresholds(version, reason.trim())
+        requestGenerationRef.current += 1
+        draftRevisionRef.current += 1
         setState(updated)
+        setError(null)
         setDraft(toThresholdDraft(updated.active))
         setConfirmed(false)
         setPreview(null)
@@ -385,7 +444,7 @@ export function useAiThresholds() {
         setSubmittingAction(null)
       }
     },
-    [refreshAuditLogsOnly, state, submittingAction]
+    [cancelPendingReads, refreshAuditLogsOnly, state, submittingAction]
   )
 
   const runPreview = useCallback(

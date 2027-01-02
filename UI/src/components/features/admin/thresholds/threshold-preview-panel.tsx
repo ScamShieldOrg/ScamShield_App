@@ -56,6 +56,23 @@ const ROUTING_META: Record<
   },
 }
 
+const UNKNOWN_ROUTING_META = {
+  badgeClass: "border-border bg-muted text-foreground",
+}
+
+function resolveRoutingMeta(routing: string): {
+  label: string
+  badgeClass: string
+} {
+  if (Object.hasOwn(ROUTING_META, routing)) {
+    return ROUTING_META[routing as AiTier1Routing]
+  }
+  return {
+    label: routing.trim() || "Không xác định",
+    badgeClass: UNKNOWN_ROUTING_META.badgeClass,
+  }
+}
+
 function DecisionCard({
   title,
   decision,
@@ -65,7 +82,7 @@ function DecisionCard({
   decision: AiTier1PreviewDecision
   highlighted?: boolean
 }) {
-  const meta = ROUTING_META[decision.routing]
+  const meta = resolveRoutingMeta(decision.routing)
   return (
     <div
       className={cn(
